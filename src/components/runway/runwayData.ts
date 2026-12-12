@@ -35,12 +35,12 @@ export const RUNWAY_CATEGORIES: RunwayCategoryConfig[] = [
     eyebrow: "01 · PERFORMANCE RACKETS",
     tagline: "High-modulus graphite frames calibrated for steep smash power and whip-fast defense.",
     slugs: [
-      "astrox-100-zz-kurenai",
       "astrox-88d-pro-silver",
-      "arcsaber-11-pro-emerald",
+      "astrox-99-pro-cherry",
       "nanoflare-1000-z-volt",
       "duora-z-strike-pearl",
-      "astrox-99-pro-cherry",
+      "astrox-100-zz-kurenai",
+      "arcsaber-11-pro-emerald",
     ],
   },
   {
@@ -74,6 +74,11 @@ export const RUNWAY_CATEGORIES: RunwayCategoryConfig[] = [
 ];
 
 const CUSTOM_DISPLAY_IMAGES: Record<string, string> = {
+  "astrox-88d-pro-silver": assetUrl("/images/find-your-gear-racquet.png"),
+  "astrox-99-pro-cherry": assetUrl("/images/runway-racket-crimson.png"),
+  "nanoflare-1000-z-volt": assetUrl("/images/runway-racket-volt.png"),
+  "duora-z-strike-pearl": assetUrl("/images/runway-racket-white.png"),
+  "astrox-100-zz-kurenai": assetUrl("/images/runway-racket-navy.png"),
   "aerosensa-50-shuttle-tube": assetUrl("/images/find-your-gear-shuttlecock.png"),
 };
 
