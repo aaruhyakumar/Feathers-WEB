@@ -19,16 +19,75 @@ interface ApiCollectionProduct {
   inStock: boolean;
 }
 
+function buildStaticCollection(
+  slug: string,
+  brand: string,
+  level: string,
+  inStockOnly: boolean,
+  sort: string
+): {
+  products: ApiCollectionProduct[];
+  brands: Record<string, number>;
+  levels: Record<string, number>;
+} {
+  const category = slug.toLowerCase();
+  const base = PRODUCTS.filter((p) => p.category.toLowerCase() === category);
+
+  const brands: Record<string, number> = {};
+  const levels: Record<string, number> = {};
+  for (const p of base) {
+    brands[p.brand] = (brands[p.brand] ?? 0) + 1;
+    levels[p.specs.level] = (levels[p.specs.level] ?? 0) + 1;
+  }
+
+  let filtered = base.filter((p) => {
+    if (brand !== "all" && p.brand !== brand) return false;
+    if (level !== "all" && p.specs.level !== level) return false;
+    if (inStockOnly && !p.inStock) return false;
+    return true;
+  });
+
+  if (sort === "price_asc") {
+    filtered = [...filtered].sort((a, b) => a.price - b.price);
+  } else if (sort === "price_desc") {
+    filtered = [...filtered].sort((a, b) => b.price - a.price);
+  }
+
+  return {
+    products: filtered.map((p) => ({
+      id: p.slug,
+      slug: p.slug,
+      name: p.name,
+      brand: p.brand,
+      series: p.series,
+      category: p.category,
+      pricePaise: p.price * 100,
+      images: p.front ? [p.front] : [],
+      specs: { level: p.specs.level },
+      totalAvailable: p.sizes.filter((s) => s.inStock).length * 4,
+      inStock: p.inStock,
+    })),
+    brands,
+    levels,
+  };
+}
+
 export function CollectionClient({ slug }: { slug: string }) {
   const [brand, setBrand] = useState("all");
   const [level, setLevel] = useState("all");
   const [sort, setSort] = useState("featured");
   const [inStockOnly, setInStockOnly] = useState(false);
 
-  const [products, setProducts] = useState<ApiCollectionProduct[]>([]);
-  const [brands, setBrands] = useState<Record<string, number>>({});
-  const [levels, setLevels] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<ApiCollectionProduct[]>(
+    () => buildStaticCollection(slug, "all", "all", false, "featured").products
+  );
+  const [brands, setBrands] = useState<Record<string, number>>(
+    () => buildStaticCollection(slug, "all", "all", false, "featured").brands
+  );
+  const [levels, setLevels] = useState<Record<string, number>>(
+    () => buildStaticCollection(slug, "all", "all", false, "featured").levels
+  );
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -39,17 +98,35 @@ export function CollectionClient({ slug }: { slug: string }) {
     if (inStockOnly) params.set("inStock", "true");
     params.set("sort", sort);
 
+    const staticFallback = buildStaticCollection(
+      slug,
+      brand,
+      level,
+      inStockOnly,
+      sort
+    );
+
     fetch(`/api/products?${params.toString()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
-        if (!active || !json) return;
-        setProducts(json.products ?? []);
-        setBrands(json.facets?.brands ?? {});
-        setLevels(json.facets?.levels ?? {});
+        if (!active) return;
+        if (json && Array.isArray(json.products) && json.products.length > 0) {
+          setProducts(json.products);
+          setBrands(json.facets?.brands ?? staticFallback.brands);
+          setLevels(json.facets?.levels ?? staticFallback.levels);
+        } else {
+          setProducts(staticFallback.products);
+          setBrands(staticFallback.brands);
+          setLevels(staticFallback.levels);
+        }
         setLoading(false);
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (!active) return;
+        setProducts(staticFallback.products);
+        setBrands(staticFallback.brands);
+        setLevels(staticFallback.levels);
+        setLoading(false);
       });
 
     return () => {

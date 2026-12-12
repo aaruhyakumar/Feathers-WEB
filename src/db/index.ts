@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -35,8 +36,13 @@ function createDbState(): DbState {
     };
   }
 
-  const dataDir = path.join(process.cwd(), ".data", "feathers-pg");
-  fs.mkdirSync(dataDir, { recursive: true });
+  let dataDir = path.join(process.cwd(), ".data", "feathers-pg");
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+  } catch {
+    dataDir = path.join(os.tmpdir(), "feathers-pg");
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
   const client = new PGlite(dataDir);
   const db = drizzlePglite(client, { schema }) as unknown as AppDb;
 
