@@ -26,7 +26,6 @@ import { useMotionContext } from "@/providers/MotionProvider";
 import { DecryptedText } from "@/components/reactbits/DecryptedText";
 import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 import {
-  getCourtKitProducts,
   getRunwayItems,
   resolveRunwayImage,
   RUNWAY_CATEGORIES,
@@ -116,12 +115,9 @@ export function CourtRunwaySection({
   const [kitDialogOpen, setKitDialogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
-  // Add to cart & Complete Your Court Kit states
+  // Add to cart state
   const [detailAddStatus, setDetailAddStatus] = useState<"idle" | "adding" | "success">("idle");
   const [detailError, setDetailError] = useState("");
-  const [kitSelectedSlugs, setKitSelectedSlugs] = useState<Record<string, boolean>>({});
-  const [kitCtaStatus, setKitCtaStatus] = useState<"idle" | "loading" | "success">("idle");
-  const [kitError, setKitError] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -149,24 +145,6 @@ export function CourtRunwaySection({
   const activeSize = activeProduct
     ? sizeBySlug[activeProduct.slug] ?? getDefaultSize(activeProduct)
     : "";
-
-  const kitProducts = useMemo(
-    () => (activeProduct ? getCourtKitProducts(activeProduct) : []),
-    [activeProduct]
-  );
-
-  // Ensure kit checkboxes default to selected when active product changes
-  useEffect(() => {
-    if (!kitProducts.length) return;
-    setKitSelectedSlugs((prev) => {
-      const next: Record<string, boolean> = {};
-      kitProducts.forEach((p) => {
-        next[p.slug] = prev[p.slug] ?? true;
-      });
-      return next;
-    });
-    setKitError("");
-  }, [kitProducts]);
 
   // Smooth category transition: reset ring gently to slot 0
   const handleSelectCategory = useCallback((nextCat: RunwayCategoryId) => {
@@ -403,64 +381,6 @@ export function CourtRunwaySection({
       showToast(`Added ${activeProduct.name} (${sizeObj.label}) to Your Court Kit`);
       window.setTimeout(() => setDetailAddStatus("idle"), 1600);
     }, 220);
-  };
-
-  // Complete Your Court Kit total & batch add
-  const selectedKitItems = useMemo(
-    () => kitProducts.filter((p) => kitSelectedSlugs[p.slug] !== false),
-    [kitProducts, kitSelectedSlugs]
-  );
-
-  const kitTotal = useMemo(
-    () => selectedKitItems.reduce((sum, p) => sum + p.price, 0),
-    [selectedKitItems]
-  );
-
-  const handleAddKitBundle = () => {
-    if (selectedKitItems.length === 0) {
-      setKitError("Select at least one item to add to Your Court Kit.");
-      return;
-    }
-
-    for (const prod of selectedKitItems) {
-      const sz = sizeBySlug[prod.slug] ?? getDefaultSize(prod);
-      const szObj = prod.sizes.find((s) => s.label === sz) ?? prod.sizes[0];
-      if (!prod.inStock || !szObj?.inStock) {
-        setKitError(`${prod.name} (${sz}) is currently out of stock.`);
-        return;
-      }
-    }
-
-    setKitError("");
-    setKitCtaStatus("loading");
-
-    window.setTimeout(() => {
-      selectedKitItems.forEach((prod) => {
-        const cIdx = colourBySlug[prod.slug] ?? 0;
-        const sz = sizeBySlug[prod.slug] ?? getDefaultSize(prod);
-        const szObj = prod.sizes.find((s) => s.label === sz) ?? prod.sizes[0];
-        const cObj = prod.colours[cIdx] ?? prod.colours[0];
-        const img = resolveRunwayImage(prod, cIdx).front;
-        addToBag({
-          slug: prod.slug,
-          name: prod.name,
-          brand: prod.brand,
-          price: prod.price,
-          image: img,
-          size: szObj?.label ?? "Standard",
-          colour: cObj?.name ?? "Standard",
-          quantity: 1,
-        });
-      });
-
-      setKitCtaStatus("success");
-      showToast(
-        `Added ${selectedKitItems.length} court ${
-          selectedKitItems.length === 1 ? "item" : "items"
-        } to Your Court Kit`
-      );
-      window.setTimeout(() => setKitCtaStatus("idle"), 1800);
-    }, 360);
   };
 
   if (!activeProduct) return null;
@@ -1179,229 +1099,6 @@ export function CourtRunwaySection({
                 )}
               </button>
             </div>
-          </div>
-        </div>
-
-        {/* "Complete Your Court Kit" Bundle Section */}
-        <div
-          className={`mt-12 lg:mt-16 rounded-[28px] border p-6 sm:p-8 lg:p-10 ${
-            isDark
-              ? "border-white/15 bg-[#090A0E]"
-              : "border-black bg-white"
-          }`}
-        >
-          <div
-            className={`flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b ${
-              isDark ? "border-white/15" : "border-black"
-            }`}
-          >
-            <div>
-              <span
-                className={`type-label block mb-2 ${
-                  isDark ? "text-white/55" : "text-black/60"
-                }`}
-              >
-                CURATED 3-PIECE SETUP
-              </span>
-              <h3
-                className={`type-heading text-[28px] sm:text-[34px] ${
-                  isDark ? "text-white" : "text-black"
-                }`}
-              >
-                Complete Your Court Kit
-              </h3>
-            </div>
-            <p
-              className={`text-sm max-w-md ${
-                isDark ? "text-white/65" : "text-black/65"
-              }`}
-            >
-              Pair your selected equipment with tournament-matched court
-              essentials. Exact catalog pricing with zero hidden fees.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6">
-            {kitProducts.map((prod) => {
-              const checked = kitSelectedSlugs[prod.slug] !== false;
-              const cIdx = colourBySlug[prod.slug] ?? 0;
-              const sz = sizeBySlug[prod.slug] ?? getDefaultSize(prod);
-              const img = resolveRunwayImage(prod, cIdx).front;
-
-              return (
-                <div
-                  key={prod.slug}
-                  className={`rounded-2xl border p-5 transition-colors flex flex-col justify-between gap-4 ${
-                    checked
-                      ? isDark
-                        ? "border-white/40 bg-white/[0.04]"
-                        : "border-black bg-[#F8F9FB]"
-                      : isDark
-                      ? "border-white/10 bg-transparent opacity-60"
-                      : "border-black/15 bg-white opacity-60"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        className={`w-16 h-20 rounded-xl border p-1.5 flex items-center justify-center shrink-0 ${
-                          isDark
-                            ? "bg-white/[0.04] border-white/12"
-                            : "bg-white border-black/15"
-                        }`}
-                      >
-                        <img
-                          src={img}
-                          alt={prod.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="max-h-full max-w-full object-contain"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <span
-                          className={`font-mono text-[10px] uppercase tracking-[0.14em] block ${
-                            isDark ? "text-white/50" : "text-black/55"
-                          }`}
-                        >
-                          {prod.category}
-                        </span>
-                        <h4
-                          className={`font-semibold text-sm truncate mt-0.5 ${
-                            isDark ? "text-white" : "text-black"
-                          }`}
-                        >
-                          {prod.name}
-                        </h4>
-                        <span
-                          className={`font-mono text-sm block mt-1 ${
-                            isDark ? "text-white/90" : "text-black"
-                          }`}
-                        >
-                          {formatINR(prod.price)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      aria-label={`Include ${prod.name} in court kit`}
-                      onClick={() => {
-                        setKitError("");
-                        setKitSelectedSlugs((prev) => ({
-                          ...prev,
-                          [prod.slug]: !checked,
-                        }));
-                      }}
-                      className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                        checked
-                          ? isDark
-                            ? "bg-white border-white text-black"
-                            : "bg-black border-black text-white"
-                          : isDark
-                          ? "border-white/30 bg-transparent text-transparent"
-                          : "border-black/30 bg-white text-transparent"
-                      }`}
-                    >
-                      <Check size={14} strokeWidth={2.5} />
-                    </button>
-                  </div>
-
-                  {/* Quick size selector inside kit card */}
-                  <div
-                    className={`flex flex-wrap gap-1.5 pt-2 border-t ${
-                      isDark ? "border-white/10" : "border-black/10"
-                    }`}
-                  >
-                    {prod.sizes.slice(0, 4).map((s) => {
-                      const isSel = s.label === sz;
-                      return (
-                        <button
-                          key={s.label}
-                          type="button"
-                          disabled={!s.inStock}
-                          onClick={() => {
-                            setKitError("");
-                            setSizeBySlug((prev) => ({
-                              ...prev,
-                              [prod.slug]: s.label,
-                            }));
-                          }}
-                          className={`px-2.5 py-1 rounded-full border font-mono text-[10px] transition-colors ${
-                            !s.inStock
-                              ? isDark
-                                ? "border-white/10 text-white/25 line-through cursor-not-allowed"
-                                : "border-black/15 text-black/25 line-through cursor-not-allowed"
-                              : isSel
-                              ? isDark
-                                ? "border-white bg-white text-black font-semibold"
-                                : "border-black bg-black text-white font-semibold"
-                              : isDark
-                              ? "border-white/20 text-white/75 hover:border-white/50"
-                              : "border-black/25 text-black/75 hover:border-black"
-                          }`}
-                        >
-                          {s.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div
-            className={`mt-6 pt-6 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-              isDark ? "border-white/15" : "border-black"
-            }`}
-          >
-            <div>
-              <span
-                className={`font-mono text-[11px] uppercase tracking-[0.14em] block ${
-                  isDark ? "text-white/55" : "text-black/60"
-                }`}
-              >
-                Kit Subtotal ({selectedKitItems.length} Selected)
-              </span>
-              <span
-                className={`font-mono text-2xl font-semibold ${
-                  isDark ? "text-white" : "text-black"
-                }`}
-              >
-                {formatINR(kitTotal)}
-              </span>
-              {kitError && (
-                <p className="font-mono text-xs text-red-500 mt-1">{kitError}</p>
-              )}
-            </div>
-
-            <button
-              type="button"
-              disabled={kitCtaStatus === "loading"}
-              onClick={handleAddKitBundle}
-              className={`px-7 py-3.5 rounded-full font-mono text-xs uppercase tracking-[0.14em] font-semibold disabled:opacity-60 transition-all inline-flex items-center justify-center gap-2 min-w-[230px] ${
-                isDark
-                  ? "bg-white text-black hover:bg-white/90"
-                  : "bg-black text-white hover:bg-black/85"
-              }`}
-            >
-              {kitCtaStatus === "loading" ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>Adding Court Kit...</span>
-                </>
-              ) : kitCtaStatus === "success" ? (
-                <>
-                  <Check size={15} />
-                  <span>Added to Court Kit</span>
-                </>
-              ) : (
-                <span>Add Selected to Court Kit</span>
-              )}
-            </button>
           </div>
         </div>
       </div>
