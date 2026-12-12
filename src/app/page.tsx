@@ -1,7 +1,6 @@
 import { HeroSlot } from "@/components/HeroSlot";
 import { FindYourGear } from "@/components/sections/FindYourGear";
 import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
-import { CarbonAnatomySection } from "@/components/sections/CarbonAnatomySection";
 import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
 
 export default function HomePage() {
@@ -15,9 +14,6 @@ export default function HomePage() {
 
       {/* S2 — Engineered for the Court (3D Runway Exhibition — black) */}
       <CourtRunwaySection />
-
-      {/* S3 — Carbon Anatomy Interactive Breakdown */}
-      <CarbonAnatomySection />
 
       {/* S4 — Court Footwear 3D Runway (light) */}
       <CourtRunwaySection
