@@ -1,12 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, Minus, Plus, Truck } from "lucide-react";
 import { Product, formatINR } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { TransitionLink } from "@/components/TransitionLink";
+import {
+  CustomStringingSelection,
+  StringingConfigurator,
+} from "@/components/StringingConfigurator";
 
 interface LiveVariant {
   id: string;
@@ -36,6 +40,22 @@ export function ProductDetailClient({ product }: { product: Product }) {
   );
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [stringingSelection, setStringingSelection] =
+    useState<CustomStringingSelection>({
+      mode: "standard",
+      canPurchaseCustom: false,
+      selectedString: null,
+      selectedTensionLbs: null,
+      serviceChargeInr: null,
+      configuredTotalInr: product.price,
+    });
+
+  const handleStringingChange = useCallback(
+    (next: CustomStringingSelection) => {
+      setStringingSelection(next);
+    },
+    []
+  );
 
   // PIN code serviceability check
   const [pincode, setPincode] = useState("");
@@ -75,8 +95,19 @@ export function ProductDetailClient({ product }: { product: Product }) {
     ? Math.round(activeVariant.pricePaise / 100)
     : product.price;
   const availableStock = activeVariant ? activeVariant.availableOnline : null;
+  const customBlocked =
+    product.category === "racquets" &&
+    stringingSelection.mode === "custom" &&
+    !stringingSelection.canPurchaseCustom;
   const canPurchase =
-    availableStock === null ? product.inStock : availableStock > 0;
+    !customBlocked &&
+    (availableStock === null ? product.inStock : availableStock > 0);
+  const effectivePriceInr =
+    product.category === "racquets" &&
+    stringingSelection.mode === "custom" &&
+    stringingSelection.canPurchaseCustom
+      ? stringingSelection.configuredTotalInr
+      : priceInr;
 
   const handleAdd = (goToCart = false) => {
     if (!canPurchase) return;
@@ -85,11 +116,30 @@ export function ProductDetailClient({ product }: { product: Product }) {
       sku: activeVariant?.sku,
       name: product.name,
       brand: product.brand,
-      price: priceInr,
+      price: effectivePriceInr,
       image: activeImage || "",
       size: selectedSize,
       colour: selectedColour,
       quantity,
+      ...(product.category === "racquets" &&
+      stringingSelection.mode === "custom" &&
+      stringingSelection.canPurchaseCustom &&
+      stringingSelection.selectedString
+        ? {
+            stringing: {
+              mode: "custom",
+              stringSlug: stringingSelection.selectedString.slug,
+              stringSku: stringingSelection.selectedString.sku,
+              stringName: stringingSelection.selectedString.name,
+              stringGauge: stringingSelection.selectedString.thickness,
+              stringPrice: Math.round(
+                stringingSelection.selectedString.pricePaise / 100
+              ),
+              tensionLbs: stringingSelection.selectedTensionLbs,
+              serviceCharge: stringingSelection.serviceChargeInr,
+            },
+          }
+        : {}),
     });
     if (goToCart) {
       router.push("/cart");
@@ -243,6 +293,17 @@ export function ProductDetailClient({ product }: { product: Product }) {
           </div>
         )}
 
+        {/* Personalise Your Racket (Custom Stringing Configurator) */}
+        {product.category === "racquets" && (
+          <StringingConfigurator
+            product={product}
+            racketPriceInr={priceInr}
+            selectedColour={selectedColour}
+            selectedSize={selectedSize}
+            onChange={handleStringingChange}
+          />
+        )}
+
         {/* Quantity + Add to Bag + Buy Now */}
         <div className="flex flex-col gap-3 pt-2">
           <div className="flex items-center gap-3">
@@ -276,7 +337,9 @@ export function ProductDetailClient({ product }: { product: Product }) {
               onClick={() => handleAdd(false)}
               className="btn-solid-black flex-1 py-3.5 px-6 type-label disabled:opacity-40"
             >
-              {!canPurchase
+              {customBlocked
+                ? "Select Standard Racket Above"
+                : !canPurchase
                 ? "Out of Stock"
                 : added
                 ? "Added to Bag"

@@ -26,6 +26,8 @@ export interface ProductSpecs {
   level: "Beginner" | "Intermediate" | "Advanced" | "Pro";
   playStyle?: "Attacking" | "Speed" | "Balanced";
   accessoryGroup?: "Shuttles" | "Grips" | "Strings" | "Bands" | "Bottles";
+  maxTensionLbs?: number;
+  recommendedTension?: string;
 }
 
 export interface Product {

@@ -800,6 +800,14 @@ export function CollectionClient({ slug }: { slug: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {category === "racquets" && (
+            <TransitionLink
+              href="/racket-finder"
+              className="px-6 py-3.5 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white transition-colors type-label"
+            >
+              Find Your Perfect Racket
+            </TransitionLink>
+          )}
           {compareItems.length > 0 && (
             <button
               type="button"

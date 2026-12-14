@@ -113,6 +113,8 @@ export interface ProductSpecsJson {
   level: string;
   playStyle?: string;
   accessoryGroup?: string;
+  maxTensionLbs?: number;
+  recommendedTension?: string;
 }
 
 export const users = pgTable("users", {

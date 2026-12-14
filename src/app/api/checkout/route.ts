@@ -34,6 +34,13 @@ const CheckoutSchema = z.object({
         colour: z.string().trim().optional(),
         size: z.string().trim().optional(),
         quantity: z.number().int().min(1).max(20),
+        stringing: z
+          .object({
+            mode: z.enum(["standard", "custom"]),
+            stringSlug: z.string().trim().optional(),
+            tensionLbs: z.number().int().min(16).max(35).optional(),
+          })
+          .optional(),
       })
     )
     .min(1),
@@ -166,6 +173,16 @@ export async function POST(request: NextRequest) {
           error: `Requested item (${reqItem.sku || reqItem.slug}) is unavailable.`,
         },
         { status: 404 }
+      );
+    }
+
+    if (reqItem.stringing?.mode === "custom") {
+      return NextResponse.json(
+        {
+          error:
+            "Custom pre-stringing service is not currently enabled on the store backend. Order the Standard Racket and string pack separately.",
+        },
+        { status: 400 }
       );
     }
 

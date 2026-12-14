@@ -1,5 +1,6 @@
 import { HeroSlot } from "@/components/HeroSlot";
 import { FindYourGear } from "@/components/sections/FindYourGear";
+import { RacketFinderEntry } from "@/components/sections/RacketFinderEntry";
 import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
 import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
 
@@ -11,6 +12,9 @@ export default function HomePage() {
 
       {/* S1 — Find Your Gear (white) */}
       <FindYourGear />
+
+      {/* Smart Racket Finder Entry Strip (dark) */}
+      <RacketFinderEntry />
 
       {/* S2 — Engineered for the Court (3D Runway Exhibition — black) */}
       <CourtRunwaySection />

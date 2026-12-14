@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Minus, Plus, Trash2, CheckCircle2, ShieldCheck } from "lucide-react";
-import { useMotionContext } from "@/providers/MotionProvider";
+import { getBagItemSignature, useMotionContext } from "@/providers/MotionProvider";
 import { formatINR } from "@/data/products";
 import { TransitionLink } from "@/components/TransitionLink";
 
@@ -167,6 +167,17 @@ export default function CartCheckoutPage() {
             colour: i.colour,
             size: i.size,
             quantity: i.quantity,
+            ...(i.stringing
+              ? {
+                  stringing: {
+                    mode: i.stringing.mode,
+                    stringSlug: i.stringing.stringSlug,
+                    ...(typeof i.stringing.tensionLbs === "number"
+                      ? { tensionLbs: i.stringing.tensionLbs }
+                      : {}),
+                  },
+                }
+              : {}),
           })),
         }),
       });
@@ -365,7 +376,7 @@ export default function CartCheckoutPage() {
               <div className="divide-y divide-black border border-black">
                 {bagItems.map((item, idx) => (
                   <div
-                    key={`${item.slug}-${item.colour}-${item.size}`}
+                    key={getBagItemSignature(item)}
                     className="p-5 flex flex-wrap items-center justify-between gap-4"
                   >
                     <div className="space-y-1">
@@ -376,6 +387,15 @@ export default function CartCheckoutPage() {
                       <p className="text-xs font-mono text-black/70">
                         {item.colour} · {item.size} · {formatINR(item.price)} each
                       </p>
+                      {item.stringing && item.stringing.mode === "custom" && (
+                        <p className="text-[11px] font-mono text-black/80 bg-black/[0.04] inline-block px-2.5 py-1 border border-black/15 mt-1">
+                          Custom Stringing:{" "}
+                          {item.stringing.stringName ?? "String"}
+                          {item.stringing.tensionLbs
+                            ? ` · ${item.stringing.tensionLbs} lbs`
+                            : ""}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-4">

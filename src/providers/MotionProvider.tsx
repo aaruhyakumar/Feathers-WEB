@@ -32,6 +32,17 @@ if (typeof window !== "undefined") {
 
 export type TransitionPhase = "idle" | "entering" | "holding" | "exiting";
 
+export interface BagStringingConfig {
+  mode: "standard" | "custom";
+  stringSlug?: string;
+  stringSku?: string;
+  stringName?: string;
+  stringGauge?: string;
+  stringPrice?: number;
+  tensionLbs?: number | null;
+  serviceCharge?: number | null;
+}
+
 export interface BagItemInput {
   slug: string;
   sku?: string;
@@ -42,6 +53,16 @@ export interface BagItemInput {
   size: string;
   colour: string;
   quantity: number;
+  stringing?: BagStringingConfig;
+}
+
+export function getBagItemSignature(item: BagItemInput): string {
+  const strPart = item.stringing
+    ? `${item.stringing.mode}:${item.stringing.stringSlug ?? ""}:${
+        item.stringing.tensionLbs ?? ""
+      }`
+    : "standard";
+  return `${item.slug}::${item.colour}::${item.size}::${strPart}`;
 }
 
 interface MotionContextValue {
@@ -170,12 +191,10 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addToBag = useCallback((incoming: BagItemInput) => {
+    const incomingSig = getBagItemSignature(incoming);
     setBagItems((prev) => {
       const idx = prev.findIndex(
-        (x) =>
-          x.slug === incoming.slug &&
-          x.size === incoming.size &&
-          x.colour === incoming.colour
+        (x) => getBagItemSignature(x) === incomingSig
       );
       if (idx >= 0) {
         const next = [...prev];

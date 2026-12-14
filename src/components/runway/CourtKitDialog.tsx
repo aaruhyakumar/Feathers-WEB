@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { MOTION } from "@/config/site";
 import { formatINR } from "@/data/products";
-import { useMotionContext } from "@/providers/MotionProvider";
+import { getBagItemSignature, useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 
 interface CourtKitDialogProps {
@@ -107,7 +107,7 @@ export function CourtKitDialog({ open, onClose, onNotify }: CourtKitDialogProps)
                 <ul className="divide-y divide-white/10 mt-2">
                   {bagItems.map((item, index) => (
                     <li
-                      key={`${item.slug}-${item.colour}-${item.size}`}
+                      key={getBagItemSignature(item)}
                       className="py-5 flex gap-4 items-center"
                     >
                       <div className="w-20 h-24 rounded-xl bg-white/[0.04] border border-white/15 flex items-center justify-center p-2 shrink-0 overflow-hidden">
@@ -132,6 +132,14 @@ export function CourtKitDialog({ open, onClose, onNotify }: CourtKitDialogProps)
                         <p className="font-mono text-[11px] text-white/65 mt-1">
                           {item.colour} · {item.size}
                         </p>
+                        {item.stringing && item.stringing.mode === "custom" && (
+                          <p className="font-mono text-[10px] text-white/75 mt-1">
+                            {item.stringing.stringName}
+                            {item.stringing.tensionLbs
+                              ? ` · ${item.stringing.tensionLbs} lbs`
+                              : ""}
+                          </p>
+                        )}
 
                         <div className="flex items-center justify-between mt-3">
                           <div className="inline-flex items-center border border-white/20 rounded-full">
