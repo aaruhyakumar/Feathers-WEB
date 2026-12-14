@@ -2,11 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, Minus, Plus, Truck } from "lucide-react";
+import { Footprints, Heart, Minus, Plus, Ruler, Truck } from "lucide-react";
 import { Product, formatINR } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { TransitionLink } from "@/components/TransitionLink";
+import { SHOE_UK_TO_CM } from "@/lib/collectionFilter";
+import { ProductSizeOptionState } from "@/lib/shoeFitFinder";
+import { ShoeFitFinderModal } from "@/components/ShoeFitFinderModal";
+import { ShoeSizeGuideModal } from "@/components/ShoeSizeGuideModal";
 import {
   CustomStringingSelection,
   StringingConfigurator,
@@ -40,6 +44,8 @@ export function ProductDetailClient({ product }: { product: Product }) {
   );
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [fitFinderOpen, setFitFinderOpen] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [stringingSelection, setStringingSelection] =
     useState<CustomStringingSelection>({
       mode: "standard",
@@ -94,6 +100,24 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const priceInr = activeVariant
     ? Math.round(activeVariant.pricePaise / 100)
     : product.price;
+  const shoeSizeOptions: ProductSizeOptionState[] = useMemo(
+    () =>
+      product.sizes.map((s) => {
+        const matchedVar = liveVariants?.find(
+          (v) => v.colourName === selectedColour && v.sizeLabel === s.label
+        );
+        return {
+          label: s.label,
+          inStock: matchedVar ? matchedVar.availableOnline > 0 : s.inStock,
+          availableOnline: matchedVar?.availableOnline ?? null,
+        };
+      }),
+    [product.sizes, liveVariants, selectedColour]
+  );
+
+  const selectedSizeState = shoeSizeOptions.find(
+    (s) => s.label === selectedSize
+  );
   const availableStock = activeVariant ? activeVariant.availableOnline : null;
   const customBlocked =
     product.category === "racquets" &&
@@ -101,6 +125,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
     !stringingSelection.canPurchaseCustom;
   const canPurchase =
     !customBlocked &&
+    (selectedSizeState ? selectedSizeState.inStock : true) &&
     (availableStock === null ? product.inStock : availableStock > 0);
   const effectivePriceInr =
     product.category === "racquets" &&
@@ -251,9 +276,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
         {/* Size / Spec Selector */}
         {product.sizes.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="type-label">Specification / Size</span>
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="type-label">
+                {product.category === "shoes"
+                  ? "Shoe Size (UK)"
+                  : "Specification / Size"}
+              </span>
               {availableStock !== null && (
                 <span className="type-label">
                   {availableStock > 0
@@ -262,23 +291,42 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 </span>
               )}
             </div>
+
+            {product.category === "shoes" && (
+              <div className="flex flex-wrap items-center gap-2 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setFitFinderOpen(true)}
+                  className="px-4 py-2 rounded-full border border-black bg-black text-white hover:bg-white hover:text-black transition-colors text-[11px] font-mono uppercase tracking-[0.08em] inline-flex items-center gap-1.5"
+                >
+                  <Footprints size={13} />
+                  <span>Find My Shoe Size</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(true)}
+                  className="px-4 py-2 rounded-full border border-black/30 bg-white text-black hover:border-black transition-colors text-[11px] font-mono uppercase tracking-[0.08em] inline-flex items-center gap-1.5"
+                >
+                  <Ruler size={13} />
+                  <span>Size Guide</span>
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-2">
-              {product.sizes.map((s) => {
-                const matchedVar = liveVariants?.find(
-                  (v) =>
-                    v.colourName === selectedColour && v.sizeLabel === s.label
-                );
-                const inStock = matchedVar
-                  ? matchedVar.availableOnline > 0
-                  : s.inStock;
+              {shoeSizeOptions.map((s) => {
+                const footCm =
+                  product.category === "shoes"
+                    ? SHOE_UK_TO_CM[s.label]
+                    : undefined;
                 return (
                   <button
                     key={s.label}
                     type="button"
-                    disabled={!inStock}
+                    disabled={!s.inStock}
                     onClick={() => setSelectedSize(s.label)}
                     className={`px-4 py-2 rounded-full border type-label transition-colors ${
-                      !inStock
+                      !s.inStock
                         ? "border-black/25 text-black/40 line-through cursor-not-allowed"
                         : selectedSize === s.label
                         ? "bg-black text-white border-black"
@@ -286,6 +334,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
                     }`}
                   >
                     {s.label}
+                    {footCm ? ` (${footCm})` : ""}
                   </button>
                 );
               })}
@@ -427,6 +476,27 @@ export function ProductDetailClient({ product }: { product: Product }) {
           </TransitionLink>
         </div>
       </div>
+
+      {product.category === "shoes" && (
+        <>
+          <ShoeFitFinderModal
+            open={fitFinderOpen}
+            product={product}
+            activeColourName={selectedColour}
+            activeImage={activeImage || ""}
+            sizeOptions={shoeSizeOptions}
+            onClose={() => setFitFinderOpen(false)}
+            onSelectSize={(sizeLabel) => setSelectedSize(sizeLabel)}
+          />
+          <ShoeSizeGuideModal
+            open={sizeGuideOpen}
+            product={product}
+            sizeOptions={shoeSizeOptions}
+            onClose={() => setSizeGuideOpen(false)}
+            onOpenFitFinder={() => setFitFinderOpen(true)}
+          />
+        </>
+      )}
     </div>
   );
 }
