@@ -7,11 +7,7 @@ import { ArrowRight } from "lucide-react";
 import { MOTION, assetUrl } from "@/config/site";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
-import { TiltedCard } from "@/components/reactbits/TiltedCard";
-import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
-import { Magnet } from "@/components/reactbits/Magnet";
 import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
-import { DecryptedText } from "@/components/reactbits/DecryptedText";
 
 interface EditorialCard {
   id: string;
@@ -95,148 +91,74 @@ export function BagsAndApparel() {
       id="bags-and-apparel"
       ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black studio-grid-light section-y border-t border-black"
+      className="w-full bg-white text-black section-y border-t border-black/10"
     >
       <div className="site-container">
         {/* Section Heading */}
-        <div className="grid grid-cols-12 gap-6 items-end mb-14 lg:mb-20 pb-8 border-b border-black">
-          <div className="col-span-12 lg:col-span-8">
-            <DecryptedText
-              text="S5 · EDITORIAL ARCHIVE"
-              animateOn="view"
-              className="type-label block mb-4"
-            />
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-16 pb-8 border-b border-black/10">
+          <div>
+            <span className="type-label text-black/50 block mb-3">
+              S5 · TOURNAMENT CARRY &amp; MATCH APPAREL
+            </span>
             <SplitBlurText
               text="BAGS & APPAREL"
               as="h2"
               className="type-display text-black"
             />
           </div>
-          <div className="col-span-12 lg:col-span-4">
-            <p className="type-body text-black">
-              Built for tournament travel and high-humidity match play.
-            </p>
-          </div>
+          <p className="type-body text-black/65 max-w-md">
+            Built for tournament travel and high-humidity match play.
+          </p>
         </div>
 
-        {/* Two 6-column 4:5 lookbook plates with TiltedCard + SpotlightCard */}
-        <div className="grid grid-cols-12 gap-6">
+        {/* Two balanced showcase plates */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
           {EDITORIAL_CARDS.map((card) => (
-            <div
-              key={card.id}
-              data-s5-card
-              className="col-span-12 lg:col-span-6"
-            >
-              <TiltedCard maxTiltDeg={3.5} className="w-full aspect-[4/5]">
-                <SpotlightCard
-                  spotlightColor="rgba(0, 0, 0, 0.06)"
-                  spotlightSize={520}
-                  className="w-full h-full rounded-[28px] overflow-hidden"
-                >
-                  <TransitionLink
-                    href={card.href}
-                    data-cursor="view"
-                    className="group relative block w-full h-full rounded-[28px] border border-black bg-white text-black overflow-hidden"
-                  >
-                    {/* Giant Outlined Background Watermark */}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-x-0 top-[34%] flex items-center justify-center pointer-events-none select-none overflow-hidden"
-                    >
-                      <span
-                        className="font-bold uppercase tracking-[-0.045em] leading-none whitespace-nowrap"
-                        style={{
-                          fontFamily:
-                            "var(--font-inter-tight), Inter Tight, sans-serif",
-                          fontSize: "clamp(64px, 9.5vw, 150px)",
-                          color: "transparent",
-                          WebkitTextStroke: "1px #000000",
-                        }}
-                      >
-                        {card.watermark}
-                      </span>
-                    </div>
+            <div key={card.id} data-s5-card>
+              <TransitionLink
+                href={card.href}
+                data-cursor="view"
+                className="group flex flex-col justify-between h-full rounded-[24px] border border-black/10 bg-[#F8F9FA] text-black p-6 sm:p-8 lg:p-10 transition-all duration-300 hover:border-black/30 hover:bg-[#F3F4F6]"
+              >
+                {/* Top Meta Row */}
+                <div className="flex items-center justify-between gap-4">
+                  <span className="type-label text-black/50">{card.eyebrow}</span>
+                  <span className="type-label text-black/40">{card.plate}</span>
+                </div>
 
-                    {/* Top Meta Row */}
-                    <div className="relative z-10 flex items-center justify-between px-8 pt-8">
-                      <DecryptedText
-                        text={card.eyebrow}
-                        animateOn="hover"
-                        className="type-label text-black"
+                {/* Studio Product Stage */}
+                <div className="relative h-[250px] sm:h-[320px] flex items-center justify-center my-6 sm:my-8">
+                  <img
+                    src={assetUrl(card.image)}
+                    alt={card.imageAlt}
+                    className="max-h-full max-w-[82%] object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                  />
+                </div>
+
+                {/* Product Details & Clear Action */}
+                <div className="pt-6 border-t border-black/10 flex flex-col gap-5">
+                  <div className="space-y-2">
+                    <span className="type-label text-black/45 block">
+                      {card.specsLine}
+                    </span>
+                    <h3 className="type-heading text-black">{card.title}</h3>
+                    <p className="type-body text-black/65 line-clamp-2">
+                      {card.description}
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="inline-flex h-11 items-center gap-3 rounded-full bg-black text-white px-6 type-label transition-transform duration-300 group-hover:bg-black/90">
+                      <span>{card.ctaLabel}</span>
+                      <ArrowRight
+                        size={15}
+                        strokeWidth={1.75}
+                        className="transition-transform duration-300 group-hover:translate-x-1"
                       />
-                      <span className="type-label text-black">
-                        {card.plate}
-                      </span>
-                    </div>
-
-                    {/* Oversized Studio Product Stage + Floor Shadow */}
-                    <div className="absolute inset-0 flex flex-col items-center justify-center px-8 pt-16 pb-28">
-                      <img
-                        src={assetUrl(card.image)}
-                        alt={card.imageAlt}
-                        className="max-h-[82%] max-w-[88%] object-contain product-shadow-light group-hover:scale-[1.04]"
-                        style={{
-                          transition: `transform ${MOTION.durations.bentoPhotoScale * 1000}ms ${MOTION.easeCss}`,
-                        }}
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="w-[54%] h-[16px] mt-2 rounded-full floor-shadow-black pointer-events-none"
-                      />
-                    </div>
-
-                    {/* Default Bottom Title Row */}
-                    <div className="absolute inset-x-0 bottom-0 p-8 flex items-end justify-between border-t border-black bg-white">
-                      <div>
-                        <span className="type-label block mb-2">
-                          {card.specsLine}
-                        </span>
-                        <h3 className="type-heading text-black">
-                          {card.title}
-                        </h3>
-                      </div>
-                      <span className="type-label">Explore</span>
-                    </div>
-
-                    {/* Hover Black Overlay sliding up from bottom (400ms) */}
-                    <div
-                      className="absolute inset-x-0 bottom-0 z-20 bg-black text-white p-8 lg:p-10 flex flex-col gap-6 translate-y-full group-hover:translate-y-0 group-focus-visible:translate-y-0 overflow-hidden"
-                      style={{
-                        transition: `transform ${MOTION.durations.editorialOverlay * 1000}ms ${MOTION.easeCss}`,
-                      }}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 studio-glow-white pointer-events-none"
-                      />
-                      <div className="relative z-10 flex items-center justify-between">
-                        <span className="type-label text-white">
-                          {card.specsLine}
-                        </span>
-                        <span className="type-label text-white">View</span>
-                      </div>
-
-                      <div className="relative z-10 flex flex-col gap-3">
-                        <h3 className="type-heading text-white">
-                          {card.title}
-                        </h3>
-                        <p className="type-body text-white max-w-md">
-                          {card.description}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 pt-2">
-                        <Magnet strength={0.22}>
-                          <span className="btn-solid-white px-7 py-3.5 type-label inline-flex items-center gap-3">
-                            <span>{card.ctaLabel}</span>
-                            <ArrowRight size={15} strokeWidth={1.75} />
-                          </span>
-                        </Magnet>
-                      </div>
-                    </div>
-                  </TransitionLink>
-                </SpotlightCard>
-              </TiltedCard>
+                    </span>
+                  </div>
+                </div>
+              </TransitionLink>
             </div>
           ))}
         </div>

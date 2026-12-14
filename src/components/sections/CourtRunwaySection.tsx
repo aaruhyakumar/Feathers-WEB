@@ -424,7 +424,7 @@ export function CourtRunwaySection({
         {/* Top Editorial Header & Category Selectors */}
         <div
           className={`flex flex-col gap-8 pb-8 border-b ${
-            isDark ? "border-white/15" : "border-black"
+            isDark ? "border-white/12" : "border-black/10"
           }`}
         >
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -491,14 +491,14 @@ export function CourtRunwaySection({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => handleSelectCategory(cat.id)}
-                      className={`px-5 py-2.5 rounded-full border font-mono text-xs uppercase tracking-[0.12em] transition-all duration-300 ${
+                      className={`h-11 px-6 rounded-full border type-label transition-all duration-300 ${
                         selected
                           ? isDark
-                            ? "bg-white text-black border-white font-semibold shadow-[0_0_24px_rgba(255,255,255,0.2)]"
+                            ? "bg-white text-black border-white font-semibold"
                             : "bg-black text-white border-black font-semibold"
                           : isDark
-                          ? "bg-transparent text-white/75 border-white/20 hover:border-white/60 hover:text-white"
-                          : "bg-white text-black/75 border-black/25 hover:border-black hover:text-black"
+                          ? "bg-transparent text-white/75 border-white/20 hover:border-white/55 hover:text-white"
+                          : "bg-white text-black/75 border-black/20 hover:border-black hover:text-black"
                       }`}
                     >
                       {cat.label}
@@ -552,10 +552,10 @@ export function CourtRunwaySection({
               onPointerUp={handleStagePointerUp}
               onPointerLeave={handleStagePointerLeave}
               onMouseEnter={() => setIsStageHovered(true)}
-              className={`relative w-full h-[450px] sm:h-[520px] lg:h-[580px] rounded-[28px] border overflow-hidden select-none touch-pan-y ${
+              className={`relative w-full h-[460px] sm:h-[540px] lg:h-[620px] rounded-[24px] border overflow-hidden select-none touch-pan-y ${
                 isDark
-                  ? "border-white/15 bg-gradient-to-b from-[#111319] via-[#07080B] to-[#040507] focus-visible:outline-white"
-                  : "border-black bg-gradient-to-b from-[#F8F9FB] via-[#FFFFFF] to-[#EEF0F4] focus-visible:outline-black"
+                  ? "border-white/12 bg-gradient-to-b from-[#0E1015] via-[#07080B] to-[#040507] focus-visible:outline-white"
+                  : "border-black/15 bg-gradient-to-b from-[#F9FAFB] via-[#FFFFFF] to-[#F1F3F6] focus-visible:outline-black"
               }`}
               style={{ perspective: "1200px" }}
             >
@@ -763,17 +763,17 @@ export function CourtRunwaySection({
 
           {/* Right: "Product Details" Panel synced to active ring product */}
           <div
-            className={`lg:col-span-5 xl:col-span-4 rounded-[28px] border p-6 sm:p-8 flex flex-col justify-between ${
+            className={`lg:col-span-5 xl:col-span-4 rounded-[24px] border p-6 sm:p-8 flex flex-col justify-between ${
               isDark
-                ? "border-white/15 bg-[#0A0B0F]"
-                : "border-black bg-white"
+                ? "border-white/12 bg-[#0B0C10]"
+                : "border-black/15 bg-white shadow-[0_8px_30px_rgba(0,0,0,0.03)]"
             }`}
           >
             <div className="flex flex-col gap-5">
               {/* Panel Header */}
               <div
                 className={`flex items-center justify-between border-b pb-4 ${
-                  isDark ? "border-white/15" : "border-black"
+                  isDark ? "border-white/12" : "border-black/10"
                 }`}
               >
                 <span
@@ -1058,16 +1058,16 @@ export function CourtRunwaySection({
             {/* CTAs: View Product + Add to Cart */}
             <div
               className={`pt-6 mt-6 border-t flex flex-col gap-3 ${
-                isDark ? "border-white/15" : "border-black"
+                isDark ? "border-white/12" : "border-black/10"
               }`}
             >
               <button
                 type="button"
                 onClick={() => openSpotlightFor(activeIndex)}
-                className={`w-full py-3.5 px-5 rounded-full border transition-colors font-mono text-xs uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 ${
+                className={`w-full h-11 px-5 rounded-full border transition-colors type-label inline-flex items-center justify-center gap-2 ${
                   isDark
-                    ? "border-white/30 bg-transparent text-white hover:bg-white hover:text-black"
-                    : "border-black bg-white text-black hover:bg-black hover:text-white"
+                    ? "border-white/25 bg-transparent text-white hover:bg-white hover:text-black"
+                    : "border-black/20 bg-white text-black hover:bg-black hover:text-white"
                 }`}
               >
                 <Eye size={15} />
@@ -1078,7 +1078,7 @@ export function CourtRunwaySection({
                 type="button"
                 disabled={!isActiveAvailable || detailAddStatus === "adding"}
                 onClick={handleDetailAddToCart}
-                className={`w-full py-3.5 px-5 rounded-full font-mono text-xs uppercase tracking-[0.14em] font-semibold disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${
+                className={`w-full h-11 px-5 rounded-full type-label font-semibold disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${
                   isDark
                     ? "bg-white text-black hover:bg-white/90"
                     : "bg-black text-white hover:bg-black/85"

@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { ArrowRight } from "lucide-react";
 import { HERO_CONFIG, assetUrl } from "@/config/site";
 import { useMotionContext } from "@/providers/MotionProvider";
+import { TransitionLink } from "@/components/TransitionLink";
 
 const ROWS = 4;
 const COLS = 16;
@@ -67,6 +69,8 @@ export function HeroSlot() {
   const l1Ref = useRef<HTMLSpanElement | null>(null);
   const l2Ref = useRef<HTMLSpanElement | null>(null);
   const subRef = useRef<HTMLParagraphElement | null>(null);
+  const primaryCtaRef = useRef<HTMLSpanElement | null>(null);
+  const secondaryCtaRef = useRef<HTMLAnchorElement | null>(null);
   const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
   const rafRef = useRef(0);
 
@@ -87,6 +91,7 @@ export function HeroSlot() {
       if (!scene) return;
       scene.style.backgroundColor = s.bg;
       scene.style.color = s.fg;
+      const isDarkScene = s.bg === "#000000";
       if (gridTexRef.current) {
         gridTexRef.current.className = `absolute inset-0 pointer-events-none ${s.gridClass}`;
       }
@@ -94,6 +99,23 @@ export function HeroSlot() {
       if (l1Ref.current) l1Ref.current.textContent = s.lines[0];
       if (l2Ref.current) l2Ref.current.textContent = s.lines[1];
       if (subRef.current) subRef.current.textContent = s.sub;
+      if (primaryCtaRef.current) {
+        primaryCtaRef.current.style.backgroundColor = isDarkScene
+          ? "#ffffff"
+          : "#000000";
+        primaryCtaRef.current.style.color = isDarkScene ? "#000000" : "#ffffff";
+        primaryCtaRef.current.style.borderColor = isDarkScene
+          ? "#ffffff"
+          : "#000000";
+      }
+      if (secondaryCtaRef.current) {
+        secondaryCtaRef.current.style.borderColor = isDarkScene
+          ? "rgba(255,255,255,0.3)"
+          : "rgba(0,0,0,0.25)";
+        secondaryCtaRef.current.style.color = isDarkScene
+          ? "#ffffff"
+          : "#000000";
+      }
       imgRefs.current.forEach((img, idx) => {
         if (!img) return;
         img.style.opacity = idx === i ? "1" : "0";
@@ -222,21 +244,17 @@ export function HeroSlot() {
           className="absolute inset-0 pointer-events-none studio-grid-light"
         />
 
-        <div className="relative w-full h-full flex flex-col justify-between pt-[96px] pb-10 site-container">
-          {/* Top Registration Row */}
-          <div className="relative z-10 flex items-center justify-between pointer-events-none select-none">
-            <span aria-hidden="true" className="text-[14px] leading-none font-mono">
-              +
-            </span>
-            <span aria-hidden="true" className="text-[14px] leading-none font-mono">
-              +
-            </span>
+        <div className="relative w-full h-full flex flex-col justify-between pt-[88px] pb-8 sm:pb-12 site-container">
+          {/* Top Minimal Brand Index */}
+          <div className="relative z-10 flex items-center justify-between pointer-events-none select-none opacity-55">
+            <span className="type-label">PRO BADMINTON EQUIPMENT</span>
+            <span className="type-label hidden sm:inline">SERIES 2026</span>
           </div>
 
-          {/* Blended Studio Product Visual Stage (no z-index so mix-blend-mode composites against sceneRef + gridTexRef) */}
+          {/* Blended Studio Product Visual Stage */}
           <div
             aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-x-[4vw] top-[96px] h-[36vh] md:h-auto md:inset-x-auto md:right-[3vw] md:top-[76px] md:bottom-[124px] md:w-[44vw] md:max-w-[660px] flex items-center justify-center"
+            className="pointer-events-none select-none absolute inset-x-[6vw] top-[106px] h-[35vh] sm:h-[40vh] md:h-auto md:inset-x-auto md:right-[3vw] md:top-[82px] md:bottom-[92px] md:w-[46vw] md:max-w-[680px] flex items-center justify-center"
           >
             {SCENES.map((s, i) => (
               // eslint-disable-next-line @next/next/no-img-element
@@ -261,9 +279,9 @@ export function HeroSlot() {
             ))}
           </div>
 
-          {/* Bottom-Aligned Monumental Copy */}
-          <div className="relative z-10 mt-auto pb-8">
-            <span ref={kickerRef} className="type-label block mb-4">
+          {/* Bottom-Aligned Hierarchy + Clear Primary & Secondary CTAs */}
+          <div className="relative z-30 mt-auto pb-2 sm:pb-4 max-w-[620px]">
+            <span ref={kickerRef} className="type-label block mb-3 opacity-70">
               01 · COURT PRECISION
             </span>
             <h1 className="type-display uppercase">
@@ -274,11 +292,43 @@ export function HeroSlot() {
                 BADMINTON
               </span>
             </h1>
-            <div className="mt-8 flex flex-wrap items-end justify-between gap-6">
-              <p ref={subRef} className="type-body max-w-[38ch] opacity-75">
-                Tournament-spec racquets, footwear, and court essentials.
-              </p>
-              <span className="type-label select-none">SCROLL TO EXPLORE</span>
+            <p
+              ref={subRef}
+              className="type-body mt-5 max-w-[38ch] opacity-75"
+            >
+              Tournament-spec racquets, footwear, and court essentials.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <TransitionLink
+                href="/collections/racquets"
+                className="inline-flex rounded-full transition-opacity hover:opacity-85"
+              >
+                <span
+                  ref={primaryCtaRef}
+                  className="h-11 px-7 rounded-full border inline-flex items-center gap-2 type-label"
+                  style={{
+                    backgroundColor: "#000000",
+                    color: "#ffffff",
+                    borderColor: "#000000",
+                  }}
+                >
+                  <span>Shop Rackets</span>
+                  <ArrowRight size={14} />
+                </span>
+              </TransitionLink>
+
+              <a
+                ref={secondaryCtaRef}
+                href="#find-your-gear"
+                className="h-11 px-7 rounded-full border inline-flex items-center type-label transition-opacity hover:opacity-70"
+                style={{
+                  borderColor: "rgba(0,0,0,0.25)",
+                  color: "#000000",
+                }}
+              >
+                Explore Collection
+              </a>
             </div>
           </div>
         </div>

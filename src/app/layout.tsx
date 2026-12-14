@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Inter, Inter_Tight } from "next/font/google";
+import { Inter, Inter_Tight } from "next/font/google";
 import "./globals.css";
 import { MotionProvider } from "@/providers/MotionProvider";
 import { StorefrontChrome } from "@/components/StorefrontChrome";
@@ -19,13 +19,6 @@ const inter = Inter({
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  weight: ["500"],
-  display: "swap",
-});
-
 export const metadata: Metadata = {
   title: "FEATHERS BADMINTON — Precision Court Equipment",
   description:
@@ -34,10 +27,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${interTight.variable} ${inter.variable} ${geistMono.variable}`}
-    >
+    <html lang="en" className={`${interTight.variable} ${inter.variable}`}>
       <body className="bg-white text-black min-h-screen">
         <MotionProvider>
           <StorefrontChrome />

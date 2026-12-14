@@ -4,11 +4,11 @@
   --color-white: #ffffff;
   --color-black: #000000;
   --ease-main: cubic-bezier(0.22, 1, 0.36, 1);
-  --side-padding: 4vw;
-  --max-width: 1440px;
-  --card-radius: 28px;
+  --side-padding: clamp(18px, 4vw, 56px);
+  --max-width: 1400px;
+  --card-radius: 24px;
   --button-radius: 999px;
-  --section-padding-y: clamp(96px, 11vw, 180px);
+  --section-padding-y: clamp(72px, 8vw, 132px);
 }
 
 @theme inline {
@@ -16,7 +16,7 @@
   --color-foreground: var(--color-black);
   --font-display: var(--font-inter-tight), "Inter Tight", sans-serif;
   --font-sans: var(--font-inter), "Inter", sans-serif;
-  --font-mono: var(--font-geist-mono), "Geist Mono", monospace;
+  --font-mono: var(--font-inter), "Inter", ui-monospace, monospace;
 }
 
 * {
@@ -51,37 +51,38 @@ body {
   }
 }
 
-/* Strict monochrome typography roles */
+/* Strict monochrome typography roles (2 complementary families: Inter Tight & Inter) */
 .type-display {
   font-family: var(--font-inter-tight), "Inter Tight", sans-serif;
   font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 0.92;
-  font-size: clamp(56px, 9vw, 160px);
+  line-height: 0.94;
+  font-size: clamp(42px, 7.2vw, 116px);
 }
 
 .type-heading {
   font-family: var(--font-inter-tight), "Inter Tight", sans-serif;
   font-weight: 600;
   letter-spacing: -0.03em;
-  line-height: 1.02;
-  font-size: clamp(32px, 4vw, 64px);
+  line-height: 1.04;
+  font-size: clamp(28px, 3.6vw, 56px);
 }
 
 .type-body {
   font-family: var(--font-inter), "Inter", sans-serif;
   font-weight: 400;
-  font-size: clamp(17px, 1.15vw, 18px);
-  line-height: 1.5;
+  font-size: clamp(16px, 1.1vw, 18px);
+  line-height: 1.55;
 }
 
 .type-label {
-  font-family: var(--font-geist-mono), "Geist Mono", monospace;
-  font-weight: 500;
-  font-size: 12px;
+  font-family: var(--font-inter), "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 11px;
   line-height: 1.2;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Layout containers */

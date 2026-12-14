@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Search, Heart, User, ShoppingBag, Menu, X } from "lucide-react";
 import { MEGA_MENUS, MOTION, NAV_ITEMS, SITE } from "@/config/site";
@@ -12,6 +13,7 @@ import { Magnet } from "@/components/reactbits/Magnet";
 type MegaKey = "racquets" | "shoes" | "bags" | null;
 
 export function Header() {
+  const pathname = usePathname();
   const {
     headerTheme,
     headerVisible,
@@ -68,11 +70,15 @@ export function Header() {
   return (
     <header
       onMouseLeave={scheduleCloseMega}
-      className={`fixed top-0 left-0 right-0 z-[70] ${
-        isDark ? "header-dark bg-black text-white" : "bg-white text-black"
+      className={`fixed top-0 left-0 right-0 z-[70] backdrop-blur-md ${
+        isDark
+          ? "header-dark bg-black/92 text-white"
+          : "bg-white/95 text-black"
       }`}
       style={{
-        borderBottom: isDark ? "1px solid #ffffff" : "1px solid #000000",
+        borderBottom: isDark
+          ? "1px solid rgba(255,255,255,0.14)"
+          : "1px solid rgba(0,0,0,0.12)",
         transform:
           headerVisible || activeMega || mobileOpen
             ? "translateY(0%)"
@@ -80,15 +86,18 @@ export function Header() {
         transition: `transform ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, background-color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, border-color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}`,
       }}
     >
-      <div className="site-container h-[72px] grid grid-cols-12 items-center">
+      <div className="site-container h-[72px] flex items-center justify-between gap-2 lg:grid lg:grid-cols-12">
         {/* Left: Primary Navigation (Desktop) */}
         <nav
           aria-label="Primary"
-          className="col-span-5 hidden lg:flex items-center gap-4 xl:gap-6"
+          className="col-span-5 hidden lg:flex items-center gap-5 xl:gap-6"
         >
           {NAV_ITEMS.map((item) => {
             const isMega = item.megaKey !== null;
             const isOpen = isMega && activeMega === item.megaKey;
+            const isActive =
+              pathname === item.href ||
+              Boolean(pathname?.startsWith(`${item.href}/`));
             return (
               <div
                 key={item.label}
@@ -103,7 +112,11 @@ export function Header() {
                     isMega ? openMega(item.megaKey) : openMega(null)
                   }
                   onClick={() => openMega(null)}
-                  className="type-label link-underline py-2 whitespace-nowrap"
+                  className={`type-label link-underline py-2 whitespace-nowrap transition-opacity ${
+                    isActive
+                      ? "opacity-100 underline underline-offset-4"
+                      : "opacity-75 hover:opacity-100"
+                  }`}
                 >
                   {item.label}
                 </TransitionLink>
@@ -113,73 +126,103 @@ export function Header() {
         </nav>
 
         {/* Mobile menu trigger */}
-        <div className="col-span-4 flex lg:hidden items-center">
+        <div className="flex lg:hidden items-center shrink-0">
           <button
             type="button"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="p-2 -ml-2"
+            className="w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center hover:bg-current/5 transition-colors"
           >
-            {mobileOpen ? <X size={20} strokeWidth={1.5} /> : <Menu size={20} strokeWidth={1.5} />}
+            {mobileOpen ? (
+              <X size={20} strokeWidth={1.5} />
+            ) : (
+              <Menu size={20} strokeWidth={1.5} />
+            )}
           </button>
         </div>
 
         {/* Centre: Feathers Wordmark */}
-        <div className="col-span-4 lg:col-span-2 flex justify-center">
+        <div className="lg:col-span-2 flex justify-center shrink-0">
           <TransitionLink
             href="/"
             onClick={() => {
               openMega(null);
               setMobileOpen(false);
             }}
-            className="font-bold uppercase tracking-[-0.04em] text-[22px] leading-none select-none"
-            style={{ fontFamily: "var(--font-inter-tight), Inter Tight, sans-serif" }}
+            className="font-bold uppercase tracking-[-0.045em] text-[19px] sm:text-[24px] leading-none whitespace-nowrap select-none transition-opacity hover:opacity-75"
+            style={{
+              fontFamily: "var(--font-inter-tight), Inter Tight, sans-serif",
+            }}
           >
             {SITE.name}
           </TransitionLink>
         </div>
 
-        {/* Right: Utility icons + Cart with count */}
-        <div className="col-span-4 lg:col-span-5 flex items-center justify-end gap-5">
+        {/* Right: Consistent Utility Icons + Bag CTA */}
+        <div className="lg:col-span-5 flex items-center justify-end gap-1.5 sm:gap-3 shrink-0">
           <TransitionLink
             href="/search"
             aria-label="Search"
-            className="p-1.5 hidden sm:inline-flex items-center gap-2 type-label link-underline"
+            className={`w-9 h-9 hidden sm:inline-flex items-center justify-center rounded-full border transition-colors ${
+              pathname === "/search"
+                ? isDark
+                  ? "bg-white text-black border-white"
+                  : "bg-black text-white border-black"
+                : isDark
+                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
+                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
+            }`}
           >
-            <Search size={16} strokeWidth={1.5} />
-            <span className="hidden xl:inline">Search</span>
+            <Search size={16} strokeWidth={1.6} />
           </TransitionLink>
 
           <TransitionLink
             href="/wishlist"
-            aria-label="Wishlist"
-            className="p-1.5 inline-flex items-center gap-1.5 type-label link-underline"
+            aria-label={`Wishlist (${wishlistCount})`}
+            className={`h-9 px-2.5 inline-flex items-center gap-1.5 rounded-full border type-label transition-colors ${
+              pathname.startsWith("/wishlist")
+                ? isDark
+                  ? "bg-white text-black border-white"
+                  : "bg-black text-white border-black"
+                : isDark
+                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
+                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
+            }`}
           >
-            <Heart size={16} strokeWidth={1.5} />
-            <span className="hidden xl:inline">({wishlistCount})</span>
+            <Heart
+              size={15}
+              strokeWidth={1.6}
+              fill={wishlistCount > 0 ? "currentColor" : "none"}
+            />
+            <span className="tabular-nums text-[10px]">{wishlistCount}</span>
           </TransitionLink>
 
           <TransitionLink
             href="/account"
             aria-label="Account"
-            className="p-1.5 hidden sm:inline-flex items-center gap-1.5 type-label link-underline"
+            className={`w-9 h-9 hidden sm:inline-flex items-center justify-center rounded-full border transition-colors ${
+              pathname.startsWith("/account")
+                ? isDark
+                  ? "bg-white text-black border-white"
+                  : "bg-black text-white border-black"
+                : isDark
+                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
+                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
+            }`}
           >
-            <User size={16} strokeWidth={1.5} />
+            <User size={16} strokeWidth={1.6} />
           </TransitionLink>
 
-          <Magnet strength={0.22}>
+          <Magnet strength={0.2}>
             <TransitionLink
               href="/cart"
               aria-label={`Cart with ${cartCount} items`}
-              className={`inline-flex items-center gap-2 px-4 py-2 type-label rounded-full border ${
+              className={`h-9 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 whitespace-nowrap shrink-0 type-label rounded-full border transition-colors ${
                 isDark
                   ? "bg-white text-black border-white hover:bg-black hover:text-white"
                   : "bg-black text-white border-black hover:bg-white hover:text-black"
               }`}
-              style={{
-                transition: `background-color ${MOTION.durations.micro * 1000}ms ${MOTION.easeCss}, color ${MOTION.durations.micro * 1000}ms ${MOTION.easeCss}`,
-              }}
             >
               <ShoppingBag size={14} strokeWidth={1.75} />
               <span>Bag ({cartCount})</span>
@@ -315,24 +358,48 @@ export function Header() {
               borderBottom: isDark ? "1px solid #ffffff" : "1px solid #000000",
             }}
           >
-            <nav aria-label="Mobile" className="site-container py-6 flex flex-col gap-4">
+            <nav aria-label="Mobile" className="site-container py-6 flex flex-col gap-3">
               {NAV_ITEMS.map((item) => (
                 <TransitionLink
                   key={item.label}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className="type-heading text-[28px] py-1 border-b border-current"
+                  className="type-heading text-[24px] py-2 border-b border-current/15 flex items-center justify-between"
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  <span className="type-label opacity-50">→</span>
                 </TransitionLink>
               ))}
-              <div className="flex items-center gap-6 pt-2">
+              <div className="grid grid-cols-2 gap-2.5 pt-3">
+                <TransitionLink
+                  href="/racket-finder"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-4 py-2.5 rounded-full border border-current/25 text-center type-label"
+                >
+                  Racket Finder
+                </TransitionLink>
+                <TransitionLink
+                  href="/court-kit-builder"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-4 py-2.5 rounded-full border border-current/25 text-center type-label"
+                >
+                  Court Kit Builder
+                </TransitionLink>
+              </div>
+              <div className="flex flex-wrap items-center gap-5 pt-3 border-t border-current/15">
                 <TransitionLink
                   href="/search"
                   onClick={() => setMobileOpen(false)}
                   className="type-label link-underline"
                 >
                   Search
+                </TransitionLink>
+                <TransitionLink
+                  href="/wishlist"
+                  onClick={() => setMobileOpen(false)}
+                  className="type-label link-underline"
+                >
+                  Wishlist ({wishlistCount})
                 </TransitionLink>
                 <TransitionLink
                   href="/account"
