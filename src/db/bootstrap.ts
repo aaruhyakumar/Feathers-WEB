@@ -312,6 +312,122 @@ CREATE TABLE IF NOT EXISTS tournament_registrations (
   club_name text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS wishlist_collections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  share_token text UNIQUE,
+  is_public boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_wishlists (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  collection_id uuid REFERENCES wishlist_collections(id) ON DELETE CASCADE,
+  product_slug text NOT NULL,
+  alert_back_in_stock boolean NOT NULL DEFAULT false,
+  alert_price_drop boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS collection_id uuid REFERENCES wishlist_collections(id) ON DELETE CASCADE;
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_back_in_stock boolean NOT NULL DEFAULT false;
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_price_drop boolean NOT NULL DEFAULT false;
+
+CREATE UNIQUE INDEX IF NOT EXISTS customer_wishlists_user_slug_idx
+  ON customer_wishlists(user_id, product_slug);
+
+CREATE TABLE IF NOT EXISTS customer_addresses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label text NOT NULL DEFAULT 'Home',
+  full_name text NOT NULL,
+  phone text NOT NULL,
+  line1 text NOT NULL,
+  line2 text NOT NULL DEFAULT '',
+  city text NOT NULL,
+  state text NOT NULL,
+  pincode text NOT NULL,
+  gstin text NOT NULL DEFAULT '',
+  is_default boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_notification_preferences (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  order_status_updates boolean NOT NULL DEFAULT true,
+  back_in_stock_alerts boolean NOT NULL DEFAULT false,
+  wishlist_availability_alerts boolean NOT NULL DEFAULT false,
+  price_drop_alerts boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_equipment (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category text NOT NULL,
+  product_slug text,
+  order_number text,
+  model_name text NOT NULL,
+  variant_label text NOT NULL DEFAULT 'Standard',
+  purchase_date text NOT NULL,
+  purchased_from_feathers boolean NOT NULL DEFAULT false,
+  warranty_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS racket_maintenance_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  equipment_id uuid REFERENCES customer_equipment(id) ON DELETE SET NULL,
+  racket_name text NOT NULL,
+  string_type text NOT NULL,
+  tension_lbs integer NOT NULL,
+  restring_date text NOT NULL,
+  reminder_interval_days integer,
+  notes text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_gear_preferences (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT true,
+  playing_level text,
+  playing_style text,
+  preferred_brand text,
+  budget_max_inr integer,
+  shoe_size_uk text,
+  racket_balance text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_support_tickets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  customer_email text NOT NULL,
+  order_number text,
+  topic text NOT NULL,
+  subject text NOT NULL,
+  message text NOT NULL,
+  status text NOT NULL DEFAULT 'open',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS customer_kits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  mode text NOT NULL DEFAULT 'custom',
+  items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  coupon_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 
 function skuSegment(input: string, maxLen = 6): string {

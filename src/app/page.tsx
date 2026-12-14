@@ -3,6 +3,7 @@ import { FindYourGear } from "@/components/sections/FindYourGear";
 import { RacketFinderEntry } from "@/components/sections/RacketFinderEntry";
 import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
 import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
+import { CourtKitEntry } from "@/components/sections/CourtKitEntry";
 
 export default function HomePage() {
   return (
@@ -32,6 +33,9 @@ export default function HomePage() {
 
       {/* S5 — Kit Bags and Apparel (white) */}
       <BagsAndApparel />
+
+      {/* Smart Court Kit Builder Entry Strip (dark) */}
+      <CourtKitEntry />
 
       {/* S6 — Essentials on the Line 3D Runway (light) */}
       <CourtRunwaySection

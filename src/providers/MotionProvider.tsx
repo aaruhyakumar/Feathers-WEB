@@ -65,6 +65,15 @@ export function getBagItemSignature(item: BagItemInput): string {
   return `${item.slug}::${item.colour}::${item.size}::${strPart}`;
 }
 
+export interface CustomerSessionSummary {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: "customer";
+  createdAt: string;
+}
+
 interface MotionContextValue {
   scrollTo: (target: string | number | HTMLElement, immediate?: boolean) => void;
   reducedMotion: boolean;
@@ -87,6 +96,14 @@ interface MotionContextValue {
   wishlistCount: number;
   wishlistSlugs: string[];
   toggleWishlist: (slug: string) => void;
+  recentlyViewedSlugs: string[];
+  recordProductView: (slug: string) => void;
+  customerUser: CustomerSessionSummary | null;
+  customerAuthLoaded: boolean;
+  setCustomerSession: (
+    user: CustomerSessionSummary | null,
+    mergedWishlistSlugs?: string[]
+  ) => void;
 }
 
 const MotionContext = createContext<MotionContextValue | null>(null);
@@ -131,8 +148,15 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const bagHydratedRef = useRef(false);
   const [wishlistSlugs, setWishlistSlugs] = useState<string[]>([]);
   const wishlistHydratedRef = useRef(false);
+  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>([]);
+  const recentHydratedRef = useRef(false);
+  const [customerUser, setCustomerUser] = useState<CustomerSessionSummary | null>(
+    null
+  );
+  const [customerAuthLoaded, setCustomerAuthLoaded] = useState(false);
 
   useEffect(() => {
+    let initialWish: string[] = [];
     try {
       const saved = window.localStorage.getItem("feathers_bag_v1");
       if (saved) {
@@ -145,7 +169,21 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       if (savedWish) {
         const parsedWish = JSON.parse(savedWish) as string[];
         if (Array.isArray(parsedWish) && parsedWish.length > 0) {
-          requestAnimationFrame(() => setWishlistSlugs(parsedWish));
+          initialWish = Array.from(new Set(parsedWish.filter(Boolean)));
+          requestAnimationFrame(() => setWishlistSlugs(initialWish));
+        }
+      }
+      const savedRecent = window.localStorage.getItem(
+        "feathers_recently_viewed_v1"
+      );
+      if (savedRecent) {
+        const parsedRecent = JSON.parse(savedRecent) as string[];
+        if (Array.isArray(parsedRecent) && parsedRecent.length > 0) {
+          requestAnimationFrame(() =>
+            setRecentlyViewedSlugs(
+              Array.from(new Set(parsedRecent.filter(Boolean))).slice(0, 8)
+            )
+          );
         }
       }
     } catch {
@@ -153,7 +191,39 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     } finally {
       bagHydratedRef.current = true;
       wishlistHydratedRef.current = true;
+      recentHydratedRef.current = true;
     }
+
+    // Check signed-in customer session & merge guest wishlist seamlessly
+    let active = true;
+    fetch("/api/customer/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (json) => {
+        if (!active) return;
+        const user = (json?.user as CustomerSessionSummary | null) ?? null;
+        setCustomerUser(user);
+        if (user) {
+          const mergeRes = await fetch("/api/customer/wishlist/merge", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slugs: initialWish }),
+          }).catch(() => null);
+          if (active && mergeRes?.ok) {
+            const mergeJson = await mergeRes.json();
+            if (Array.isArray(mergeJson?.slugs)) {
+              setWishlistSlugs(mergeJson.slugs);
+            }
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCustomerAuthLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -177,13 +247,85 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [wishlistSlugs]);
 
+  useEffect(() => {
+    if (!recentHydratedRef.current) return;
+    try {
+      window.localStorage.setItem(
+        "feathers_recently_viewed_v1",
+        JSON.stringify(recentlyViewedSlugs)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [recentlyViewedSlugs]);
+
   const wishlistCount = wishlistSlugs.length;
 
-  const toggleWishlist = useCallback((slug: string) => {
-    setWishlistSlugs((prev) =>
-      prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
-    );
+  const toggleWishlist = useCallback(
+    (slug: string) => {
+      const trimmed = slug.trim();
+      if (!trimmed) return;
+      const isAlreadySaved = wishlistSlugs.includes(trimmed);
+
+      setWishlistSlugs((prev) =>
+        isAlreadySaved
+          ? prev.filter((s) => s !== trimmed)
+          : Array.from(new Set([trimmed, ...prev]))
+      );
+
+      if (customerUser) {
+        if (isAlreadySaved) {
+          fetch(
+            `/api/customer/wishlist?slug=${encodeURIComponent(trimmed)}`,
+            { method: "DELETE" }
+          )
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+              if (Array.isArray(j?.slugs)) setWishlistSlugs(j.slugs);
+            })
+            .catch(() => {});
+        } else {
+          fetch("/api/customer/wishlist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slug: trimmed }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+              if (Array.isArray(j?.slugs)) setWishlistSlugs(j.slugs);
+            })
+            .catch(() => {});
+        }
+      }
+    },
+    [wishlistSlugs, customerUser]
+  );
+
+  const recordProductView = useCallback((slug: string) => {
+    const trimmed = slug.trim();
+    if (!trimmed) return;
+    setRecentlyViewedSlugs((prev) => {
+      if (prev[0] === trimmed) return prev;
+      return [trimmed, ...prev.filter((s) => s !== trimmed)].slice(0, 8);
+    });
   }, []);
+
+  const setCustomerSession = useCallback(
+    (
+      user: CustomerSessionSummary | null,
+      mergedWishlistSlugs?: string[]
+    ) => {
+      setCustomerUser(user);
+      setCustomerAuthLoaded(true);
+      if (user === null) {
+        // Clear account-synced wishlist from local state upon explicit logout
+        setWishlistSlugs([]);
+      } else if (Array.isArray(mergedWishlistSlugs)) {
+        setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
+      }
+    },
+    []
+  );
 
   const cartCount = useMemo(
     () => bagItems.reduce((sum, item) => sum + item.quantity, 0),
@@ -527,6 +669,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       wishlistCount,
       wishlistSlugs,
       toggleWishlist,
+      recentlyViewedSlugs,
+      recordProductView,
+      customerUser,
+      customerAuthLoaded,
+      setCustomerSession,
     }),
     [
       scrollTo,
@@ -549,6 +696,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       wishlistCount,
       wishlistSlugs,
       toggleWishlist,
+      recentlyViewedSlugs,
+      recordProductView,
+      customerUser,
+      customerAuthLoaded,
+      setCustomerSession,
     ]
   );
 

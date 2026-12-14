@@ -11,6 +11,7 @@ import { SHOE_UK_TO_CM } from "@/lib/collectionFilter";
 import { ProductSizeOptionState } from "@/lib/shoeFitFinder";
 import { ShoeFitFinderModal } from "@/components/ShoeFitFinderModal";
 import { ShoeSizeGuideModal } from "@/components/ShoeSizeGuideModal";
+import { RecentlyViewedSection } from "@/components/RecentlyViewedSection";
 import {
   CustomStringingSelection,
   StringingConfigurator,
@@ -30,7 +31,8 @@ interface LiveVariant {
 
 export function ProductDetailClient({ product }: { product: Product }) {
   const router = useRouter();
-  const { addToBag, wishlistSlugs, toggleWishlist } = useMotionContext();
+  const { addToBag, wishlistSlugs, toggleWishlist, recordProductView } =
+    useMotionContext();
   const isWishlisted = wishlistSlugs.includes(product.slug);
 
   const [liveVariants, setLiveVariants] = useState<LiveVariant[] | null>(null);
@@ -66,6 +68,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
   // PIN code serviceability check
   const [pincode, setPincode] = useState("");
   const [pinStatus, setPinStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    recordProductView(product.slug);
+  }, [product.slug, recordProductView]);
 
   useEffect(() => {
     let active = true;
@@ -497,6 +503,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
           />
         </>
       )}
+
+      <div className="col-span-12">
+        <RecentlyViewedSection excludeSlug={product.slug} />
+      </div>
     </div>
   );
 }

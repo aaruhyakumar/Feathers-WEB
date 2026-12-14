@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -435,6 +436,181 @@ export const tournamentRegistrations = pgTable("tournament_registrations", {
   division: text("division").notNull(),
   clubName: text("club_name").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const wishlistCollections = pgTable("wishlist_collections", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  shareToken: text("share_token").unique(),
+  isPublic: boolean("is_public").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const customerWishlists = pgTable(
+  "customer_wishlists",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    collectionId: uuid("collection_id").references(() => wishlistCollections.id, {
+      onDelete: "cascade",
+    }),
+    productSlug: text("product_slug").notNull(),
+    alertBackInStock: boolean("alert_back_in_stock").notNull().default(false),
+    alertPriceDrop: boolean("alert_price_drop").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_wishlists_user_slug_idx").on(t.userId, t.productSlug)]
+);
+
+export const customerAddresses = pgTable("customer_addresses", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  label: text("label").notNull().default("Home"),
+  fullName: text("full_name").notNull(),
+  phone: text("phone").notNull(),
+  line1: text("line1").notNull(),
+  line2: text("line2").notNull().default(""),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  pincode: text("pincode").notNull(),
+  gstin: text("gstin").notNull().default(""),
+  isDefault: boolean("is_default").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const customerNotificationPreferences = pgTable(
+  "customer_notification_preferences",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderStatusUpdates: boolean("order_status_updates").notNull().default(true),
+    backInStockAlerts: boolean("back_in_stock_alerts").notNull().default(false),
+    wishlistAvailabilityAlerts: boolean("wishlist_availability_alerts")
+      .notNull()
+      .default(false),
+    priceDropAlerts: boolean("price_drop_alerts").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  }
+);
+
+export const customerEquipment = pgTable("customer_equipment", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  productSlug: text("product_slug"),
+  orderNumber: text("order_number"),
+  modelName: text("model_name").notNull(),
+  variantLabel: text("variant_label").notNull().default("Standard"),
+  purchaseDate: text("purchase_date").notNull(),
+  purchasedFromFeathers: boolean("purchased_from_feathers")
+    .notNull()
+    .default(false),
+  warrantyNote: text("warranty_note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const racketMaintenanceLogs = pgTable("racket_maintenance_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  equipmentId: uuid("equipment_id").references(() => customerEquipment.id, {
+    onDelete: "set null",
+  }),
+  racketName: text("racket_name").notNull(),
+  stringType: text("string_type").notNull(),
+  tensionLbs: integer("tension_lbs").notNull(),
+  restringDate: text("restring_date").notNull(),
+  reminderIntervalDays: integer("reminder_interval_days"),
+  notes: text("notes").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const customerGearPreferences = pgTable("customer_gear_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(true),
+  playingLevel: text("playing_level"),
+  playingStyle: text("playing_style"),
+  preferredBrand: text("preferred_brand"),
+  budgetMaxInr: integer("budget_max_inr"),
+  shoeSizeUk: text("shoe_size_uk"),
+  racketBalance: text("racket_balance"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const customerSupportTickets = pgTable("customer_support_tickets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  customerEmail: text("customer_email").notNull(),
+  orderNumber: text("order_number"),
+  topic: text("topic").notNull(),
+  subject: text("subject").notNull(),
+  message: text("message").notNull(),
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export interface SavedKitItemJson {
+  slot: string;
+  slug: string;
+  sku?: string;
+  colour: string;
+  size: string;
+  quantity: number;
+}
+
+export const customerKits = pgTable("customer_kits", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mode: text("mode").notNull().default("custom"),
+  items: jsonb("items").$type<SavedKitItemJson[]>().notNull().default([]),
+  couponCode: text("coupon_code"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 });

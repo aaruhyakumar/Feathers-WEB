@@ -808,6 +808,12 @@ export function CollectionClient({ slug }: { slug: string }) {
               Find Your Perfect Racket
             </TransitionLink>
           )}
+          <TransitionLink
+            href="/court-kit-builder"
+            className="px-6 py-3.5 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white transition-colors type-label"
+          >
+            Build Your Court Kit
+          </TransitionLink>
           {compareItems.length > 0 && (
             <button
               type="button"

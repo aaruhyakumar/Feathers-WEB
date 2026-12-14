@@ -8,6 +8,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { validateCouponForOrder } from "@/lib/coupons";
 import { queueNotification } from "@/lib/notifications";
 import { getWebhookSecret } from "@/lib/server/secret";
+import { requireCustomerUser } from "@/lib/customerAuth";
 
 const CheckoutSchema = z.object({
   idempotencyKey: z.string().trim().min(6).max(128).optional(),
@@ -67,6 +68,7 @@ export async function POST(request: NextRequest) {
   await ensureDbReady();
   const db = getDb();
   const data = parsed.data;
+  const sessionCustomer = await requireCustomerUser().catch(() => null);
 
   if (data.idempotencyKey) {
     const [existingOrder] = await db
@@ -327,6 +329,7 @@ export async function POST(request: NextRequest) {
         .values({
           orderNumber,
           idempotencyKey: data.idempotencyKey ?? null,
+          customerId: sessionCustomer?.id ?? null,
           customerName: data.customerName,
           customerEmail: data.customerEmail,
           customerPhone: data.customerPhone,
