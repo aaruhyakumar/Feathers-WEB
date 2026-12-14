@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import {
+  FilterableProduct,
+  filterAndSortProducts,
+  parseCollectionFilterParams,
+} from "@/lib/collectionFilter";
 
 function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -44,12 +49,8 @@ export async function GET(request: NextRequest) {
   await ensureDbReady();
   const db = getDb();
 
-  const q = (request.nextUrl.searchParams.get("q")?.trim() ?? "").slice(0, 100);
-  const category = request.nextUrl.searchParams.get("category")?.trim() ?? "";
-  const brand = request.nextUrl.searchParams.get("brand")?.trim() ?? "";
-  const level = request.nextUrl.searchParams.get("level")?.trim() ?? "";
-  const inStockOnly = request.nextUrl.searchParams.get("inStock") === "true";
-  const sort = request.nextUrl.searchParams.get("sort")?.trim() ?? "featured";
+  const filterState = parseCollectionFilterParams(request.nextUrl.searchParams);
+  const q = filterState.q;
 
   const [publishedProducts, allVariants] = await Promise.all([
     db
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     variantsByProduct.set(v.productId, arr);
   }
 
-  const enriched = publishedProducts.map((p) => {
+  const enriched: FilterableProduct[] = publishedProducts.map((p) => {
     const vars = (variantsByProduct.get(p.id) ?? []).map((v) => {
       const availableOnline = Math.max(
         0,
@@ -105,6 +106,9 @@ export async function GET(request: NextRequest) {
       variants: vars,
       totalAvailable,
       inStock: totalAvailable > 0,
+      ratingAverage: null,
+      ratingCount: 0,
+      createdAt: p.createdAt ? p.createdAt.toISOString() : null,
     };
   });
 
@@ -119,49 +123,22 @@ export async function GET(request: NextRequest) {
       p.slug,
       p.specs.weight,
       p.specs.balance,
+      p.specs.flex,
       p.specs.level,
+      p.specs.playStyle ?? "",
+      p.specs.accessoryGroup ?? "",
       ...p.variants.map((v) => `${v.sku} ${v.title}`),
     ].join(" ");
     return fuzzyMatch(text, q);
   });
 
-  // Live facet counts
-  const categoryCounts: Record<string, number> = {};
-  const brandCounts: Record<string, number> = {};
-  const levelCounts: Record<string, number> = {};
-  let inStockCount = 0;
-
-  for (const p of searchMatched) {
-    categoryCounts[p.category] = (categoryCounts[p.category] ?? 0) + 1;
-    brandCounts[p.brand] = (brandCounts[p.brand] ?? 0) + 1;
-    levelCounts[p.specs.level] = (levelCounts[p.specs.level] ?? 0) + 1;
-    if (p.inStock) inStockCount += 1;
-  }
-
-  let filtered = searchMatched.filter((p) => {
-    if (category && category !== "all" && p.category !== category) return false;
-    if (brand && brand !== "all" && p.brand !== brand) return false;
-    if (level && level !== "all" && p.specs.level !== level) return false;
-    if (inStockOnly && !p.inStock) return false;
-    return true;
-  });
-
-  if (sort === "price_asc") {
-    filtered = [...filtered].sort((a, b) => a.pricePaise - b.pricePaise);
-  } else if (sort === "price_desc") {
-    filtered = [...filtered].sort((a, b) => b.pricePaise - a.pricePaise);
-  } else if (sort === "name_asc") {
-    filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-  }
+  const { products: filtered, facets } = filterAndSortProducts(
+    searchMatched,
+    filterState
+  );
 
   return NextResponse.json({
     products: filtered,
-    facets: {
-      categories: categoryCounts,
-      brands: brandCounts,
-      levels: levelCounts,
-      inStockCount,
-      totalMatched: searchMatched.length,
-    },
+    facets,
   });
 }
