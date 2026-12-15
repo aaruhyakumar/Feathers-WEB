@@ -1,52 +1,38 @@
 import { HeroSlot } from "@/components/HeroSlot";
+import { TopBrandsStrip } from "@/components/sections/TopBrandsStrip";
 import { FindYourGear } from "@/components/sections/FindYourGear";
+import { HomeProductShowcases } from "@/components/sections/HomeProductShowcases";
 import { RacketFinderEntry } from "@/components/sections/RacketFinderEntry";
 import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
-import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
 import { CourtKitEntry } from "@/components/sections/CourtKitEntry";
+import { TrustBenefitsBar } from "@/components/sections/TrustBenefitsBar";
 
 export default function HomePage() {
   return (
     <>
-      {/* Replaceable Hero Slot (450vh pin, #FFFFFF) */}
+      {/* Arena Opening Hero (100svh, dark) */}
       <HeroSlot />
 
-      {/* S1 — Find Your Gear (white) */}
+      {/* Top Brands & Series Strip (white) */}
+      <TopBrandsStrip />
+
+      {/* Shop by Category — Compact 6-Column Grid (white) */}
       <FindYourGear />
+
+      {/* Best Sellers + Promo Banner + Discipline Showcase (white / light grey) */}
+      <HomeProductShowcases />
 
       {/* Smart Racket Finder Entry Strip (dark) */}
       <RacketFinderEntry />
 
-      {/* S2 — Engineered for the Court (3D Runway Exhibition — black) */}
+      {/* 3D Exhibition Runway Showcase (black, preserved) */}
       <CourtRunwaySection />
-
-      {/* S4 — Court Footwear 3D Runway (light) */}
-      <CourtRunwaySection
-        id="court-footwear"
-        theme="light"
-        eyebrow="S4 · COURT FOOTWEAR"
-        title="Court Footwear."
-        description="Power Cushion court shoes engineered for explosive split-steps and lateral stability."
-        defaultCategory="footwear"
-        showCategoryTabs={false}
-      />
-
-      {/* S5 — Kit Bags and Apparel (white) */}
-      <BagsAndApparel />
 
       {/* Smart Court Kit Builder Entry Strip (dark) */}
       <CourtKitEntry />
 
-      {/* S6 — Essentials on the Line 3D Runway (light) */}
-      <CourtRunwaySection
-        id="essentials-on-the-line"
-        theme="light"
-        eyebrow="S6 · COURT ACCESSORIES LINE"
-        title="Essentials on the Line."
-        description="Tournament-grade shuttlecocks, wet-tack overgrips, and thermo-lined pro carry."
-        defaultCategory="essentials"
-        showCategoryTabs={false}
-      />
+      {/* Verified Trust & Policy Benefits Strip (light grey) */}
+      <TrustBenefitsBar />
     </>
   );
 }

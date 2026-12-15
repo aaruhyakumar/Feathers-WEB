@@ -71,6 +71,8 @@ export const ADMIN_STATUS_CONFIG: Record<
   archived: { label: "Archived", tone: "grey", icon: "x" },
   requested: { label: "Requested", tone: "amber", icon: "clock" },
   approved: { label: "Approved", tone: "blue", icon: "check" },
+  rejected: { label: "Rejected", tone: "red", icon: "x" },
+  hidden: { label: "Hidden", tone: "grey", icon: "alert" },
   received: { label: "Received", tone: "blue", icon: "package" },
   healthy: { label: "Synced", tone: "green", icon: "check" },
   sync_error: { label: "Sync Error", tone: "red", icon: "alert" },
@@ -240,6 +242,7 @@ export interface AdminNavItem {
   | "purchasing"
   | "customers"
   | "returns"
+  | "reviews"
   | "coupons"
   | "tournaments"
   | "content"
@@ -265,6 +268,7 @@ export const ADMIN_NAV_GROUPS: ReadonlyArray<{
       { href: "/admin/purchasing", label: "Purchasing", icon: "purchasing", permission: "canManagePurchasing" },
       { href: "/admin/customers", label: "Customers", icon: "customers", permission: "canManageCustomers" },
       { href: "/admin/returns", label: "Returns", icon: "returns", permission: "canManageOrders" },
+      { href: "/admin/reviews", label: "Reviews", icon: "reviews", permission: "canManageProducts" },
       { href: "/admin/coupons", label: "Coupons", icon: "coupons", permission: "canManageCoupons" },
       { href: "/admin/tournaments", label: "Tournaments", icon: "tournaments", permission: "canManageTournaments" },
       { href: "/admin/content", label: "Content", icon: "content", permission: "canManageContent" },

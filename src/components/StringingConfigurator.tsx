@@ -171,44 +171,44 @@ export function StringingConfigurator({
   return (
     <section
       aria-label="Personalise Your Racket"
-      className="border border-black rounded-2xl p-5 space-y-5 bg-white"
+      className="border border-black/12 rounded-xl p-3.5 sm:p-4 space-y-3 bg-[#FAFAFA]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/10 pb-3">
-        <div>
-          <span className="type-label text-black/55 block mb-1">
-            Workshop Options
-          </span>
-          <h2 className="font-semibold text-base tracking-tight text-black">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/10 pb-2">
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold text-[13px] tracking-tight text-black">
             Personalise Your Racket
           </h2>
+          <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-black/45">
+            Workshop
+          </span>
         </div>
-        <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-black/55">
+        <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-black/55">
           {selectedColour} · {selectedSize}
         </span>
       </div>
 
-      {/* Mode Selection */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Compact Mode Selection */}
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           aria-pressed={mode === "standard"}
           onClick={() => setMode("standard")}
-          className={`text-left rounded-xl border p-4 transition-colors ${
+          className={`text-left rounded-lg border p-2.5 sm:p-3 transition-colors ${
             mode === "standard"
               ? "border-black bg-black text-white"
-              : "border-black/25 bg-white text-black hover:border-black"
+              : "border-black/15 bg-white text-black hover:border-black/45"
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-sm">Standard Racket</span>
-            {mode === "standard" && <Check size={14} />}
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="font-semibold text-[12px]">Standard Racket</span>
+            {mode === "standard" && <Check size={13} />}
           </div>
           <p
-            className={`text-xs mt-1 leading-relaxed ${
-              mode === "standard" ? "text-white/75" : "text-black/60"
+            className={`text-[11px] mt-0.5 leading-snug ${
+              mode === "standard" ? "text-white/75" : "text-black/55"
             }`}
           >
-            Purchase without additional custom stringing.
+            Factory frame specification.
           </p>
         </button>
 
@@ -216,30 +216,30 @@ export function StringingConfigurator({
           type="button"
           aria-pressed={mode === "custom"}
           onClick={() => setMode("custom")}
-          className={`text-left rounded-xl border p-4 transition-colors ${
+          className={`text-left rounded-lg border p-2.5 sm:p-3 transition-colors ${
             mode === "custom"
               ? "border-black bg-black text-white"
-              : "border-black/25 bg-white text-black hover:border-black"
+              : "border-black/15 bg-white text-black hover:border-black/45"
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-sm">Custom Stringing</span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="font-semibold text-[12px]">Custom Stringing</span>
             {mode === "custom" ? (
-              <Check size={14} />
+              <Check size={13} />
             ) : (
               !serviceAvailable && (
-                <span className="text-[9px] font-mono uppercase px-2 py-0.5 rounded-full border border-black/20 text-black/60">
+                <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-black/8 text-black/55">
                   Preview
                 </span>
               )
             )}
           </div>
           <p
-            className={`text-xs mt-1 leading-relaxed ${
-              mode === "custom" ? "text-white/75" : "text-black/60"
+            className={`text-[11px] mt-0.5 leading-snug ${
+              mode === "custom" ? "text-white/75" : "text-black/55"
             }`}
           >
-            Personalise the racket before purchasing.
+            Select string &amp; tension.
           </p>
         </button>
       </div>
@@ -325,19 +325,19 @@ export function StringingConfigurator({
               </div>
 
               {/* Step B: Tension Selection with Strict Verified Limit Guard */}
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="type-label text-black/65">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/65">
                     2. Select Tension (lbs)
                   </span>
-                  <span className="text-[11px] font-mono text-black/60">
+                  <span className="text-[11px] text-black/55">
                     {racketMaxTension !== null
-                      ? `Max verified limit: ${racketMaxTension} lbs`
-                      : "Max tension unverified in specs"}
+                      ? `Max limit: ${racketMaxTension} lbs`
+                      : "Max tension unverified"}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {(apiData?.tensionOptionsLbs ?? [20, 22, 24, 25, 26, 27, 28, 30]).map(
                     (lbs) => {
                       const supported =
@@ -350,12 +350,12 @@ export function StringingConfigurator({
                           type="button"
                           disabled={!supported}
                           onClick={() => setSelectedTensionLbs(lbs)}
-                          className={`px-3.5 py-2 rounded-full border text-xs font-mono transition-colors ${
+                          className={`px-2.5 py-1.5 rounded-md border text-[11px] font-medium transition-colors ${
                             !supported
-                              ? "border-black/15 bg-black/[0.03] text-black/35 cursor-not-allowed"
+                              ? "border-black/10 bg-black/[0.03] text-black/30 cursor-not-allowed"
                               : isSelected
-                              ? "bg-black text-white border-black"
-                              : "bg-white text-black border-black/25 hover:border-black"
+                              ? "bg-black text-white border-black font-semibold"
+                              : "bg-white text-black border-black/20 hover:border-black"
                           }`}
                         >
                           {lbs} lbs
@@ -366,41 +366,36 @@ export function StringingConfigurator({
                 </div>
 
                 {racketMaxTension === null && (
-                  <div className="rounded-xl border border-black/15 bg-black/[0.03] p-3 text-xs text-black/75 flex items-start gap-2">
-                    <AlertTriangle size={14} className="shrink-0 mt-0.5 text-black" />
+                  <div className="rounded-lg border border-black/12 bg-white p-2.5 text-[11px] text-black/70 flex items-start gap-2">
+                    <AlertTriangle size={13} className="shrink-0 mt-0.5 text-black" />
                     <span>
-                      Custom tension selection is disabled because maximum
-                      supported tension (`maxTensionLbs`) is not yet verified
-                      for this frame in product data.
+                      Custom tension selection is disabled until maximum frame tension is verified.
                     </span>
                   </div>
                 )}
 
-                <p className="text-[11px] text-black/60 leading-relaxed flex items-start gap-1.5">
-                  <Info size={13} className="shrink-0 mt-0.5 text-black/50" />
+                <p className="text-[11px] text-black/55 leading-snug flex items-start gap-1.5">
+                  <Info size={12} className="shrink-0 mt-0.5 text-black/45" />
                   <span>
-                    Ideal tension depends on player experience and swing speed:
-                    lower tensions offer extra shuttle repulsion and comfort,
-                    while higher tensions prioritise direct control for fast
-                    swings. No single tension is universally best.
+                    Tension preference varies by swing speed: lower offers repulsion, higher prioritises control.
                   </span>
                 </p>
               </div>
 
               {/* Step C: Live Configuration Summary & Price Breakdown */}
-              <div className="rounded-xl border border-black/15 bg-black/[0.025] p-4 space-y-2 text-xs font-mono">
-                <span className="type-label text-black/55 block mb-2">
-                  Live Configuration Summary
+              <div className="rounded-lg border border-black/12 bg-white p-3 space-y-1.5 text-[11px]">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-black/50 block">
+                  Configuration Summary
                 </span>
                 <div className="flex justify-between gap-3">
                   <span className="text-black/60">Racket</span>
-                  <span className="text-black text-right">
+                  <span className="text-black text-right font-medium">
                     {product.name} ({formatINR(racketPriceInr)})
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-black/60">Selected String</span>
-                  <span className="text-black text-right">
+                  <span className="text-black text-right font-medium">
                     {selectedString
                       ? `${selectedString.name} (${formatINR(
                           selectedStringPriceInr
@@ -410,9 +405,9 @@ export function StringingConfigurator({
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-black/60">Tension</span>
-                  <span className="text-black text-right">
+                  <span className="text-black text-right font-medium">
                     {racketMaxTension === null
-                      ? "Disabled (max tension unverified)"
+                      ? "Disabled"
                       : selectedTensionLbs
                       ? `${selectedTensionLbs} lbs`
                       : "Not selected"}
@@ -420,13 +415,13 @@ export function StringingConfigurator({
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-black/60">Stringing Service</span>
-                  <span className="text-black text-right">
+                  <span className="text-black text-right font-medium">
                     {serviceChargeInr !== null
                       ? formatINR(serviceChargeInr)
-                      : "Not activated on store backend"}
+                      : "Not configured"}
                   </span>
                 </div>
-                <div className="flex justify-between gap-3 pt-2 border-t border-black/15 font-semibold text-sm text-black">
+                <div className="flex justify-between gap-3 pt-1.5 border-t border-black/10 font-bold text-xs text-black">
                   <span>Configured Total</span>
                   <span>
                     {serviceAvailable

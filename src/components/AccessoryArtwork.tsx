@@ -28,6 +28,8 @@ export function AccessoryArtwork({
   if (group === "Shuttles") {
     return (
       <svg
+        width="180"
+        height="220"
         viewBox="0 0 180 220"
         className={className}
         fill="none"
@@ -49,6 +51,8 @@ export function AccessoryArtwork({
   if (group === "Strings") {
     return (
       <svg
+        width="180"
+        height="220"
         viewBox="0 0 180 220"
         className={className}
         fill="none"
@@ -68,6 +72,8 @@ export function AccessoryArtwork({
   if (product.slug.includes("towel")) {
     return (
       <svg
+        width="180"
+        height="220"
         viewBox="0 0 180 220"
         className={className}
         fill="none"
@@ -87,6 +93,8 @@ export function AccessoryArtwork({
   if (group === "Bands") {
     return (
       <svg
+        width="180"
+        height="220"
         viewBox="0 0 180 220"
         className={className}
         fill="none"
@@ -106,6 +114,8 @@ export function AccessoryArtwork({
   // Bottles
   return (
     <svg
+      width="180"
+      height="220"
       viewBox="0 0 180 220"
       className={className}
       fill="none"
