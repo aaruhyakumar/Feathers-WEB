@@ -312,9 +312,12 @@ export function Header() {
                     </div>
 
                     <div className="relative w-full h-[210px] my-4 flex items-center justify-center overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={featuredProduct.front}
-                        alt={featuredProduct.name}
+                        alt={`${featuredProduct.brand} ${featuredProduct.name}`}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>

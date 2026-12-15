@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import React, { Suspense } from "react";
 import "./admin.css";
 import { AdminProviders } from "@/components/admin/AdminProviders";
+import { getNoIndexMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = getNoIndexMetadata(
+  "Admin Operations",
+  "Internal administration portal for Feathers Badminton."
+);
 
 export default function AdminRootLayout({
   children,

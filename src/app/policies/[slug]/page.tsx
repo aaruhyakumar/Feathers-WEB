@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { TransitionLink } from "@/components/TransitionLink";
+import { SITE } from "@/config/site";
 
 const POLICIES: Record<
   string,
@@ -83,6 +85,21 @@ const POLICIES: Record<
 
 export function generateStaticParams() {
   return Object.keys(POLICIES).map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const doc = POLICIES[slug] ?? POLICIES.contact;
+  const canonical = `/policies/${POLICIES[slug] ? slug : "contact"}`;
+  return {
+    title: `${doc.title} | ${SITE.fullName}`,
+    description: `${doc.title} (${doc.updated}) for ${SITE.fullName}.`,
+    alternates: { canonical },
+  };
 }
 
 async function PolicyContent({

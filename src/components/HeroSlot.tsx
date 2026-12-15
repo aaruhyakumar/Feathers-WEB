@@ -106,9 +106,9 @@ export function HeroSlot() {
             </h1>
 
             {/* Two-Line Supporting Copy */}
-            <p className="mt-4 sm:mt-5 text-[15px] sm:text-[17px] leading-[1.55] max-w-[34ch] text-white/78">
-              <span className="block">Premium badminton equipment.</span>
-              <span className="block">Engineered for your game.</span>
+            <p className="mt-4 sm:mt-5 text-[15px] sm:text-[17px] leading-[1.55] max-w-[40ch] text-white/78">
+              Specialist badminton equipment online in India — performance rackets,
+              non-marking court shoes, kit bags &amp; match gear.
             </p>
 
             {/* Dual CTA Pills Connected to Collection & Smart Racket Finder */}

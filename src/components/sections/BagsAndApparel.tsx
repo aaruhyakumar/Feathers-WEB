@@ -29,13 +29,13 @@ const EDITORIAL_CARDS: EditorialCard[] = [
     plate: "PLATE 01",
     watermark: "THERMO",
     eyebrow: "S5 · TOURNAMENT CARRY",
-    title: "Kit Bags",
+    title: "Badminton Kit Bags",
     description:
-      "Thermo-lined 6- and 9-racquet pro bags with molded shells and isolated shoe tunnels.",
+      "Thermo-lined 6- and 9-racquet badminton kit bags with molded shells and isolated shoe tunnels.",
     ctaLabel: "Shop Kit Bags",
     href: "/collections/bags",
     image: "/products/pro-racquet-bag-92429-obsidian/front.png",
-    imageAlt: "Yonex Pro Hard-Shell 92429 Obsidian Racquet Bag",
+    imageAlt: "Yonex Pro Hard-Shell 92429 9-racquet badminton kit bag",
     specsLine: "9-RACQUET · THERMO GUARD · MOLDED SHELL",
   },
   {
@@ -43,13 +43,13 @@ const EDITORIAL_CARDS: EditorialCard[] = [
     plate: "PLATE 02",
     watermark: "VERYCOOL",
     eyebrow: "S5 · COURT APPAREL",
-    title: "Apparel",
+    title: "Badminton Apparel",
     description:
-      "Moisture-wicking VeryCool match jerseys and 3D-ergo court socks built for long rallies.",
+      "Moisture-wicking quick-dry badminton jerseys and 3D-ergo court socks built for long rallies.",
     ctaLabel: "Shop Apparel",
     href: "/collections/apparel",
     image: "/products/team-crew-tee-white/front.png",
-    imageAlt: "Yonex Pro Team Crew Tee in White, Cobalt and Emerald",
+    imageAlt: "Yonex Pro Team Crew Tee quick-dry badminton t-shirt",
     specsLine: "VERYCOOL DRY · 135 GSM · 4-WAY STRETCH",
   },
 ];

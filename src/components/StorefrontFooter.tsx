@@ -21,21 +21,21 @@ function FooterInner() {
             FEATHERS BADMINTON
           </span>
           <p className="type-heading text-[26px] sm:text-[28px] text-white">
-            Tournament-spec racquets, footwear &amp; court essentials.
+            Badminton rackets, court shoes, kit bags &amp; match accessories online.
           </p>
           <p className="text-xs text-white/50">
             GSTIN 29AAACF1234K1Z9 · Indiranagar, Bengaluru 560038
           </p>
         </div>
 
-        <div className="md:col-span-3 space-y-3 text-sm">
-          <span className="type-label block text-white/45 mb-3">Catalogue</span>
+        <div className="md:col-span-3 space-y-2.5 text-sm">
+          <span className="type-label block text-white/45 mb-3">Shop Gear</span>
           <div>
             <TransitionLink
               href="/collections/racquets"
               className="link-underline text-white/80 hover:text-white transition-colors"
             >
-              Racquets
+              Badminton Rackets
             </TransitionLink>
           </div>
           <div>
@@ -43,15 +43,47 @@ function FooterInner() {
               href="/collections/shoes"
               className="link-underline text-white/80 hover:text-white transition-colors"
             >
-              Court Shoes
+              Badminton Court Shoes
             </TransitionLink>
           </div>
           <div>
             <TransitionLink
-              href="/search"
+              href="/collections/bags"
               className="link-underline text-white/80 hover:text-white transition-colors"
             >
-              Live Search
+              Badminton Kit Bags
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
+              href="/collections/apparel"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Badminton Apparel
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
+              href="/collections/accessories"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Shuttles, Strings &amp; Grips
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
+              href="/racket-finder"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Smart Racket Finder
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
+              href="/court-kit-builder"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Court Kit Builder
             </TransitionLink>
           </div>
           <div>
@@ -59,7 +91,15 @@ function FooterInner() {
               href="/tournaments"
               className="link-underline text-white/80 hover:text-white transition-colors"
             >
-              Tournaments
+              Badminton Tournaments
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
+              href="/search"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Search Store
             </TransitionLink>
           </div>
         </div>

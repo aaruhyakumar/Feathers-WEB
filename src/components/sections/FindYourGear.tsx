@@ -23,56 +23,56 @@ const CATEGORY_CARDS: CategoryCardItem[] = [
   {
     id: "racquets",
     index: "01",
-    label: "Performance Racquets",
-    title: "Racquets",
+    label: "Performance Rackets · 3U / 4U / 5U",
+    title: "Badminton Rackets",
     href: "/collections/racquets",
     image: "/images/find-your-gear-racquet.png",
-    imageAlt: "Yonex silver and cyan performance badminton racquet",
+    imageAlt: "Performance Yonex badminton racket with slim shaft and isometric head",
   },
   {
     id: "shoes",
     index: "02",
-    label: "Court Footwear",
-    title: "Shoes",
+    label: "Non-Marking Court Footwear",
+    title: "Court Shoes",
     href: "/collections/shoes",
     image: "/products/power-cushion-aerus-z-ice/front.png",
-    imageAlt: "Yonex Power Cushion Aerus Z2 badminton shoes",
+    imageAlt: "Yonex Power Cushion Aerus Z2 lightweight badminton court shoes",
   },
   {
     id: "bags",
     index: "03",
-    label: "Tournament Carry",
+    label: "4, 6 & 9-Racquet Kit Carry",
     title: "Kit Bags",
     href: "/collections/bags",
     image: "/products/pro-racquet-bag-92429-obsidian/front.png",
-    imageAlt: "Yonex Pro Hard-Shell 92429 kit bag",
+    imageAlt: "Yonex Pro Hard-Shell 92429 thermo-lined badminton kit bag",
   },
   {
     id: "apparel",
     index: "04",
-    label: "Technical Apparel",
-    title: "Apparel",
+    label: "VeryCool Match Sportswear",
+    title: "Match Apparel",
     href: "/collections/apparel",
     image: "/products/team-crew-tee-white/front.png",
-    imageAlt: "Yonex Pro Team Crew Tee",
+    imageAlt: "Yonex Pro Team Crew Tee moisture-wicking badminton jersey",
   },
   {
     id: "shuttlecocks",
     index: "05",
-    label: "Tournament Grade",
+    label: "BWF Approved Feather Tubes",
     title: "Shuttlecocks",
     href: "/collections/accessories?series=Shuttles",
     image: "/images/find-your-gear-shuttlecock.png",
-    imageAlt: "Tournament grade feather badminton shuttlecock",
+    imageAlt: "Tournament grade natural feather badminton shuttlecock",
   },
   {
     id: "accessories",
     index: "06",
-    label: "Grips, Strings & Towels",
+    label: "Overgrips, Strings & Bottles",
     title: "Accessories",
     href: "/collections/accessories",
     image: "/products/super-grap-ac102ex-red/front.png",
-    imageAlt: "Yonex Super Grap AC102EX overgrip",
+    imageAlt: "Yonex Super Grap AC102EX tacky badminton overgrip pack",
   },
 ];
 
@@ -133,8 +133,9 @@ export function FindYourGear() {
           </div>
           <div className="col-span-12 lg:col-span-4">
             <p className="type-body text-black/65">
-              Tournament-spec racquets, footwear, bags, and court essentials
-              built around focused match performance.
+              Buy badminton equipment online by discipline: calibrated rackets,
+              indoor court shoes, thermo kit bags, quick-dry apparel, and
+              tournament shuttlecocks.
             </p>
           </div>
         </div>

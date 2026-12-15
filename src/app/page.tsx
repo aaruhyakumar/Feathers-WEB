@@ -1,13 +1,30 @@
+import type { Metadata } from "next";
 import { HeroSlot } from "@/components/HeroSlot";
 import { FindYourGear } from "@/components/sections/FindYourGear";
 import { RacketFinderEntry } from "@/components/sections/RacketFinderEntry";
 import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
 import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
 import { CourtKitEntry } from "@/components/sections/CourtKitEntry";
+import { assetUrl } from "@/config/site";
+import { getHomeMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = getHomeMetadata();
 
 export default function HomePage() {
   return (
     <>
+      <link
+        rel="preload"
+        as="image"
+        href={assetUrl("/hero/arena-stadium-bg.jpg")}
+        fetchPriority="high"
+      />
+      <link
+        rel="preload"
+        as="image"
+        href={assetUrl("/hero/arena-racket.png")}
+        fetchPriority="high"
+      />
       {/* Replaceable Hero Slot (450vh pin, #FFFFFF) */}
       <HeroSlot />
 

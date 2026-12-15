@@ -3,9 +3,16 @@ import { Suspense } from "react";
 import { CourtKitBuilderClient } from "@/components/CourtKitBuilderClient";
 
 export const metadata: Metadata = {
-  title: "Smart Court Kit Builder | FEATHERS",
+  title: "Badminton Court Kit Builder — Complete Kit Configurator | FEATHERS",
   description:
-    "Assemble your complete badminton court kit from live store inventory across racquets, shoes, bags, strings, grips, and shuttlecocks.",
+    "Build a custom badminton court kit online with verified stock across 3U/4U rackets, non-marking court shoes, kit bags, strings, overgrips, and feather shuttlecocks.",
+  keywords: [
+    "badminton kit builder",
+    "complete badminton kit India",
+    "badminton tournament kit",
+    "badminton gear bundle",
+  ],
+  alternates: { canonical: "/court-kit-builder" },
 };
 
 export default function CourtKitBuilderPage() {

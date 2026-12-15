@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { MOTION } from "@/config/site";
 import { PRODUCTS, Product, formatINR } from "@/data/products";
+import { CATEGORY_SEO, normalizeCategorySlug } from "@/lib/seo";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 import { CompactProductCard } from "@/components/CompactProductCard";
@@ -66,29 +67,29 @@ const CATEGORY_COPY: Record<
   { eyebrow: string; subtitle: string }
 > = {
   racquets: {
-    eyebrow: "BADMINTON RACQUETS · SPECIALIST SPEC FILTER",
+    eyebrow: "BUY BADMINTON RACKETS ONLINE · INDIA",
     subtitle:
-      "Filter by frame weight (3U–5U), balance point, shaft flex, playing style, and player level.",
+      "Compare 3U, 4U, and 5U badminton rackets by Head Heavy, Even Balance, or Head Light frame balance, shaft flex, and playing style.",
   },
   shoes: {
-    eyebrow: "COURT FOOTWEAR · CM & CHASSIS FILTER",
+    eyebrow: "BADMINTON COURT SHOES · INDIA",
     subtitle:
-      "Filter by UK size, foot length in centimetres, colourway, and court cushioning profile.",
+      "Non-marking indoor badminton footwear filtered by UK shoe size, CM foot length, colourway, and cushioning chassis.",
   },
   bags: {
-    eyebrow: "TOURNAMENT CARRY · CAPACITY & SHELL FILTER",
+    eyebrow: "BADMINTON KIT BAGS · TOURNAMENT CARRY",
     subtitle:
-      "Filter by bag format, racquet capacity, thermo lining, and compartment layout.",
+      "Shop 4-racquet match duffels, 6-racquet thermo-lined bags, and 9-racquet hard-shell kit bags with ventilated shoe pockets.",
   },
   accessories: {
-    eyebrow: "COURT ESSENTIALS · SHUTTLES · GRIPS · STRINGS",
+    eyebrow: "BADMINTON ACCESSORIES · SHUTTLES · STRINGS · GRIPS",
     subtitle:
-      "Filter by equipment type, brand, budget, and live stock availability.",
+      "BWF-approved feather shuttlecocks, high-repulsion strings, Super Grap overgrips, wristbands, towels, and insulated court bottles.",
   },
   apparel: {
-    eyebrow: "COURT APPAREL · TOURNAMENT WEAR",
+    eyebrow: "BADMINTON APPAREL · JERSEY & COURT SOCKS",
     subtitle:
-      "Moisture-wicking jerseys and 3D-ergo court socks calibrated for long matches.",
+      "Breathable quick-dry badminton crew tees and cushioned 3D-ergo court socks built for high-humidity match rallies.",
   },
 };
 
@@ -251,7 +252,7 @@ export function CollectionClient({ slug }: { slug: string }) {
     initialStatic.products
   );
   const [facets, setFacets] = useState<CollectionFacets>(initialStatic.facets);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [apiNotice, setApiNotice] = useState(false);
 
   // Price input state synced to filterState
@@ -804,7 +805,10 @@ export function CollectionClient({ slug }: { slug: string }) {
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
           >
-            {slug}
+            {(() => {
+              const cat = normalizeCategorySlug(slug);
+              return cat ? CATEGORY_SEO[cat].displayHeading : slug;
+            })()}
           </h1>
           <p className="text-[13px] sm:text-[14px] text-black/65 mt-2">
             {copy.subtitle}

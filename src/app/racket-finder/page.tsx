@@ -3,9 +3,17 @@ import { Suspense } from "react";
 import { RacketFinderClient } from "@/components/RacketFinderClient";
 
 export const metadata: Metadata = {
-  title: "Smart Racket Finder | FEATHERS",
+  title: "Badminton Racket Buying Guide & Smart Racket Finder | FEATHERS",
   description:
-    "Find your ideal badminton racquet in 5 steps based on playing level, style, balance, shaft flexibility, and budget.",
+    "How to choose a badminton racket in India: compare 3U vs 4U weights, head heavy vs head light balance, shaft flexibility, and budget in 5 guided steps.",
+  keywords: [
+    "how to choose a badminton racket",
+    "badminton racket buying guide",
+    "smart racket finder India",
+    "best badminton racket for intermediate players",
+    "best badminton racket for advanced players",
+  ],
+  alternates: { canonical: "/racket-finder" },
 };
 
 export default function RacketFinderPage() {

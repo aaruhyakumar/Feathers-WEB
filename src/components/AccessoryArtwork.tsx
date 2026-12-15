@@ -5,17 +5,28 @@ export function AccessoryArtwork({
   product,
   activeFront,
   className = "w-full h-full",
+  priority = false,
+  alt,
 }: {
   product: Product;
   activeFront?: string;
   className?: string;
+  priority?: boolean;
+  alt?: string;
 }) {
   const src = activeFront || product.front;
+  const descriptiveAlt =
+    alt ||
+    `${product.brand} ${product.name} — ${product.series} ${product.specs.weight}`.trim();
   if (src) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
-        alt={product.name}
+        alt={descriptiveAlt}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : undefined}
         draggable={false}
         className={`${className} object-contain pointer-events-none`}
       />

@@ -533,6 +533,8 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 <AccessoryArtwork
                   product={product}
                   activeFront={activeImage}
+                  priority
+                  alt={`${product.brand} ${product.name} (${selectedColour})`}
                   className="h-[92%] w-auto max-w-[92%] transition-opacity duration-200"
                 />
               </div>
@@ -607,7 +609,9 @@ export function ProductDetailClient({ product }: { product: Product }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={imgSrc}
-                      alt={`${product.name} view ${idx + 1}`}
+                      alt={`${product.brand} ${product.name} thumbnail view ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       className="max-h-full max-w-full object-contain"
                     />
                   </button>
@@ -1191,6 +1195,42 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
       {/* Recently Viewed History */}
       <RecentlyViewedSection excludeSlug={product.slug} />
+
+      {/* Contextual Category & Buying Tool Internal Links */}
+      <nav
+        aria-label="Explore related badminton equipment"
+        className="pt-4 border-t border-black/10 flex flex-wrap items-center gap-2 text-[12px]"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 mr-1">
+          Explore More:
+        </span>
+        <TransitionLink
+          href={`/collections/${product.category}`}
+          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+        >
+          All {product.category === "racquets" ? "Badminton Rackets" : product.category === "shoes" ? "Court Shoes" : product.category === "bags" ? "Kit Bags" : product.category === "apparel" ? "Badminton Apparel" : "Court Accessories"}
+        </TransitionLink>
+        {product.category !== "accessories" && (
+          <TransitionLink
+            href="/collections/accessories?group=Shuttles"
+            className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+          >
+            Feather Shuttlecocks
+          </TransitionLink>
+        )}
+        <TransitionLink
+          href="/racket-finder"
+          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+        >
+          Smart Racket Finder
+        </TransitionLink>
+        <TransitionLink
+          href="/court-kit-builder"
+          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+        >
+          Build Court Kit
+        </TransitionLink>
+      </nav>
 
       {/* Shoe Fit Modals */}
       {product.category === "shoes" && (

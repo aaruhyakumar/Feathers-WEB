@@ -4,6 +4,13 @@ import "./globals.css";
 import { MotionProvider } from "@/providers/MotionProvider";
 import { StorefrontChrome } from "@/components/StorefrontChrome";
 import { StorefrontFooter } from "@/components/StorefrontFooter";
+import { JsonLdScript } from "@/components/JsonLdScript";
+import {
+  buildOrganizationJsonLd,
+  buildWebSiteJsonLd,
+  getHomeMetadata,
+  SITE_URL,
+} from "@/lib/seo";
 
 const interTight = Inter_Tight({
   variable: "--font-inter-tight",
@@ -20,36 +27,24 @@ const inter = Inter({
   display: "swap",
 });
 
+const defaultMeta = getHomeMetadata();
+
 export const metadata: Metadata = {
-  title: "FEATHERS BADMINTON — Precision Court Equipment",
-  description:
-    "Specialist badminton racquets, court shoes, kit bags, apparel, accessories, and tournaments.",
+  metadataBase: new URL(SITE_URL),
+  title: defaultMeta.title,
+  description: defaultMeta.description,
+  keywords: defaultMeta.keywords,
+  openGraph: defaultMeta.openGraph,
+  twitter: defaultMeta.twitter,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${interTight.variable} ${inter.variable}`}>
-      <head>
-        <link
-          rel="preload"
-          as="image"
-          href="/hero/arena-stadium-bg.jpg"
-          fetchPriority="high"
-        />
-        <link
-          rel="preload"
-          as="image"
-          href="/hero/arena-racket.png"
-          fetchPriority="high"
-        />
-        <link
-          rel="preload"
-          as="image"
-          href="/images/find-your-gear-shuttlecock.png"
-          fetchPriority="high"
-        />
-      </head>
       <body className="bg-white text-black min-h-screen">
+        <JsonLdScript
+          data={[buildOrganizationJsonLd(), buildWebSiteJsonLd()]}
+        />
         <MotionProvider>
           <StorefrontChrome />
           <main id="main-content">{children}</main>
