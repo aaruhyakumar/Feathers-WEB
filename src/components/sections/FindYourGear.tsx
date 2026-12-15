@@ -1,13 +1,19 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
-import { assetUrl } from "@/config/site";
+import { MOTION, assetUrl } from "@/config/site";
+import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
+import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 
 interface CategoryCardItem {
   id: string;
+  index: string;
   label: string;
+  title: string;
   href: string;
   image: string;
   imageAlt: string;
@@ -16,102 +22,163 @@ interface CategoryCardItem {
 const CATEGORY_CARDS: CategoryCardItem[] = [
   {
     id: "racquets",
-    label: "Badminton Rackets",
+    index: "01",
+    label: "Performance Racquets",
+    title: "Racquets",
     href: "/collections/racquets",
     image: "/images/find-your-gear-racquet.png",
-    imageAlt: "Yonex performance badminton racket",
+    imageAlt: "Yonex silver and cyan performance badminton racquet",
   },
   {
     id: "shoes",
-    label: "Court Shoes",
+    index: "02",
+    label: "Court Footwear",
+    title: "Shoes",
     href: "/collections/shoes",
     image: "/products/power-cushion-aerus-z-ice/front.png",
     imageAlt: "Yonex Power Cushion Aerus Z2 badminton shoes",
   },
   {
     id: "bags",
-    label: "Badminton Bags",
+    index: "03",
+    label: "Tournament Carry",
+    title: "Kit Bags",
     href: "/collections/bags",
     image: "/products/pro-racquet-bag-92429-obsidian/front.png",
-    imageAlt: "Yonex Pro Hard-Shell 92429 badminton kit bag",
+    imageAlt: "Yonex Pro Hard-Shell 92429 kit bag",
   },
   {
     id: "apparel",
-    label: "Apparel",
+    index: "04",
+    label: "Technical Apparel",
+    title: "Apparel",
     href: "/collections/apparel",
     image: "/products/team-crew-tee-white/front.png",
     imageAlt: "Yonex Pro Team Crew Tee",
   },
   {
-    id: "accessories",
-    label: "Accessories",
-    href: "/collections/accessories",
-    image: "/products/super-grap-ac102ex-red/front.png",
-    imageAlt: "Yonex Super Grap AC102EX overgrip",
-  },
-  {
-    id: "essentials",
-    label: "Tournament Essentials",
+    id: "shuttlecocks",
+    index: "05",
+    label: "Tournament Grade",
+    title: "Shuttlecocks",
     href: "/collections/accessories?series=Shuttles",
     image: "/images/find-your-gear-shuttlecock.png",
     imageAlt: "Tournament grade feather badminton shuttlecock",
   },
+  {
+    id: "accessories",
+    index: "06",
+    label: "Grips, Strings & Towels",
+    title: "Accessories",
+    href: "/collections/accessories",
+    image: "/products/super-grap-ac102ex-red/front.png",
+    imageAlt: "Yonex Super Grap AC102EX overgrip",
+  },
 ];
 
 export function FindYourGear() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const { reducedMotion } = useMotionContext();
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    const grid = gridRef.current;
+    if (!section || !grid || reducedMotion) return;
+
+    const ctx = gsap.context(() => {
+      const cards = grid.querySelectorAll<HTMLElement>("[data-bento-card]");
+      gsap.fromTo(
+        cards,
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: MOTION.durations.reveal,
+          stagger: MOTION.staggers.bentoCard,
+          ease: MOTION.gsap.easeOut,
+          scrollTrigger: {
+            trigger: grid,
+            start: "top 82%",
+            once: true,
+          },
+        }
+      );
+
+      ScrollTrigger.refresh();
+    }, section);
+
+    return () => ctx.revert();
+  }, [reducedMotion]);
+
   return (
     <section
       id="find-your-gear"
+      ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black py-8 sm:py-10 border-b border-black/10"
+      className="relative w-full bg-white text-black studio-grid-light section-y border-t border-black/12"
     >
       <div className="site-container">
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div>
-            <h2 className="text-[18px] sm:text-[22px] font-bold tracking-[-0.02em] text-black">
-              Shop by Category
-            </h2>
-            <p className="text-[12px] sm:text-[13px] text-black/55 mt-0.5">
-              Compact discipline shortcuts across our tournament catalogue.
+        {/* Clean Editorial Header */}
+        <div className="grid grid-cols-12 gap-6 items-end mb-12 lg:mb-16 pb-8 border-b border-black/15">
+          <div className="col-span-12 lg:col-span-8">
+            <span className="type-label text-black/50 block mb-3">
+              SHOP BY CATEGORY · SIX DISCIPLINES
+            </span>
+            <SplitBlurText
+              text="FIND YOUR GEAR"
+              as="h2"
+              className="type-heading text-black"
+            />
+          </div>
+          <div className="col-span-12 lg:col-span-4">
+            <p className="type-body text-black/65">
+              Tournament-spec racquets, footwear, bags, and court essentials
+              built around focused match performance.
             </p>
           </div>
-          <TransitionLink
-            href="/collections/racquets"
-            className="text-[12px] font-semibold text-black hover:opacity-70 inline-flex items-center gap-1 transition-opacity shrink-0"
-          >
-            <span>Browse Store</span>
-            <ArrowRight size={13} />
-          </TransitionLink>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-3.5">
+        {/* Balanced 6-Card Grid with Consistent Proportions & Product Focus */}
+        <div
+          ref={gridRef}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7"
+        >
           {CATEGORY_CARDS.map((card) => (
-            <TransitionLink
-              key={card.id}
-              href={card.href}
-              className="group rounded-xl border border-black/10 bg-[#F6F7F9] hover:bg-white hover:border-black/30 hover:shadow-[0_6px_18px_rgba(0,0,0,0.05)] transition-all duration-200 p-3 sm:p-3.5 flex flex-col justify-between"
-            >
-              <div className="h-[96px] sm:h-[112px] flex items-center justify-center mb-2.5 overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={assetUrl(card.image)}
-                  alt={card.imageAlt}
-                  loading="lazy"
-                  decoding="async"
-                  className="max-h-full max-w-[82%] object-contain transition-transform duration-300 group-hover:scale-[1.07]"
-                />
-              </div>
+            <div key={card.id} data-bento-card className="h-full">
+              <TransitionLink
+                href={card.href}
+                className="group h-full rounded-[24px] border border-black/14 bg-white/95 hover:border-black hover:bg-black hover:text-white transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between min-h-[340px] sm:min-h-[365px] lg:min-h-[395px]"
+              >
+                    <div className="flex items-center justify-between">
+                      <span className="type-label opacity-45">{card.index}</span>
+                      <span className="type-label opacity-55">{card.label}</span>
+                    </div>
 
-              <div className="pt-2 border-t border-black/8 flex items-center justify-between gap-1.5">
-                <span className="text-[12px] sm:text-[13px] font-semibold text-black leading-snug">
-                  {card.label}
-                </span>
-                <ArrowRight
-                  size={12}
-                  className="text-black/45 group-hover:text-black group-hover:translate-x-0.5 transition-all shrink-0"
-                />
-              </div>
-            </TransitionLink>
+                    {/* Uniform Studio Product Frame */}
+                    <div className="h-[190px] sm:h-[215px] my-5 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={assetUrl(card.image)}
+                        alt={card.imageAlt}
+                        className="max-h-full max-w-[84%] object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </div>
+
+                    <div className="pt-4 border-t border-current/12 flex items-center justify-between gap-4">
+                      <h3 className="font-semibold text-2xl sm:text-[26px] tracking-[-0.02em]">
+                        {card.title}
+                      </h3>
+                      <span
+                        aria-hidden="true"
+                        className="w-10 h-10 rounded-full border border-black/20 bg-white text-black flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:border-white group-hover:translate-x-0.5 group-hover:-rotate-45"
+                      >
+                        <ArrowRight size={16} strokeWidth={1.75} />
+                      </span>
+                    </div>
+              </TransitionLink>
+            </div>
           ))}
         </div>
       </div>

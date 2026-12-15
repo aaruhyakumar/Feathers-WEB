@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
-import { getProductRatingSummaryMap } from "@/lib/reviews";
 import {
   FilterableProduct,
   filterAndSortProducts,
@@ -53,13 +52,12 @@ export async function GET(request: NextRequest) {
   const filterState = parseCollectionFilterParams(request.nextUrl.searchParams);
   const q = filterState.q;
 
-  const [publishedProducts, allVariants, ratingMap] = await Promise.all([
+  const [publishedProducts, allVariants] = await Promise.all([
     db
       .select()
       .from(schema.products)
       .where(eq(schema.products.status, "published")),
     db.select().from(schema.productVariants),
-    getProductRatingSummaryMap(),
   ]);
 
   const variantsByProduct = new Map<string, typeof allVariants>();
@@ -89,7 +87,6 @@ export async function GET(request: NextRequest) {
       };
     });
     const totalAvailable = vars.reduce((s, v) => s + v.availableOnline, 0);
-    const ratingInfo = ratingMap.get(p.id);
     return {
       id: p.id,
       slug: p.slug,
@@ -109,8 +106,8 @@ export async function GET(request: NextRequest) {
       variants: vars,
       totalAvailable,
       inStock: totalAvailable > 0,
-      ratingAverage: ratingInfo ? ratingInfo.ratingAverage : null,
-      ratingCount: ratingInfo ? ratingInfo.ratingCount : 0,
+      ratingAverage: null,
+      ratingCount: 0,
       createdAt: p.createdAt ? p.createdAt.toISOString() : null,
     };
   });

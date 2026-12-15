@@ -37,56 +37,52 @@ export function RecentlyViewedSection({
   return (
     <section
       aria-label="Recently Viewed Products"
-      className="mt-10 pt-8 border-t border-black/10"
+      className="mt-16 pt-12 border-t border-black/15"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
         <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block mb-1">
-            RECENTLY VIEWED
+          <span className="type-label text-black/55 block mb-1.5">
+            RECENTLY VIEWED · YOUR BROWSING HISTORY
           </span>
-          <h2 className="text-[20px] sm:text-[24px] font-bold tracking-[-0.02em] text-black">
+          <h2 className="type-heading text-[26px] sm:text-[32px] text-black">
             Pick Up Where You Left Off
           </h2>
         </div>
         <TransitionLink
           href="/collections/racquets"
-          className="text-[12px] font-semibold text-black inline-flex items-center gap-1 hover:opacity-65"
+          className="type-label text-black inline-flex items-center gap-1.5 hover:opacity-65"
         >
           <span>Browse All Gear</span>
-          <ArrowRight size={13} />
+          <ArrowRight size={14} />
         </TransitionLink>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {items.map((item) => (
           <TransitionLink
             key={item.slug}
             href={`/products/${item.slug}`}
-            className="group border border-black/10 rounded-xl p-3 bg-white hover:border-black/30 hover:shadow-sm transition-all flex flex-col justify-between"
+            className="group border border-black/15 rounded-[24px] p-5 bg-white hover:border-black transition-colors flex flex-col justify-between"
           >
-            <div className="h-36 rounded-lg bg-[#F5F6F8] flex items-center justify-center p-3 mb-3 overflow-hidden">
+            <div className="h-44 flex items-center justify-center mb-4">
               <AccessoryArtwork
                 product={item}
-                className="max-h-full max-w-[85%] object-contain group-hover:scale-105 transition-transform duration-300"
+                className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
               />
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-black/45 block truncate">
+            <div className="space-y-1.5 pt-3 border-t border-black/10">
+              <span className="type-label text-black/50 block">
                 {item.brand} · {item.series}
               </span>
-              <h3 className="font-semibold text-[13px] sm:text-[14px] text-black leading-snug group-hover:underline underline-offset-2 line-clamp-2">
+              <h3 className="font-semibold text-sm text-black leading-snug group-hover:underline underline-offset-4">
                 {item.name}
               </h3>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[13px] font-bold text-black tabular-nums">
+                <span className="font-mono text-xs font-semibold text-black">
                   {formatINR(item.price)}
                 </span>
-                <span
-                  className={`text-[10px] font-medium ${
-                    item.inStock ? "text-emerald-700" : "text-black/45"
-                  }`}
-                >
+                <span className="text-[10px] font-mono uppercase text-black/55">
                   {item.inStock ? "In Stock" : "Out of Stock"}
                 </span>
               </div>

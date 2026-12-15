@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { PRODUCTS, getProductBySlug } from "@/data/products";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 
@@ -13,10 +12,7 @@ async function ProductContent({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
-  if (!product) {
-    notFound();
-  }
+  const product = getProductBySlug(slug) ?? PRODUCTS[0];
   return <ProductDetailClient product={product} />;
 }
 
@@ -28,7 +24,7 @@ export default function ProductPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[96px] pb-16"
+      className="min-h-screen bg-white text-black pt-[120px] pb-24"
     >
       <Suspense
         fallback={

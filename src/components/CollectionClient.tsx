@@ -12,15 +12,18 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   ChevronDown,
+  Eye,
   GitCompareArrows,
+  Heart,
   SlidersHorizontal,
+  Star,
   X,
 } from "lucide-react";
 import { MOTION } from "@/config/site";
 import { PRODUCTS, Product, formatINR } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
-import { CompactProductCard } from "@/components/CompactProductCard";
+import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import { CollectionCompareModal } from "@/components/CollectionCompareModal";
 import {
@@ -127,27 +130,27 @@ function FilterSection({
   if (!options.length) return null;
 
   return (
-    <div className="border-b border-black/10 py-2.5">
+    <div className="border-b border-black/15 py-4">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85"
+        className="w-full flex items-center justify-between text-left type-label"
       >
         <span>
           {title}
           {selected.length > 0 ? ` (${selected.length})` : ""}
         </span>
         <ChevronDown
-          size={14}
-          className={`text-black/50 transition-transform duration-200 ${
+          size={15}
+          className={`transition-transform duration-200 ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
 
       {open && (
-        <div className="mt-2 flex flex-col gap-1.5">
+        <div className="mt-3 flex flex-col gap-2">
           {options.map(([val, count]) => {
             const active = selected.some(
               (s) => s.toLowerCase() === val.toLowerCase()
@@ -155,9 +158,9 @@ function FilterSection({
             return (
               <label
                 key={val}
-                className="flex items-center justify-between gap-2 text-xs cursor-pointer group select-none py-0.5"
+                className="flex items-center justify-between gap-2 text-sm cursor-pointer group select-none"
               >
-                <span className="inline-flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-2.5 min-w-0">
                   <input
                     type="checkbox"
                     checked={active}
@@ -166,19 +169,19 @@ function FilterSection({
                   />
                   <span
                     aria-hidden="true"
-                    className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
                       active
                         ? "bg-black border-black text-white"
-                        : "bg-white border-black/30 group-hover:border-black text-transparent"
+                        : "bg-white border-black/35 group-hover:border-black text-transparent"
                     }`}
                   >
-                    <Check size={10} strokeWidth={2.5} />
+                    <Check size={11} strokeWidth={2.5} />
                   </span>
-                  <span className="truncate text-[12px] font-medium text-black/85">
+                  <span className="truncate text-[13px] font-medium">
                     {val}
                   </span>
                 </span>
-                <span className="text-[11px] text-black/45 tabular-nums shrink-0">
+                <span className="font-mono text-[11px] text-black/45 shrink-0">
                   {count}
                 </span>
               </label>
@@ -500,19 +503,17 @@ export function CollectionClient({ slug }: { slug: string }) {
               />
               <span
                 aria-hidden="true"
-                className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center transition-colors ${
+                className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors ${
                   targetState.inStockOnly
                     ? "bg-black border-black text-white"
-                    : "bg-white border-black/30 text-transparent"
+                    : "bg-white border-black/35 text-transparent"
                 }`}
               >
-                <Check size={10} strokeWidth={2.5} />
+                <Check size={11} strokeWidth={2.5} />
               </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85">
-                In Stock Only
-              </span>
+              <span className="type-label">In Stock Only</span>
             </span>
-            <span className="text-[11px] text-black/45 tabular-nums">
+            <span className="font-mono text-[11px] text-black/45">
               {facets.inStockCount}
             </span>
           </label>
@@ -527,16 +528,14 @@ export function CollectionClient({ slug }: { slug: string }) {
         />
 
         {/* Price Range */}
-        <div className="border-b border-black/10 py-2.5">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85">
-              Price (INR)
-            </span>
-            <span className="text-[10px] text-black/50 tabular-nums">
+        <div className="border-b border-black/15 py-4">
+          <div className="flex items-center justify-between mb-3">
+            <span className="type-label">Price Range (INR)</span>
+            <span className="font-mono text-[11px] text-black/50">
               {formatINR(facets.priceRange.min)}–{formatINR(facets.priceRange.max)}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             <input
               type="number"
               inputMode="numeric"
@@ -561,7 +560,7 @@ export function CollectionClient({ slug }: { slug: string }) {
                   setMinPriceDraft(e.target.value);
                 }
               }}
-              className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
+              className="w-full border border-black/30 rounded-xl px-3 py-2 font-mono text-xs bg-white focus:outline-none focus:border-black"
             />
             <input
               type="number"
@@ -587,14 +586,14 @@ export function CollectionClient({ slug }: { slug: string }) {
                   setMaxPriceDraft(e.target.value);
                 }
               }}
-              className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
+              className="w-full border border-black/30 rounded-xl px-3 py-2 font-mono text-xs bg-white focus:outline-none focus:border-black"
             />
           </div>
           {!isMobile && (
             <button
               type="button"
               onClick={() => applyPriceDraft(targetState, onChangeState)}
-              className="mt-2 w-full h-8 rounded-lg border border-black/20 bg-white text-[11px] font-semibold uppercase tracking-[0.08em] hover:bg-black hover:text-white hover:border-black transition-colors"
+              className="mt-2.5 w-full py-2 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
             >
               Apply Price
             </button>
@@ -792,61 +791,50 @@ export function CollectionClient({ slug }: { slug: string }) {
 
   return (
     <div className="site-container">
-      {/* Compact Collection Header */}
-      <div className="border-b border-black/10 pb-5 mb-5 flex flex-wrap items-end justify-between gap-4">
+      {/* Header */}
+      <div className="border-b border-black pb-8 mb-8 flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
-            {copy.eyebrow}
-          </span>
-          <h1
-            className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
-            style={{
-              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
-            }}
-          >
-            {slug}
-          </h1>
-          <p className="text-[13px] sm:text-[14px] text-black/65 mt-2">
-            {copy.subtitle}
-          </p>
+          <span className="type-label block mb-3">{copy.eyebrow}</span>
+          <h1 className="type-display uppercase">{slug}</h1>
+          <p className="type-body text-black/70 mt-3">{copy.subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {category === "racquets" && (
             <TransitionLink
               href="/racket-finder"
-              className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
+              className="px-6 py-3.5 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white transition-colors type-label"
             >
-              Find Your Racket
+              Find Your Perfect Racket
             </TransitionLink>
           )}
           <TransitionLink
             href="/court-kit-builder"
-            className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
+            className="px-6 py-3.5 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white transition-colors type-label"
           >
-            Court Kit Builder
+            Build Your Court Kit
           </TransitionLink>
           {compareItems.length > 0 && (
             <button
               type="button"
               onClick={() => setCompareOpen(true)}
-              className="h-9 px-4 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center gap-1.5 transition-colors"
+              className="px-5 py-3.5 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white transition-colors type-label inline-flex items-center gap-2"
             >
-              <GitCompareArrows size={13} />
+              <GitCompareArrows size={15} />
               <span>Compare ({compareItems.length})</span>
             </button>
           )}
           <TransitionLink
             href="/search"
-            className="h-9 px-5 rounded-full bg-black text-white hover:bg-black/85 text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
+            className="btn-solid-black px-7 py-3.5 type-label"
           >
-            Search All
+            Search All Gear
           </TransitionLink>
         </div>
       </div>
 
       {/* Top Toolbar: Count + Mobile Filter Trigger + Active Chips + Sort */}
-      <div className="flex flex-col gap-3 pb-4 mb-5 border-b border-black/10">
+      <div className="flex flex-col gap-4 pb-6 mb-8 border-b border-black/15">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -933,21 +921,19 @@ export function CollectionClient({ slug }: { slug: string }) {
         )}
       </div>
 
-      {/* Main Layout: Compact Filter Sidebar + Responsive Product Grid */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
+      {/* Main Layout: Desktop Filter Sidebar + Product Grid */}
+      <div className="grid grid-cols-12 gap-8 items-start">
         <aside
           aria-label="Collection filters"
-          className="hidden lg:block w-[235px] shrink-0 sticky top-[88px] border border-black/10 rounded-xl p-4 bg-[#F8F9FA]"
+          className="hidden lg:block lg:col-span-3 sticky top-[92px] border border-black rounded-[28px] p-6 bg-white"
         >
-          <div className="flex items-center justify-between pb-2.5 border-b border-black/12">
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-black">
-              Filter Gear
-            </span>
+          <div className="flex items-center justify-between pb-3 border-b border-black">
+            <span className="type-label">Filter Gear</span>
             {activeChips.length > 0 && (
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="text-[11px] font-semibold uppercase tracking-[0.06em] underline underline-offset-4 text-black/75 hover:text-black"
+                className="font-mono text-[11px] uppercase tracking-[0.12em] underline underline-offset-4"
               >
                 Clear All
               </button>
@@ -957,52 +943,230 @@ export function CollectionClient({ slug }: { slug: string }) {
           {renderFilterSections(filterState, applyFilterState, false)}
         </aside>
 
-        {/* Product Grid: 5 wide / 4 desktop / 3 tablet / 2 mobile */}
-        <div className="flex-1 w-full min-w-0">
+        {/* Product Grid */}
+        <div className="col-span-12 lg:col-span-9">
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, i) => (
                 <div
                   key={i}
-                  className="border border-black/10 rounded-xl h-[310px] animate-pulse bg-black/[0.03]"
+                  className="border border-black/15 rounded-[28px] h-[420px] animate-pulse bg-black/[0.03]"
                 />
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="border border-black/15 rounded-xl p-10 sm:p-14 text-center flex flex-col items-center gap-4 bg-[#F8F9FA]">
+            <div className="border border-black rounded-[28px] p-10 sm:p-14 text-center flex flex-col items-center gap-4 bg-white">
               <span className="type-label text-black/55">0 MATCHING RESULTS</span>
-              <h2 className="type-heading text-[24px] sm:text-[30px]">
+              <h2 className="type-heading text-[28px] sm:text-[34px]">
                 No gear matches these filters.
               </h2>
-              <p className="text-[14px] text-black/65 max-w-md">
+              <p className="type-body text-black/70 max-w-md">
                 Try removing one or more badminton specification filters or reset
                 to view the complete {slug} lineup.
               </p>
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="btn-solid-black px-7 py-3 type-label mt-1"
+                className="btn-solid-black px-7 py-3.5 type-label mt-2"
               >
                 Clear All Filters
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
-              {products.map((product) => (
-                <CompactProductCard
-                  key={product.slug}
-                  product={product}
-                  isWishlisted={wishlistSlugs.includes(product.slug)}
-                  isCompared={compareSlugs.includes(product.slug)}
-                  onToggleWishlist={toggleWishlist}
-                  onToggleCompare={toggleCompare}
-                  onQuickView={(fallback) =>
-                    fallback
-                      ? setQuickViewProduct(fallback)
-                      : router.push(`/products/${product.slug}`)
-                  }
-                />
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {products.map((product) => {
+                const fallback = PRODUCTS.find((p) => p.slug === product.slug);
+                const priceInr = Math.round(product.pricePaise / 100);
+                const compareInr =
+                  product.compareAtPricePaise &&
+                  product.compareAtPricePaise > product.pricePaise
+                    ? Math.round(product.compareAtPricePaise / 100)
+                    : null;
+                const discountPct = compareInr
+                  ? Math.round(((compareInr - priceInr) / compareInr) * 100)
+                  : null;
+                const isWishlisted = wishlistSlugs.includes(product.slug);
+                const isCompared = compareSlugs.includes(product.slug);
+                const hasRealRating =
+                  (product.ratingCount ?? 0) > 0 &&
+                  product.ratingAverage != null;
+
+                const specPills = [
+                  product.specs.weight,
+                  product.specs.balance,
+                  product.category === "racquets"
+                    ? product.specs.flex
+                    : product.specs.level,
+                ].filter(Boolean);
+
+                return (
+                  <article
+                    key={product.slug}
+                    className="group border border-black rounded-[28px] p-6 flex flex-col justify-between bg-white text-black hover:bg-black hover:text-white transition-colors duration-300"
+                  >
+                    {/* Card Top Row: Series/Discount + Wishlist/Compare */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="type-label">{product.series}</span>
+                        {discountPct && discountPct > 0 && (
+                          <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black text-white group-hover:bg-white group-hover:text-black transition-colors">
+                            -{discountPct}%
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleWishlist(product.slug)}
+                          aria-label={
+                            isWishlisted
+                              ? `Remove ${product.name} from wishlist`
+                              : `Save ${product.name} to wishlist`
+                          }
+                          aria-pressed={isWishlisted}
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                            isWishlisted
+                              ? "bg-black text-white border-black group-hover:bg-white group-hover:text-black group-hover:border-white"
+                              : "border-black/25 text-black/75 group-hover:border-white/35 group-hover:text-white hover:border-black group-hover:hover:border-white"
+                          }`}
+                        >
+                          <Heart
+                            size={13}
+                            fill={isWishlisted ? "currentColor" : "none"}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(product.slug)}
+                          aria-label={
+                            isCompared
+                              ? `Remove ${product.name} from compare`
+                              : `Add ${product.name} to compare`
+                          }
+                          aria-pressed={isCompared}
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                            isCompared
+                              ? "bg-black text-white border-black group-hover:bg-white group-hover:text-black group-hover:border-white"
+                              : "border-black/25 text-black/75 group-hover:border-white/35 group-hover:text-white hover:border-black group-hover:hover:border-white"
+                          }`}
+                        >
+                          <GitCompareArrows size={13} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Product Image Link */}
+                    <TransitionLink
+                      href={`/products/${product.slug}`}
+                      data-cursor="view"
+                      className="h-[230px] my-5 flex items-center justify-center"
+                    >
+                      {fallback ? (
+                        <AccessoryArtwork
+                          product={fallback}
+                          className="max-h-full max-w-full transition-transform duration-300 group-hover:scale-[1.04]"
+                        />
+                      ) : product.images[0] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={product.images[0]}
+                          alt={product.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+                        />
+                      ) : (
+                        <span className="type-label opacity-50">
+                          {product.brand}
+                        </span>
+                      )}
+                    </TransitionLink>
+
+                    {/* Details + Specs + Quick View */}
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="type-label text-black/60 group-hover:text-white/65">
+                          {product.brand}
+                        </span>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.12em]">
+                          {product.inStock
+                            ? `${product.totalAvailable} IN STOCK`
+                            : "SOLD OUT"}
+                        </span>
+                      </div>
+
+                      <TransitionLink
+                        href={`/products/${product.slug}`}
+                        className="block"
+                      >
+                        <h2 className="type-heading text-[22px] leading-tight">
+                          {product.name}
+                        </h2>
+                      </TransitionLink>
+
+                      {/* Price & Real Rating (only if real ratings exist) */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-mono text-base font-semibold">
+                            {formatINR(priceInr)}
+                          </span>
+                          {compareInr && (
+                            <span className="font-mono text-xs opacity-50 line-through">
+                              {formatINR(compareInr)}
+                            </span>
+                          )}
+                        </div>
+
+                        {hasRealRating && (
+                          <span className="inline-flex items-center gap-1 font-mono text-xs">
+                            <Star size={12} fill="currentColor" />
+                            <span>
+                              {product.ratingAverage?.toFixed(1)} (
+                              {product.ratingCount})
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Short Real Spec Pills */}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {specPills.slice(0, 3).map((spec) => (
+                          <span
+                            key={spec}
+                            className="font-mono text-[10px] px-2.5 py-1 rounded-full border border-black/15 group-hover:border-white/20"
+                          >
+                            {spec}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Card Footer Actions */}
+                      <div className="pt-3 mt-1 border-t border-black/15 group-hover:border-white/15 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (fallback) setQuickViewProduct(fallback);
+                            else router.push(`/products/${product.slug}`);
+                          }}
+                          className="type-label inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-black/25 group-hover:border-white/35 hover:bg-black hover:text-white group-hover:hover:bg-white group-hover:hover:text-black transition-colors"
+                        >
+                          <Eye size={13} />
+                          <span>Quick View</span>
+                        </button>
+
+                        <TransitionLink
+                          href={`/products/${product.slug}`}
+                          className="type-label link-underline py-1"
+                        >
+                          View Spec →
+                        </TransitionLink>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>

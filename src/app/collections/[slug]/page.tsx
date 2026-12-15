@@ -28,7 +28,7 @@ export default function CollectionPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[96px] pb-16"
+      className="min-h-screen bg-white text-black pt-[120px] pb-24"
     >
       <Suspense
         fallback={

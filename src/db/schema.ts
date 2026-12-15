@@ -1,6 +1,5 @@
 import {
   boolean,
-  index,
   integer,
   jsonb,
   pgEnum,
@@ -83,13 +82,6 @@ export const returnStatusEnum = pgEnum("return_status", [
   "approved",
   "rejected",
   "refunded_restocked",
-]);
-
-export const reviewStatusEnum = pgEnum("review_status", [
-  "pending",
-  "approved",
-  "rejected",
-  "hidden",
 ]);
 
 export const notificationChannelEnum = pgEnum("notification_channel", [
@@ -622,104 +614,6 @@ export const customerKits = pgTable("customer_kits", {
     .notNull()
     .defaultNow(),
 });
-
-export const productReviews = pgTable(
-  "product_reviews",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    productId: uuid("product_id")
-      .notNull()
-      .references(() => products.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    rating: integer("rating").notNull(),
-    title: text("title").notNull(),
-    reviewText: text("review_text").notNull(),
-    status: reviewStatusEnum("status").notNull().default("pending"),
-    verifiedPurchase: boolean("verified_purchase").notNull().default(false),
-    moderationNote: text("moderation_note"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("product_reviews_product_customer_uidx").on(
-      table.productId,
-      table.customerId
-    ),
-    index("product_reviews_product_status_idx").on(
-      table.productId,
-      table.status
-    ),
-  ]
-);
-
-export const reviewVotes = pgTable(
-  "review_votes",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    reviewId: uuid("review_id")
-      .notNull()
-      .references(() => productReviews.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("review_votes_review_customer_uidx").on(
-      table.reviewId,
-      table.customerId
-    ),
-  ]
-);
-
-export const reviewImages = pgTable(
-  "review_images",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    reviewId: uuid("review_id")
-      .notNull()
-      .references(() => productReviews.id, { onDelete: "cascade" }),
-    imageUrl: text("image_url").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [index("review_images_review_idx").on(table.reviewId)]
-);
-
-export const reviewReports = pgTable(
-  "review_reports",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    reviewId: uuid("review_id")
-      .notNull()
-      .references(() => productReviews.id, { onDelete: "cascade" }),
-    reporterId: uuid("reporter_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    reason: text("reason").notNull(),
-    resolved: boolean("resolved").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("review_reports_review_reporter_uidx").on(
-      table.reviewId,
-      table.reporterId
-    ),
-  ]
-);
-
-export type ReviewStatus = (typeof reviewStatusEnum.enumValues)[number];
 
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type ProductStatus = (typeof productStatusEnum.enumValues)[number];

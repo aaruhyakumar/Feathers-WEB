@@ -18,7 +18,6 @@ import {
   LayoutTemplate,
   LogOut,
   Menu,
-  MessageSquare,
   Moon,
   Package,
   PanelLeftClose,
@@ -60,8 +59,6 @@ function renderNavIcon(icon: AdminNavItem["icon"]) {
       return <Users className={cls} aria-hidden="true" />;
     case "returns":
       return <RotateCcw className={cls} aria-hidden="true" />;
-    case "reviews":
-      return <MessageSquare className={cls} aria-hidden="true" />;
     case "coupons":
       return <Tag className={cls} aria-hidden="true" />;
     case "tournaments":
