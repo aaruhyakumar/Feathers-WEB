@@ -64,6 +64,10 @@ DO $$ BEGIN
   CREATE TYPE notification_status AS ENUM ('queued', 'sent', 'failed');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+DO $$ BEGIN
+  CREATE TYPE review_status AS ENUM ('pending', 'approved', 'rejected', 'hidden');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
@@ -428,6 +432,53 @@ CREATE TABLE IF NOT EXISTS customer_kits (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  customer_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rating integer NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  title text NOT NULL,
+  review_text text NOT NULL,
+  status review_status NOT NULL DEFAULT 'pending',
+  verified_purchase boolean NOT NULL DEFAULT false,
+  moderation_note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS product_reviews_product_customer_uidx
+  ON product_reviews(product_id, customer_id);
+CREATE INDEX IF NOT EXISTS product_reviews_product_status_idx
+  ON product_reviews(product_id, status);
+
+CREATE TABLE IF NOT EXISTS review_votes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  review_id uuid NOT NULL REFERENCES product_reviews(id) ON DELETE CASCADE,
+  customer_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS review_votes_review_customer_uidx
+  ON review_votes(review_id, customer_id);
+
+CREATE TABLE IF NOT EXISTS review_images (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  review_id uuid NOT NULL REFERENCES product_reviews(id) ON DELETE CASCADE,
+  image_url text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS review_images_review_idx
+  ON review_images(review_id);
+
+CREATE TABLE IF NOT EXISTS review_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  review_id uuid NOT NULL REFERENCES product_reviews(id) ON DELETE CASCADE,
+  reporter_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason text NOT NULL,
+  resolved boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS review_reports_review_reporter_uidx
+  ON review_reports(review_id, reporter_id);
 `;
 
 function skuSegment(input: string, maxLen = 6): string {
@@ -546,7 +597,10 @@ async function seedDatabaseIfEmpty() {
 
   // 3. Idempotent seed for products and variants from storefront catalog
   const existingProducts = await db
-    .select({ slug: schema.products.slug })
+    .select({
+      slug: schema.products.slug,
+      description: schema.products.description,
+    })
     .from(schema.products);
   const existingSlugs = new Set(existingProducts.map((p) => p.slug));
 
@@ -558,7 +612,20 @@ async function seedDatabaseIfEmpty() {
   let barcodeCounter = 8904100001 + existingVariants.length;
 
   for (const p of PRODUCTS) {
-    if (existingSlugs.has(p.slug)) continue;
+    if (existingSlugs.has(p.slug)) {
+      const existingRow = existingProducts.find((ep) => ep.slug === p.slug);
+      if (
+        existingRow &&
+        (!existingRow.description ||
+          existingRow.description.startsWith(`${p.brand} ${p.series} ·`))
+      ) {
+        await db
+          .update(schema.products)
+          .set({ description: p.description })
+          .where(eq(schema.products.slug, p.slug));
+      }
+      continue;
+    }
 
     const tax = defaultTaxForCategory(p.category);
     const imageList = Array.from(
@@ -573,7 +640,7 @@ async function seedDatabaseIfEmpty() {
         brand: p.brand,
         series: p.series,
         category: p.category,
-        description: `${p.brand} ${p.series} · ${p.specs.weight}, ${p.specs.balance}, ${p.specs.flex}`,
+        description: p.description,
         pricePaise: p.price * 100,
         compareAtPricePaise: p.compareAtPrice ? p.compareAtPrice * 100 : null,
         hsnCode: tax.hsnCode,

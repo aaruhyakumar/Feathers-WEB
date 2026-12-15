@@ -36,6 +36,7 @@ export interface Product {
   brand: string;
   series: string;
   category: ProductCategory;
+  description?: string;
   price: number;
   compareAtPrice?: number;
   front: string;
@@ -50,7 +51,9 @@ export interface Product {
   inStock: boolean;
 }
 
-const RAW_PRODUCTS: Product[] = [
+type RawSeedProduct = Omit<Product, "description">;
+
+const RAW_PRODUCTS: RawSeedProduct[] = [
   // RACQUETS (5 real photos from WhatsApp zip)
   {
     slug: "astrox-100-zz-kurenai",
@@ -999,8 +1002,84 @@ const RAW_PRODUCTS: Product[] = [
   },
 ];
 
+const PRODUCT_DESCRIPTIONS: Record<string, string> = {
+  "astrox-100-zz-kurenai":
+    "Flagship Yonex Astrox 100 ZZ Kurenai built for pro attacking play, pairing a head-heavy frame with an extra-stiff shaft for steep downward smashes and crisp backcourt control.",
+  "astrox-88d-pro-silver":
+    "Pro-tour rear-court powerhouse in the Astrox series featuring a head-heavy balance and stiff shaft engineered for heavy attacking clears and decisive doubles smashes.",
+  "arcsaber-11-pro-emerald":
+    "Even-balanced Arcsaber frame designed for all-round pro control, combining a stiff shaft and shuttle-hold response for pinpoint placement and crisp defensive blocks.",
+  "nanoflare-1000-z-volt":
+    "Flagship head-light speed frame with an extra-stiff shaft engineered for explosive swing acceleration, rapid flat drives, and quick net interceptions.",
+  "duora-z-strike-pearl":
+    "Dual-profile 3U tournament racquet balancing an extra-stiff shaft with even balance to transition smoothly between forehand power drives and rapid backhand defense.",
+  "astrox-99-pro-cherry":
+    "Tour-grade head-heavy singles frame calibrated for deep shuttle dwell and heavy overhead smashes from the back tramlines.",
+  "nanoflare-800-pro":
+    "Head-light 4U speed frame with a stiff shaft tuned for fast doubles flat exchanges, quick drive defense, and agile net play.",
+  "arcsaber-7-pro-tour":
+    "Intermediate even-balance racquet with a medium-flex shaft offering forgiving shuttle hold, consistent timing, and balanced court coverage.",
+  "astrox-77-pro-blaze":
+    "Accessible head-heavy attacking racquet with a medium-flex shaft that boosts clear length and smash punch without overly demanding timing.",
+  "nanoflare-700-pro-cyan":
+    "Lightweight 5U head-light frame with a medium shaft engineered for effortless racket-head speed and fluid front-court maneuverability.",
+  "power-cushion-65z3-sand":
+    "All-round Yonex Power Cushion 65Z3 tour shoe delivering balanced shock absorption, mid-stability chassis support, and confident indoor court grip.",
+  "power-cushion-eclipsion-z3-slate":
+    "Heavy-duty stability court chassis with rigid lateral reinforcement built to anchor aggressive lunges and rapid directional recoveries.",
+  "power-cushion-aerus-z-ice":
+    "Featherweight 240g badminton shoe pairing responsive Power Cushion+ impact absorption with a breathable chassis for ultra-quick footwork.",
+  "power-cushion-cascade-navy":
+    "Versatile club-level court shoe with a flexible forefoot and all-round cushioning built for comfortable multi-session indoor movement.",
+  "power-cushion-comfort-z-teal":
+    "Max-cushion badminton footwear featuring plush heel shock absorption to reduce joint fatigue during long singles and doubles matches.",
+  "power-cushion-88-dial-sand":
+    "Precision BOA Dial fit court shoe offering micro-adjustable arch lockdown and uniform upper tension for rapid court cuts.",
+  "power-cushion-strider-flow":
+    "Dependable 295g court shoe equipped with a Radial Blade non-marking sole for reliable multi-directional indoor traction.",
+  "power-cushion-infinity-navy":
+    "Dual BOA closure tour shoe built with a carbon shank and dual-zone lockdown for pro-level heel and forefoot stability.",
+  "pro-tournament-bag-white":
+    "Structured 6-racquet thermo-lined Yonex tournament carry with dedicated gear organization for match travel.",
+  "team-duffel-92421-crimson":
+    "Matchday 4-racquet duffel bag featuring a dedicated shoe tunnel and soft-carry ergonomic straps.",
+  "pro-racquet-bag-92429-obsidian":
+    "Flagship 9-racquet molded hard-shell bag with Thermo Guard protection to shield frames and strings from heat.",
+  "pro-rectangle-bag-navy-gold":
+    "Box-frame 6-racquet rectangular tour bag with reinforced structure that keeps frames organized and upright courtside.",
+  "pro-9pcs-bag-magenta":
+    "Spacious 3-compartment 9-racquet tour bag with Thermo Guard lining for carrying tournament frames, apparel, and court shoes.",
+  "team-crew-tee-white":
+    "Lightweight 135 gsm tournament crew tee crafted with VeryCool Dry moisture control and 4-way stretch for unrestricted overhead swings.",
+  "pro-performance-socks-navy":
+    "Cushioned-sole 3D ergo crew socks with targeted arch lock support to reduce slippage inside badminton court shoes.",
+  "aerosensa-50-shuttle-tube":
+    "BWF-approved tournament goose feather shuttlecocks (Speed 77, tube of 12) with natural cork bases for consistent flight stability.",
+  "aerosensa-30-shuttle-tube":
+    "Match-grade goose feather shuttlecocks (Speed 77, tube of 12) balancing crisp flight trajectory and durability for club sessions.",
+  "super-grap-ac102ex":
+    "Signature polyurethane wet-tack overgrip (3-pack) offering high moisture absorption and slip-free racket handle control.",
+  "super-grap-roll-volt":
+    "Tournament 30-pack bulk roll of Super Grap polyurethane overgrips with wet-tack surface feel for frequent regripping.",
+  "bg80-power-string":
+    "0.68mm Vectran-core hard-feeling Yonex string (10m set) engineered for crisp shuttle repulsion and sharp smash bite.",
+  "exbolt-63-string":
+    "Ultra-thin 0.63mm forged-fiber high-repulsion string built for explosive shuttle speed and resonant clear feedback.",
+  "ac489-wristband-pair":
+    "High-absorbency cotton-knit wristband pair designed to wick forearm sweat away during humid indoor rallies.",
+  "ac1051-tournament-towel":
+    "100% cotton looped-pile courtside tournament towel (40cm × 100cm) tailored for quick between-point wipe downs.",
+  "ac589-court-bottle":
+    "Double-wall 18/8 stainless steel 1L insulated bottle keeping hydration cold throughout full tournament schedules.",
+  "ac590-squeeze-bottle":
+    "BPA-free 750ml fast-valve court squeeze bottle engineered for quick hydration between games.",
+};
+
 export const PRODUCTS: Product[] = RAW_PRODUCTS.map((product) => ({
   ...product,
+  description:
+    PRODUCT_DESCRIPTIONS[product.slug] ??
+    `${product.brand} ${product.series} ${product.name} (${product.specs.weight}, ${product.specs.balance}, ${product.specs.flex}) engineered for ${product.specs.level.toLowerCase()} badminton play.`,
   front: assetUrl(product.front),
   back: assetUrl(product.back),
   gallery: product.gallery.map((g) => assetUrl(g)),

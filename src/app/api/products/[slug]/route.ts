@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import { getProductRatingSummaryMap } from "@/lib/reviews";
 
 export async function GET(
   _request: NextRequest,
@@ -23,10 +24,14 @@ export async function GET(
     return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
 
-  const variants = await db
-    .select()
-    .from(schema.productVariants)
-    .where(eq(schema.productVariants.productId, product.id));
+  const [variants, ratingMap] = await Promise.all([
+    db
+      .select()
+      .from(schema.productVariants)
+      .where(eq(schema.productVariants.productId, product.id)),
+    getProductRatingSummaryMap(),
+  ]);
+  const ratingInfo = ratingMap.get(product.id);
 
   return NextResponse.json({
     product: {
@@ -45,6 +50,8 @@ export async function GET(
       badges: product.badges,
       specs: product.specs,
       images: product.images,
+      ratingAverage: ratingInfo ? ratingInfo.ratingAverage : null,
+      ratingCount: ratingInfo ? ratingInfo.ratingCount : 0,
       variants: variants.map((v) => {
         const availableOnline = Math.max(
           0,

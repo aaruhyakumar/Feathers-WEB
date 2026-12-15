@@ -659,6 +659,7 @@ export function mapStaticProductToFilterable(p: Product): FilterableProduct {
     brand: p.brand,
     series: p.series,
     category: p.category,
+    description: p.description,
     pricePaise: p.price * 100,
     compareAtPricePaise: p.compareAtPrice ? p.compareAtPrice * 100 : null,
     theme: p.theme,

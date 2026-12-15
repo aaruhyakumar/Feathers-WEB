@@ -119,7 +119,7 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
                 />
               </div>
 
-              {/* Title & Price */}
+              {/* Title, Price & Description */}
               <div>
                 <h3 className="type-heading text-[28px] leading-tight">
                   {product.name}
@@ -127,6 +127,11 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
                 <p className="font-semibold text-[22px] mt-2 tracking-[-0.02em]">
                   {formatINR(product.price)}
                 </p>
+                {product.description && (
+                  <p className="text-[13px] text-black/70 leading-relaxed mt-2">
+                    {product.description}
+                  </p>
+                )}
               </div>
 
               {/* Colour Switcher */}
