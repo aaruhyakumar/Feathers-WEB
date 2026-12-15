@@ -1,0 +1,85 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { GuideArticleView } from "@/components/GuideArticleView";
+import { JsonLdScript } from "@/components/JsonLdScript";
+import { BUYING_GUIDES, getGuideBySlug } from "@/data/guides";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildGuideArticleJsonLd,
+  getGuideArticleMetadata,
+} from "@/lib/seo";
+
+export function generateStaticParams() {
+  return BUYING_GUIDES.map((g) => ({ slug: g.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const guide = getGuideBySlug(slug);
+  if (!guide) {
+    return {
+      title: "Buying Guide Not Found | FEATHERS",
+      description:
+        "Browse Feathers Badminton equipment buying guides for rackets, court shoes, bags, and accessories.",
+    };
+  }
+  return getGuideArticleMetadata(guide);
+}
+
+async function GuideContent({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const guide = getGuideBySlug(slug);
+  if (!guide) {
+    notFound();
+  }
+
+  return (
+    <>
+      <JsonLdScript
+        data={[
+          buildBreadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Buying Guides", path: "/guides" },
+            { name: guide.title, path: `/guides/${guide.slug}` },
+          ]),
+          buildGuideArticleJsonLd(guide),
+          ...(guide.faqs.length > 0 ? [buildFaqJsonLd(guide.faqs)] : []),
+        ]}
+      />
+      <GuideArticleView guide={guide} />
+    </>
+  );
+}
+
+export default function GuideArticlePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <div
+      data-theme="light"
+      className="min-h-screen bg-white text-black pt-[104px] pb-20"
+    >
+      <Suspense
+        fallback={
+          <div className="site-container max-w-[1120px] py-10 type-label text-black/60">
+            LOADING BUYING GUIDE...
+          </div>
+        }
+      >
+        <GuideContent params={params} />
+      </Suspense>
+    </div>
+  );
+}

@@ -72,6 +72,14 @@ function FooterInner() {
           </div>
           <div>
             <TransitionLink
+              href="/guides"
+              className="link-underline text-white/80 hover:text-white transition-colors"
+            >
+              Equipment Buying Guides
+            </TransitionLink>
+          </div>
+          <div>
+            <TransitionLink
               href="/racket-finder"
               className="link-underline text-white/80 hover:text-white transition-colors"
             >

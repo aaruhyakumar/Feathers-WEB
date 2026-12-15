@@ -90,7 +90,7 @@ export function Header() {
         {/* Left: Primary Navigation (Desktop) */}
         <nav
           aria-label="Primary"
-          className="col-span-5 hidden lg:flex items-center gap-5 xl:gap-6"
+          className="col-span-5 hidden lg:flex items-center gap-3.5 xl:gap-5"
         >
           {NAV_ITEMS.map((item) => {
             const isMega = item.megaKey !== null;

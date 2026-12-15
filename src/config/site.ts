@@ -168,6 +168,7 @@ export const NAV_ITEMS = [
   { label: "Bags", href: "/collections/bags", megaKey: "bags" as const },
   { label: "Apparel", href: "/collections/apparel", megaKey: null },
   { label: "Accessories", href: "/collections/accessories", megaKey: null },
+  { label: "Guides", href: "/guides", megaKey: null },
   { label: "Tournaments", href: "/tournaments", megaKey: null },
 ] as const;
 

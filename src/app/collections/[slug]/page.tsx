@@ -137,6 +137,8 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
         href: "/collections/racquets?maxPrice=15000",
       },
       { label: "Smart Racket Finder", href: "/racket-finder" },
+      { label: "Racket Buying Guide", href: "/guides/how-to-choose-a-badminton-racket" },
+      { label: "3U vs 4U Weight Guide", href: "/guides/3u-vs-4u-badminton-rackets" },
     ],
     topics: [
       {
@@ -165,6 +167,7 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
       { label: "Featherweight Shoes", href: "/collections/shoes?style=speed" },
       { label: "Max Cushion Shoes", href: "/collections/shoes?style=cushion" },
       { label: "Match Apparel & Socks", href: "/collections/apparel" },
+      { label: "Badminton Shoe Buying Guide", href: "/guides/how-to-choose-badminton-shoes" },
     ],
     topics: [
       {
@@ -191,6 +194,7 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
       { label: "9-Racquet Tour Bags", href: "/collections/bags?capacity=9" },
       { label: "Thermo Guard Lining", href: "/collections/bags?feature=thermo" },
       { label: "Build Your Court Kit", href: "/court-kit-builder" },
+      { label: "Kit Bag Buying Guide", href: "/guides/how-to-choose-a-badminton-kit-bag" },
     ],
     topics: [
       {
@@ -237,6 +241,7 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
       { label: "Wristbands & Towels", href: "/collections/accessories?group=Bands" },
       { label: "Court Water Bottles", href: "/collections/accessories?group=Bottles" },
       { label: "Build Court Kit", href: "/court-kit-builder" },
+      { label: "String Tension Guide", href: "/guides/badminton-racket-string-tension-guide" },
     ],
     topics: [
       {

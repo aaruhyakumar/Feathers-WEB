@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SITE } from "@/config/site";
+import type { BuyingGuideArticle, GuideFaqItem } from "@/data/guides";
 import { PRODUCTS, type Product, type ProductCategory } from "@/data/products";
 
 export const SITE_URL = (
@@ -429,6 +430,149 @@ export function buildCollectionJsonLd(
         position: idx + 1,
         url: absoluteUrl(`/products/${p.slug}`),
         name: `${p.brand} ${p.name}`,
+      })),
+    },
+  };
+}
+
+export function getGuidesIndexMetadata(): Metadata {
+  const title = "Badminton Equipment Buying Guides — Rackets, Shoes & Bags | FEATHERS";
+  const description =
+    "Read specialist badminton buying guides covering 3U vs 4U racket weight, Head Heavy vs Head Light balance, non-marking court shoes, string tension, and kit bags.";
+  return {
+    title,
+    description,
+    keywords: [
+      "badminton equipment buying guides",
+      "how to choose a badminton racket",
+      "3U vs 4U badminton racket",
+      "head heavy vs head light badminton racket",
+      "badminton shoe size guide",
+      "badminton string tension guide",
+      "badminton kit bag guide",
+    ],
+    alternates: {
+      canonical: "/guides",
+    },
+    openGraph: {
+      type: "website",
+      url: absoluteUrl("/guides"),
+      siteName: SITE.fullName,
+      title,
+      description,
+      images: [
+        {
+          url: absoluteUrl("/hero/arena-racket.png"),
+          alt: "Feathers Badminton Equipment Buying Guides",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [absoluteUrl("/hero/arena-racket.png")],
+    },
+  };
+}
+
+export function getGuideArticleMetadata(guide: BuyingGuideArticle): Metadata {
+  const canonicalPath = `/guides/${guide.slug}`;
+  const title = `${guide.seoTitle} | FEATHERS`;
+  const ogImg = absoluteUrl(guide.coverImage || "/hero/arena-racket.png");
+  return {
+    title,
+    description: guide.metaDescription,
+    keywords: Array.from(
+      new Set([guide.primaryKeyword, ...guide.secondaryKeywords, guide.category])
+    ),
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "article",
+      url: absoluteUrl(canonicalPath),
+      siteName: SITE.fullName,
+      title,
+      description: guide.metaDescription,
+      images: [
+        {
+          url: ogImg,
+          alt: guide.coverImageAlt,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description: guide.metaDescription,
+      images: [ogImg],
+    },
+  };
+}
+
+export function buildGuideArticleJsonLd(guide: BuyingGuideArticle) {
+  const canonicalUrl = absoluteUrl(`/guides/${guide.slug}`);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: guide.title,
+    description: guide.metaDescription,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": canonicalUrl,
+    },
+    image: [absoluteUrl(guide.coverImage)],
+    articleSection: guide.category,
+    keywords: [guide.primaryKeyword, ...guide.secondaryKeywords].join(", "),
+    author: {
+      "@type": "Organization",
+      name: guide.author,
+      url: SITE_URL,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: SITE.fullName,
+      url: SITE_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: absoluteUrl("/hero/arena-racket.png"),
+      },
+    },
+  };
+}
+
+export function buildFaqJsonLd(faqs: GuideFaqItem[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((faq) => ({
+      "@type": "Question",
+      name: faq.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: faq.answer,
+      },
+    })),
+  };
+}
+
+export function buildGuidesCollectionJsonLd(guides: BuyingGuideArticle[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Badminton Equipment Buying Guides",
+    description:
+      "Specialist badminton equipment buying guides covering rackets, court footwear, kit bags, strings, and beginner gear checklists.",
+    url: absoluteUrl("/guides"),
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: guides.length,
+      itemListElement: guides.map((g, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        url: absoluteUrl(`/guides/${g.slug}`),
+        name: g.title,
       })),
     },
   };
