@@ -8,7 +8,8 @@ import { StorefrontFooter } from "@/components/StorefrontFooter";
 const interTight = Inter_Tight({
   variable: "--font-inter-tight",
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: ["600", "700", "800"],
+  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -28,6 +29,26 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${interTight.variable} ${inter.variable}`}>
+      <head>
+        <link
+          rel="preload"
+          as="image"
+          href="/hero/arena-stadium-bg.jpg"
+          fetchPriority="high"
+        />
+        <link
+          rel="preload"
+          as="image"
+          href="/hero/arena-racket.png"
+          fetchPriority="high"
+        />
+        <link
+          rel="preload"
+          as="image"
+          href="/images/find-your-gear-shuttlecock.png"
+          fetchPriority="high"
+        />
+      </head>
       <body className="bg-white text-black min-h-screen">
         <MotionProvider>
           <StorefrontChrome />

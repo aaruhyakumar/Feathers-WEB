@@ -91,7 +91,7 @@ export function BagsAndApparel() {
       id="bags-and-apparel"
       ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black section-y border-t border-black/10"
+      className="w-full bg-white text-black studio-grid-light section-y border-t border-black/12"
     >
       <div className="site-container">
         {/* Section Heading */}
@@ -117,8 +117,7 @@ export function BagsAndApparel() {
             <div key={card.id} data-s5-card>
               <TransitionLink
                 href={card.href}
-                data-cursor="view"
-                className="group flex flex-col justify-between h-full rounded-[24px] border border-black/10 bg-[#F8F9FA] text-black p-6 sm:p-8 lg:p-10 transition-all duration-300 hover:border-black/30 hover:bg-[#F3F4F6]"
+                className="group flex flex-col justify-between h-full rounded-[24px] border border-black/14 bg-white/95 text-black p-6 sm:p-8 lg:p-10 transition-all duration-300 hover:border-black/40 hover:bg-[#FAFAFA]"
               >
                 {/* Top Meta Row */}
                 <div className="flex items-center justify-between gap-4">

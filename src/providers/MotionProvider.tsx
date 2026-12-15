@@ -137,7 +137,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
   const [reducedMotion, setReducedMotion] = useState(false);
   const [lowPerf, setLowPerf] = useState(false);
-  const [preloaderDone, setPreloaderDone] = useState(false);
+  const [preloaderDone, setPreloaderDone] = useState(true);
   const [headerTheme, setHeaderTheme] = useState<"light" | "dark">("light");
   const [headerVisible, setHeaderVisible] = useState(true);
   const [headerForceVisible, setHeaderForceVisible] = useState(false);
@@ -570,6 +570,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const handlePathChange = useCallback(
     (nextPathname: string) => {
       void nextPathname;
+      const syncRaf = requestAnimationFrame(() => refreshThemeTriggers());
       const timer = window.setTimeout(() => {
         refreshThemeTriggers();
       }, 140);
@@ -594,12 +595,16 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           }, exitMs);
         }, 0);
         return () => {
+          cancelAnimationFrame(syncRaf);
           window.clearTimeout(timer);
           window.clearTimeout(exitTimer);
         };
       }
 
-      return () => window.clearTimeout(timer);
+      return () => {
+        cancelAnimationFrame(syncRaf);
+        window.clearTimeout(timer);
+      };
     },
     [reducedMotion, refreshThemeTriggers, updateTransitionPhase]
   );

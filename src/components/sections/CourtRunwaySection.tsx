@@ -23,7 +23,6 @@ import {
 import { MOTION } from "@/config/site";
 import { formatINR, Product } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
-import { DecryptedText } from "@/components/reactbits/DecryptedText";
 import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 import {
   getRunwayItems,
@@ -398,8 +397,8 @@ export function CourtRunwaySection({
       data-theme={theme}
       className={`relative w-full overflow-hidden py-20 lg:py-28 border-t ${
         isDark
-          ? "bg-[#050608] text-white border-white/15"
-          : "bg-white text-black border-black"
+          ? "bg-[#050608] text-white border-white/12"
+          : "bg-white text-black border-black/12"
       }`}
     >
       {/* Subtle architectural grid + ambient studio glow */}
@@ -429,13 +428,13 @@ export function CourtRunwaySection({
         >
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <DecryptedText
-                text={eyebrow}
-                animateOn="view"
+              <span
                 className={`type-label block mb-3 ${
-                  isDark ? "text-white/60" : "text-black/60"
+                  isDark ? "text-white/55" : "text-black/55"
                 }`}
-              />
+              >
+                {eyebrow}
+              </span>
               <SplitBlurText
                 text={title}
                 as="h2"
@@ -552,7 +551,7 @@ export function CourtRunwaySection({
               onPointerUp={handleStagePointerUp}
               onPointerLeave={handleStagePointerLeave}
               onMouseEnter={() => setIsStageHovered(true)}
-              className={`relative w-full h-[460px] sm:h-[540px] lg:h-[620px] rounded-[24px] border overflow-hidden select-none touch-pan-y ${
+              className={`relative w-full h-[460px] sm:h-[540px] lg:h-[620px] rounded-[24px] border overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing ${
                 isDark
                   ? "border-white/12 bg-gradient-to-b from-[#0E1015] via-[#07080B] to-[#040507] focus-visible:outline-white"
                   : "border-black/15 bg-gradient-to-b from-[#F9FAFB] via-[#FFFFFF] to-[#F1F3F6] focus-visible:outline-black"
@@ -640,10 +639,10 @@ export function CourtRunwaySection({
                             ? `View Product: ${item.product.name}`
                             : `Focus ${item.product.name}`
                         }
-                        className={`absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-2 focus:outline-none ${
+                        className={`absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-2 cursor-pointer focus:outline-none ${
                           isShoe
-                            ? "w-[240px] sm:w-[300px] h-[230px] sm:h-[260px]"
-                            : "w-[200px] sm:w-[250px] h-[300px] sm:h-[370px]"
+                            ? "w-[240px] sm:w-[300px] h-[220px] sm:h-[250px]"
+                            : "w-[200px] sm:w-[250px] h-[280px] sm:h-[340px]"
                         }`}
                         style={{
                           transformStyle: "preserve-3d",
@@ -656,7 +655,7 @@ export function CourtRunwaySection({
                           draggable={false}
                           loading={isCenter || isAdjacent ? "eager" : "lazy"}
                           decoding="async"
-                          className={`max-h-full max-w-full object-contain pointer-events-none ${
+                          className={`max-h-[82%] max-w-full object-contain pointer-events-none ${
                             isDark
                               ? "drop-shadow-[0_24px_30px_rgba(0,0,0,0.9)]"
                               : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
@@ -664,9 +663,9 @@ export function CourtRunwaySection({
                         />
                         {isCenter && (
                           <span
-                            className={`mt-2 px-3 py-1 rounded-full border font-mono text-[10px] uppercase tracking-[0.14em] backdrop-blur-sm ${
+                            className={`mt-2.5 px-3.5 py-1 rounded-full border type-label backdrop-blur-sm ${
                               isDark
-                                ? "bg-black/75 border-white/25 text-white/90"
+                                ? "bg-black/80 border-white/25 text-white"
                                 : "bg-black text-white border-black"
                             }`}
                           >

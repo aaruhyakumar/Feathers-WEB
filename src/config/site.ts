@@ -31,13 +31,13 @@ export const SITE = {
 } as const;
 
 export const LAYOUT = {
-  maxWidthPx: 1440,
-  sidePadding: "4vw",
+  maxWidthPx: 1400,
+  sidePadding: "clamp(18px, 4vw, 56px)",
   columns: 12,
   gutterPx: 24,
-  cardRadiusPx: 28,
+  cardRadiusPx: 24,
   buttonRadiusPx: 999,
-  sectionPaddingY: "clamp(96px, 12vw, 200px)",
+  sectionPaddingY: "clamp(72px, 8vw, 132px)",
 } as const;
 
 export const HERO_CONFIG = {

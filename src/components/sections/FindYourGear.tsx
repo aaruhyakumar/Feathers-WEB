@@ -116,7 +116,7 @@ export function FindYourGear() {
       id="find-your-gear"
       ref={sectionRef}
       data-theme="light"
-      className="relative w-full bg-white text-black section-y border-t border-black/15"
+      className="relative w-full bg-white text-black studio-grid-light section-y border-t border-black/12"
     >
       <div className="site-container">
         {/* Clean Editorial Header */}
@@ -145,39 +145,38 @@ export function FindYourGear() {
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7"
         >
           {CATEGORY_CARDS.map((card) => (
-            <div key={card.id} data-bento-card>
+            <div key={card.id} data-bento-card className="h-full">
               <TransitionLink
                 href={card.href}
-                data-cursor="view"
-                className="group h-full rounded-[24px] border border-black/12 bg-[#FAFAFA] hover:border-black hover:bg-black hover:text-white transition-colors duration-300 p-7 flex flex-col justify-between min-h-[360px] lg:min-h-[390px]"
+                className="group h-full rounded-[24px] border border-black/14 bg-white/95 hover:border-black hover:bg-black hover:text-white transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between min-h-[340px] sm:min-h-[365px] lg:min-h-[395px]"
               >
-                <div className="flex items-center justify-between">
-                  <span className="type-label opacity-45">{card.index}</span>
-                  <span className="type-label opacity-55">{card.label}</span>
-                </div>
+                    <div className="flex items-center justify-between">
+                      <span className="type-label opacity-45">{card.index}</span>
+                      <span className="type-label opacity-55">{card.label}</span>
+                    </div>
 
-                {/* Uniform Studio Product Frame */}
-                <div className="h-[200px] sm:h-[220px] my-5 flex items-center justify-center">
-                  <img
-                    src={assetUrl(card.image)}
-                    alt={card.imageAlt}
-                    className="max-h-full max-w-[84%] object-contain product-shadow-light transition-transform duration-500 ease-out group-hover:scale-[1.06]"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
+                    {/* Uniform Studio Product Frame */}
+                    <div className="h-[190px] sm:h-[215px] my-5 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={assetUrl(card.image)}
+                        alt={card.imageAlt}
+                        className="max-h-full max-w-[84%] object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </div>
 
-                <div className="pt-4 border-t border-current/12 flex items-center justify-between gap-4">
-                  <h3 className="font-semibold text-2xl sm:text-[26px] tracking-[-0.02em]">
-                    {card.title}
-                  </h3>
-                  <span
-                    aria-hidden="true"
-                    className="w-10 h-10 rounded-full border border-black/20 bg-white text-black flex items-center justify-center shrink-0 transition-all duration-300 group-hover:bg-white group-hover:text-black group-hover:border-white group-hover:-rotate-45"
-                  >
-                    <ArrowRight size={16} strokeWidth={1.75} />
-                  </span>
-                </div>
+                    <div className="pt-4 border-t border-current/12 flex items-center justify-between gap-4">
+                      <h3 className="font-semibold text-2xl sm:text-[26px] tracking-[-0.02em]">
+                        {card.title}
+                      </h3>
+                      <span
+                        aria-hidden="true"
+                        className="w-10 h-10 rounded-full border border-black/20 bg-white text-black flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:border-white group-hover:translate-x-0.5 group-hover:-rotate-45"
+                      >
+                        <ArrowRight size={16} strokeWidth={1.75} />
+                      </span>
+                    </div>
               </TransitionLink>
             </div>
           ))}
