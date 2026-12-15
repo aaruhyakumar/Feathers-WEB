@@ -8,7 +8,7 @@ export const SITE_URL = (
 ).replace(/\/$/, "");
 
 export function absoluteUrl(path: string): string {
-  if (!path) return SITE_URL;
+  if (!path || path === "/") return SITE_URL;
   if (path.startsWith("http://") || path.startsWith("https://")) {
     return path;
   }
@@ -172,19 +172,26 @@ export function getHomeMetadata(): Metadata {
 
 export function getCollectionMetadata(slug: string): Metadata {
   const cat = normalizeCategorySlug(slug);
-  const seo = cat ? CATEGORY_SEO[cat] : null;
-  const title = seo
-    ? `${seo.title} | FEATHERS`
-    : `${slug.toUpperCase()} Collection | FEATHERS`;
-  const description =
-    seo?.description ??
-    "Browse specialist badminton equipment curated by discipline, brand, and playing specification at Feathers Badminton.";
-  const canonicalPath = `/collections/${cat ?? slug}`;
+  if (!cat) {
+    return {
+      title: "Collection Not Found | FEATHERS",
+      description:
+        "The requested badminton equipment collection could not be found.",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+  const seo = CATEGORY_SEO[cat];
+  const title = `${seo.title} | FEATHERS`;
+  const description = seo.description;
+  const canonicalPath = `/collections/${cat}`;
 
   return {
     title,
     description,
-    keywords: seo?.keywords,
+    keywords: seo.keywords,
     alternates: {
       canonical: canonicalPath,
     },

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { TransitionLink } from "@/components/TransitionLink";
 import { SITE } from "@/config/site";
 
@@ -93,8 +94,14 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const doc = POLICIES[slug] ?? POLICIES.contact;
-  const canonical = `/policies/${POLICIES[slug] ? slug : "contact"}`;
+  const doc = POLICIES[slug];
+  if (!doc) {
+    return {
+      title: `Policy Not Found | ${SITE.fullName}`,
+      robots: { index: false, follow: false },
+    };
+  }
+  const canonical = `/policies/${slug}`;
   return {
     title: `${doc.title} | ${SITE.fullName}`,
     description: `${doc.title} (${doc.updated}) for ${SITE.fullName}.`,
@@ -108,7 +115,10 @@ async function PolicyContent({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const doc = POLICIES[slug] ?? POLICIES.contact;
+  const doc = POLICIES[slug];
+  if (!doc) {
+    notFound();
+  }
 
   return (
     <div className="site-container max-w-3xl space-y-8">

@@ -5,12 +5,20 @@ export function JsonLdScript({
 }: {
   data: Record<string, unknown> | Array<Record<string, unknown>>;
 }) {
-  const serialized = JSON.stringify(data).replace(/</g, "\\u003c");
+  const items = Array.isArray(data) ? data : [data];
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: serialized }}
-    />
+    <>
+      {items.map((item, idx) => {
+        const serialized = JSON.stringify(item).replace(/</g, "\\u003c");
+        return (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: serialized }}
+          />
+        );
+      })}
+    </>
   );
 }
 

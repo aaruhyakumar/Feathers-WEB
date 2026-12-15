@@ -22,6 +22,30 @@ const nextConfig: NextConfig = {
         experimental: {
           turbopackPluginRuntimeStrategy: "forceWorkerThreads" as const,
         },
+        async redirects() {
+          return [
+            {
+              source: "/collections/rackets",
+              destination: "/collections/racquets",
+              permanent: true,
+            },
+            {
+              source: "/collections/racket",
+              destination: "/collections/racquets",
+              permanent: true,
+            },
+            {
+              source: "/collections/footwear",
+              destination: "/collections/shoes",
+              permanent: true,
+            },
+            {
+              source: "/collections/essentials",
+              destination: "/collections/accessories",
+              permanent: true,
+            },
+          ];
+        },
       }),
   env: {
     NEXT_PUBLIC_BASE_PATH: repoBasePath,

@@ -27,6 +27,7 @@ export async function generateMetadata({
       title: "Buying Guide Not Found | FEATHERS",
       description:
         "Browse Feathers Badminton equipment buying guides for rackets, court shoes, bags, and accessories.",
+      robots: { index: false, follow: false },
     };
   }
   return getGuideArticleMetadata(guide);

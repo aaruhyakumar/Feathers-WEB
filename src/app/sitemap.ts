@@ -26,25 +26,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/policies/contact", changeFrequency: "monthly", priority: 0.5 },
   ];
 
-  const now = new Date();
-
   const staticEntries: MetadataRoute.Sitemap = staticPaths.map((item) => ({
     url: absoluteUrl(item.path),
-    lastModified: now,
     changeFrequency: item.changeFrequency,
     priority: item.priority,
   }));
 
   const guideEntries: MetadataRoute.Sitemap = BUYING_GUIDES.map((guide) => ({
     url: absoluteUrl(`/guides/${guide.slug}`),
-    lastModified: now,
     changeFrequency: "monthly",
     priority: guide.featured ? 0.85 : 0.8,
   }));
 
   const productEntries: MetadataRoute.Sitemap = PRODUCTS.map((product) => ({
     url: absoluteUrl(`/products/${product.slug}`),
-    lastModified: now,
     changeFrequency: "weekly",
     priority: product.badges.length > 0 ? 0.85 : 0.75,
   }));

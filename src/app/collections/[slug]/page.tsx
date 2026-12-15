@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { CollectionClient } from "@/components/CollectionClient";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -325,8 +326,11 @@ async function CollectionContent({
 }) {
   const { slug } = await params;
   const cat = normalizeCategorySlug(slug);
-  const categoryProducts = cat ? getProductsByCategory(cat) : [];
-  const label = cat ? CATEGORY_DISPLAY_NAMES[cat] : slug;
+  if (!cat) {
+    notFound();
+  }
+  const categoryProducts = getProductsByCategory(cat);
+  const label = CATEGORY_DISPLAY_NAMES[cat];
 
   return (
     <>
@@ -334,9 +338,9 @@ async function CollectionContent({
         data={[
           buildBreadcrumbJsonLd([
             { name: "Home", path: "/" },
-            { name: label, path: `/collections/${cat ?? slug}` },
+            { name: label, path: `/collections/${cat}` },
           ]),
-          ...(cat ? [buildCollectionJsonLd(cat, categoryProducts)] : []),
+          buildCollectionJsonLd(cat, categoryProducts),
         ]}
       />
       <Suspense fallback={<StaticCollectionShell slug={slug} />}>
