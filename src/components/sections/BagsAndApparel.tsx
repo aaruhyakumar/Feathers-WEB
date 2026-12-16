@@ -95,11 +95,11 @@ export function BagsAndApparel() {
       id="bags-and-apparel"
       ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black py-12 sm:py-14 lg:py-16 border-t border-black/10"
+      className="w-full bg-white text-black section-band border-t border-black/10"
     >
       <div className="site-container">
         {/* Section Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-7 lg:mb-8 pb-5 border-b border-black/10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 section-head pb-5 border-b border-black/10">
           <SplitBlurText
             text="BEYOND THE RACKET."
             as="h2"
@@ -152,7 +152,7 @@ export function BagsAndApparel() {
                 </div>
 
                 {/* Clickable Subcategory Links + Primary Action */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 mt-auto">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {card.subcategories.map((sub) => (
                       <TransitionLink

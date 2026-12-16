@@ -154,10 +154,14 @@ export interface MegaMenuGroup {
   links: MegaMenuLink[];
 }
 
+export type MegaMenuKey = "racquets" | "shoes" | "bags" | "accessories";
+
 export interface MegaMenuConfig {
-  key: "racquets" | "shoes" | "bags";
+  key: MegaMenuKey;
   label: string;
+  viewAllLabel: string;
   href: string;
+  shortcut?: MegaMenuLink;
   groups: MegaMenuGroup[];
   featuredProductSlug: string;
 }
@@ -168,7 +172,7 @@ export const NAV_ITEMS = [
   { label: "Bags", href: "/collections/bags", megaKey: "bags" as const },
   { label: "Shuttlecocks", href: "/collections/accessories?group=Shuttles", megaKey: null },
   { label: "Apparel", href: "/collections/apparel", megaKey: null },
-  { label: "Accessories", href: "/collections/accessories", megaKey: null },
+  { label: "Accessories", href: "/collections/accessories", megaKey: "accessories" as const },
   { label: "Brands", href: "/search", megaKey: null },
   { label: "Offers", href: "/court-kit-builder", megaKey: null },
 ] as const;
@@ -178,52 +182,56 @@ export const MORE_NAV_ITEMS = [
   { label: "Tournaments", href: "/tournaments", description: "Events & draws" },
 ] as const;
 
-export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> = {
+export const MEGA_MENUS: Record<MegaMenuKey, MegaMenuConfig> = {
   racquets: {
     key: "racquets",
     label: "Rackets",
+    viewAllLabel: "View All Rackets",
     href: "/collections/racquets",
+    shortcut: { label: "Find My Racket", href: "/racket-finder" },
     featuredProductSlug: "astrox-100-zz-kurenai",
     groups: [
       {
-        heading: "By Brand",
+        heading: "By Playing Style",
+        links: [
+          { label: "Power & Smashing", href: "/collections/racquets?style=attacking" },
+          { label: "Speed & Flat Play", href: "/collections/racquets?style=speed" },
+          { label: "All-Round Control", href: "/collections/racquets?style=balanced" },
+          { label: "Head-Heavy Frames", href: "/collections/racquets?balance=Head%20Heavy" },
+        ],
+      },
+      {
+        heading: "By Weight",
+        links: [
+          { label: "5U Lightweight (78g)", href: "/collections/racquets?weight=5U" },
+          { label: "4U All-Round (83g)", href: "/collections/racquets?weight=4U" },
+          { label: "3U Heavy Power (88g)", href: "/collections/racquets?weight=3U" },
+        ],
+      },
+      {
+        heading: "By Playing Level",
+        links: [
+          { label: "Intermediate", href: "/collections/racquets?level=Intermediate" },
+          { label: "Advanced", href: "/collections/racquets?level=Advanced" },
+          { label: "Tour Pro", href: "/collections/racquets?level=Pro" },
+        ],
+      },
+      {
+        heading: "By Brand & Series",
         links: [
           { label: "Yonex", href: "/collections/racquets?brand=Yonex" },
-          { label: "Li-Ning", href: "/collections/racquets?brand=Li-Ning" },
-          { label: "Victor", href: "/collections/racquets?brand=Victor" },
-        ],
-      },
-      {
-        heading: "By Series",
-        links: [
-          { label: "Astrox", href: "/collections/racquets?series=Astrox" },
-          { label: "Nanoflare", href: "/collections/racquets?series=Nanoflare" },
-          { label: "Arcsaber", href: "/collections/racquets?series=Arcsaber" },
-          { label: "Duora", href: "/collections/racquets?series=Duora" },
-        ],
-      },
-      {
-        heading: "By Play Style",
-        links: [
-          { label: "Attacking", href: "/collections/racquets?style=attacking" },
-          { label: "Speed", href: "/collections/racquets?style=speed" },
-          { label: "Balanced", href: "/collections/racquets?style=balanced" },
-        ],
-      },
-      {
-        heading: "By Level",
-        links: [
-          { label: "Pro", href: "/collections/racquets?level=Pro" },
-          { label: "Advanced", href: "/collections/racquets?level=Advanced" },
-          { label: "Intermediate", href: "/collections/racquets?level=Intermediate" },
-          { label: "Beginner", href: "/collections/racquets?level=Beginner" },
+          { label: "Astrox Series", href: "/collections/racquets?series=Astrox" },
+          { label: "Nanoflare Series", href: "/collections/racquets?series=Nanoflare" },
+          { label: "Arcsaber Series", href: "/collections/racquets?series=Arcsaber" },
+          { label: "Duora Series", href: "/collections/racquets?series=Duora" },
         ],
       },
     ],
   },
   shoes: {
     key: "shoes",
-    label: "Shoes",
+    label: "Court Shoes",
+    viewAllLabel: "View All Court Shoes",
     href: "/collections/shoes",
     featuredProductSlug: "power-cushion-aerus-z-ice",
     groups: [
@@ -234,6 +242,7 @@ export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> =
           { label: "Power Cushion Aerus", href: "/collections/shoes?series=Aerus" },
           { label: "Power Cushion Eclipsion", href: "/collections/shoes?series=Eclipsion" },
           { label: "Power Cushion Comfort", href: "/collections/shoes?series=Comfort" },
+          { label: "BOA Dial Series", href: "/collections/shoes?series=88%20Dial,Infinity" },
         ],
       },
       {
@@ -245,55 +254,93 @@ export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> =
         ],
       },
       {
-        heading: "By Fit",
+        heading: "By Playing Level",
         links: [
-          { label: "Standard (D)", href: "/collections/shoes?fit=standard" },
-          { label: "Wide (3E / 4E)", href: "/collections/shoes?fit=wide" },
+          { label: "Intermediate & Club", href: "/collections/shoes?level=Intermediate" },
+          { label: "Advanced", href: "/collections/shoes?level=Advanced" },
+          { label: "Tour Pro", href: "/collections/shoes?level=Pro" },
         ],
       },
       {
-        heading: "By Level",
+        heading: "By Brand",
         links: [
-          { label: "Tour Pro", href: "/collections/shoes?level=Pro" },
-          { label: "Club & Tournament", href: "/collections/shoes?level=Advanced" },
+          { label: "Yonex Footwear", href: "/collections/shoes?brand=Yonex" },
         ],
       },
     ],
   },
   bags: {
     key: "bags",
-    label: "Bags",
+    label: "Kit Bags",
+    viewAllLabel: "View All Kit Bags",
     href: "/collections/bags",
     featuredProductSlug: "pro-racquet-bag-92429-obsidian",
     groups: [
       {
-        heading: "By Format",
+        heading: "By Capacity",
         links: [
-          { label: "9-Racket Pro Bags", href: "/collections/bags?series=Pro%209pcs" },
+          { label: "9-Racket Pro Bags", href: "/collections/bags?capacity=9" },
+          { label: "6-Racket Tour Bags", href: "/collections/bags?capacity=6" },
+          { label: "4-Racket Team Duffel", href: "/collections/bags?capacity=4" },
+        ],
+      },
+      {
+        heading: "By Product Type",
+        links: [
           { label: "Tournament Rectangular", href: "/collections/bags?series=Tournament" },
+          { label: "Pro 9-Racket Series", href: "/collections/bags?series=Pro%209pcs" },
           { label: "Team Duffels", href: "/collections/bags?series=Duffel" },
         ],
       },
       {
-        heading: "By Capacity",
-        links: [
-          { label: "6 Rackets", href: "/collections/bags?capacity=6" },
-          { label: "9 Rackets", href: "/collections/bags?capacity=9" },
-          { label: "Matchday Carry", href: "/collections/bags?capacity=4" },
-        ],
-      },
-      {
-        heading: "Features",
+        heading: "By Features & Finish",
         links: [
           { label: "Thermo Guard Lining", href: "/collections/bags?feature=thermo" },
           { label: "Dedicated Shoe Tunnel", href: "/collections/bags?feature=shoe-pocket" },
+          { label: "Hard-Shell Molded", href: "/collections/bags?finish=molded" },
+          { label: "Structured Tour Canvas", href: "/collections/bags?finish=canvas" },
         ],
       },
       {
-        heading: "Finish",
+        heading: "By Level & Brand",
         links: [
-          { label: "Hard-Shell Molded", href: "/collections/bags?finish=molded" },
-          { label: "Tour Canvas", href: "/collections/bags?finish=canvas" },
+          { label: "Intermediate & Club", href: "/collections/bags?level=Intermediate" },
+          { label: "Advanced & Tour Pro", href: "/collections/bags?level=Pro" },
+          { label: "Yonex Kit Bags", href: "/collections/bags?brand=Yonex" },
+        ],
+      },
+    ],
+  },
+  accessories: {
+    key: "accessories",
+    label: "Accessories",
+    viewAllLabel: "View All Accessories",
+    href: "/collections/accessories",
+    featuredProductSlug: "super-grap-ac102ex",
+    groups: [
+      {
+        heading: "By Product Type",
+        links: [
+          { label: "Feather Shuttlecocks", href: "/collections/accessories?group=Shuttles" },
+          { label: "Overgrips & Grip Rolls", href: "/collections/accessories?group=Grips" },
+          { label: "Badminton Strings", href: "/collections/accessories?group=Strings" },
+          { label: "Wristbands & Towels", href: "/collections/accessories?group=Bands" },
+          { label: "Court Bottles", href: "/collections/accessories?group=Bottles" },
+        ],
+      },
+      {
+        heading: "By Playing Level",
+        links: [
+          { label: "Intermediate & Club", href: "/collections/accessories?level=Intermediate" },
+          { label: "Advanced", href: "/collections/accessories?level=Advanced" },
+          { label: "Tour Pro", href: "/collections/accessories?level=Pro" },
+        ],
+      },
+      {
+        heading: "By Brand & Guides",
+        links: [
+          { label: "Yonex Accessories", href: "/collections/accessories?brand=Yonex" },
+          { label: "String Tension Guide", href: "/guides/badminton-racket-string-tension-guide" },
         ],
       },
     ],

@@ -112,7 +112,7 @@ export function CourtKitEntry() {
     <section
       id="court-kit-builder-entry"
       data-theme="light"
-      className="relative w-full bg-[#F4F5F7] text-[#111C28] border-t border-black/10 py-12 sm:py-14 lg:py-16"
+      className="relative w-full bg-[#F4F5F7] text-[#111C28] border-t border-black/10 section-band"
     >
       <div className="site-container">
         <div className="rounded-[24px] sm:rounded-[32px] border border-black/10 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_12px_36px_rgba(17,28,40,0.04)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
@@ -174,13 +174,13 @@ export function CourtKitEntry() {
             </div>
 
             {/* Customer Benefits */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 items-stretch">
               {KIT_HIGHLIGHTS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <div
                     key={item.title}
-                    className="rounded-2xl bg-[#F7F8FA] border border-black/8 p-3.5 flex flex-col gap-1.5"
+                    className="rounded-2xl bg-[#F7F8FA] border border-black/8 p-3.5 flex flex-col gap-1.5 h-full"
                   >
                     <Icon size={15} className="text-[#162332]" />
                     <span className="text-xs font-semibold text-[#111C28]">

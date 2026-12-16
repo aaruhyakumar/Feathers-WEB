@@ -42,10 +42,10 @@ export function TrustStrip() {
       id="trust-strip"
       data-theme="light"
       aria-label="Service highlights"
-      className="w-full bg-white text-[#111C28] pt-5 sm:pt-6 lg:pt-7 pb-1 sm:pb-2"
+      className="w-full bg-white text-[#111C28] pt-4 sm:pt-5 lg:pt-6 pb-3 sm:pb-4 lg:pb-5"
     >
       <div className="site-container">
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:flex lg:items-center lg:justify-between gap-x-6 gap-y-3.5 lg:gap-4 py-2">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:flex lg:items-center lg:justify-between gap-x-6 gap-y-3 lg:gap-4 py-1.5">
           {TRUST_HIGHLIGHTS.map((item, idx) => {
             const Icon = item.Icon;
             return (

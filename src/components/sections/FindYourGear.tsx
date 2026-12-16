@@ -131,11 +131,11 @@ export function FindYourGear() {
       id="find-your-gear"
       ref={sectionRef}
       data-theme="light"
-      className="relative w-full bg-white text-[#111C28] pt-7 sm:pt-8 lg:pt-9 pb-12 sm:pb-16 lg:pb-18"
+      className="relative w-full bg-white text-[#111C28] py-[var(--homepage-pair-y)]"
     >
       <div className="site-container">
         {/* Minimal Editorial Section Heading */}
-        <div className="mb-6 sm:mb-7 lg:mb-8">
+        <div className="section-head">
           <span className="type-label text-[#2C4054]/65 block mb-2">
             SHOP BY CATEGORY
           </span>

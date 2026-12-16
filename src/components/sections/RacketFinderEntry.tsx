@@ -71,12 +71,12 @@ export function RacketFinderEntry() {
     <section
       id="smart-racket-finder"
       data-theme="light"
-      className="relative w-full bg-white text-[#111C28] pt-2 sm:pt-3 lg:pt-4 pb-16 sm:pb-20 lg:pb-24"
+      className="relative w-full bg-white text-[#111C28] pt-[var(--homepage-pair-y)] section-band-bottom"
     >
       <div className="site-container">
         <div className="rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden border border-black/8 bg-[#FAFBFD] shadow-[0_18px_50px_rgba(17,28,40,0.05)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Side: Clean Off-White Editorial Panel */}
-          <div className="lg:col-span-6 p-7 sm:p-10 lg:p-12 xl:p-14 flex flex-col justify-between gap-7 sm:gap-8">
+          <div className="lg:col-span-6 p-6 sm:p-8 lg:p-10 xl:p-12 flex flex-col justify-between gap-6 sm:gap-7">
             <div className="space-y-3.5">
               <div className="inline-flex items-center gap-2 text-[#2C4054]/70">
                 <SlidersHorizontal size={14} strokeWidth={1.75} />
@@ -169,8 +169,8 @@ export function RacketFinderEntry() {
             </div>
           </div>
 
-          {/* Right Side: Subtle Neutral-Grey Studio Product Stage (+25–30% Larger Rackets) */}
-          <div className="lg:col-span-6 relative min-h-[430px] sm:min-h-[510px] lg:min-h-[580px] bg-gradient-to-b from-[#F2F3F5] via-[#ECEEF1] to-[#E5E7EB] border-t lg:border-t-0 lg:border-l border-black/[0.06] flex flex-col justify-between p-5 sm:p-8 lg:p-10 overflow-hidden">
+          {/* Right Side: Subtle Neutral-Grey Studio Product Stage */}
+          <div className="lg:col-span-6 relative min-h-[340px] sm:min-h-[450px] lg:min-h-[540px] bg-gradient-to-b from-[#F2F3F5] via-[#ECEEF1] to-[#E5E7EB] border-t lg:border-t-0 lg:border-l border-black/[0.06] flex flex-col justify-between p-5 sm:p-7 lg:p-8 overflow-hidden">
             {/* Subtle Overhead Directional Studio Key Light */}
             <div
               aria-hidden="true"
@@ -182,7 +182,7 @@ export function RacketFinderEntry() {
             />
 
             {/* Enlarged Three-Racket Trio with Prominent Central Frame */}
-            <div className="relative flex-1 flex items-center justify-center min-h-[320px] sm:min-h-[385px] lg:min-h-[435px] scale-[0.82] sm:scale-100 origin-center">
+            <div className="relative flex-1 flex items-center justify-center min-h-[260px] sm:min-h-[350px] lg:min-h-[410px] scale-[0.82] sm:scale-100 origin-center">
               {/* Soft Studio Contact Shadow Beneath Central Frame */}
               <div
                 aria-hidden="true"

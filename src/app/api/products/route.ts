@@ -8,43 +8,11 @@ import {
   filterAndSortProducts,
   parseCollectionFilterParams,
 } from "@/lib/collectionFilter";
-
-function levenshtein(a: string, b: string): number {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  const dp = Array.from({ length: a.length + 1 }, (_, i) =>
-    Array.from({ length: b.length + 1 }, (__, j) => (i === 0 ? j : j === 0 ? i : 0))
-  );
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + cost
-      );
-    }
-  }
-  return dp[a.length][b.length];
-}
-
-function fuzzyMatch(haystack: string, query: string): boolean {
-  const h = haystack.toLowerCase();
-  const q = query.toLowerCase().trim();
-  if (!q) return true;
-  if (h.includes(q)) return true;
-
-  const qTokens = q.split(/\s+/).filter(Boolean);
-  const hWords = h.split(/[^a-z0-9]+/).filter(Boolean);
-  return qTokens.every(
-    (qt) =>
-      h.includes(qt) ||
-      (qt.length >= 4 &&
-        qt.length <= 24 &&
-        hWords.some((hw) => Math.abs(hw.length - qt.length) <= 2 && levenshtein(qt, hw) <= 2))
-  );
-}
+import {
+  buildProductSearchText,
+  matchesSearchQuery,
+  scoreSearchProduct,
+} from "@/lib/search";
 
 export async function GET(request: NextRequest) {
   await ensureDbReady();
@@ -118,21 +86,7 @@ export async function GET(request: NextRequest) {
   // Search match before facet filtering so facet counts reflect search query
   const searchMatched = enriched.filter((p) => {
     if (!q) return true;
-    const text = [
-      p.name,
-      p.brand,
-      p.series,
-      p.category,
-      p.slug,
-      p.specs.weight,
-      p.specs.balance,
-      p.specs.flex,
-      p.specs.level,
-      p.specs.playStyle ?? "",
-      p.specs.accessoryGroup ?? "",
-      ...p.variants.map((v) => `${v.sku} ${v.title}`),
-    ].join(" ");
-    return fuzzyMatch(text, q);
+    return matchesSearchQuery(buildProductSearchText(p), q);
   });
 
   const { products: filtered, facets } = filterAndSortProducts(
@@ -140,8 +94,22 @@ export async function GET(request: NextRequest) {
     filterState
   );
 
+  // When searching with default sort, surface the strongest relevance matches first
+  const ordered =
+    q && filterState.sort === "featured"
+      ? [...filtered].sort(
+          (a, b) => scoreSearchProduct(b, q) - scoreSearchProduct(a, q)
+        )
+      : filtered;
+
+  const limitParam = Number(request.nextUrl.searchParams.get("limit") ?? "0");
+  const limited =
+    Number.isFinite(limitParam) && limitParam > 0
+      ? ordered.slice(0, Math.min(limitParam, 50))
+      : ordered;
+
   return NextResponse.json({
-    products: filtered,
+    products: limited,
     facets,
   });
 }

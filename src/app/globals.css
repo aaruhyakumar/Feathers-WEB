@@ -9,6 +9,9 @@
   --card-radius: 24px;
   --button-radius: 999px;
   --section-padding-y: clamp(72px, 8vw, 132px);
+  --homepage-band-y: clamp(40px, 5vw, 72px);
+  --homepage-pair-y: clamp(20px, 2.5vw, 36px);
+  --homepage-head-gap: clamp(20px, 2.5vw, 32px);
 }
 
 @theme inline {
@@ -88,6 +91,23 @@ body {
 .section-y {
   padding-top: var(--section-padding-y);
   padding-bottom: var(--section-padding-y);
+}
+
+.section-band {
+  padding-top: var(--homepage-band-y);
+  padding-bottom: var(--homepage-band-y);
+}
+
+.section-band-top {
+  padding-top: var(--homepage-band-y);
+}
+
+.section-band-bottom {
+  padding-bottom: var(--homepage-band-y);
+}
+
+.section-head {
+  margin-bottom: var(--homepage-head-gap);
 }
 
 /* Buttons: solid black/white, invert on hover */

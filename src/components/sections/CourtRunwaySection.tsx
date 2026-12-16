@@ -668,7 +668,7 @@ export function CourtRunwaySection({
       ref={sectionRef}
       id={id}
       data-theme={theme}
-      className={`relative w-full overflow-hidden scroll-mt-24 py-14 sm:py-16 lg:py-20 ${isDark
+      className={`relative w-full overflow-hidden scroll-mt-24 section-band ${isDark
         ? "bg-[#1B1F24] text-white"
         : "bg-white text-black border-t border-black/10"
         }`}
