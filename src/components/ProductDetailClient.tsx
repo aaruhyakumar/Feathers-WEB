@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -534,7 +535,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
                   product={product}
                   activeFront={activeImage}
                   priority
-                  alt={`${product.brand} ${product.name} (${selectedColour})`}
+                  alt={`${product.brand} ${product.name} (${selectedColour}) — ${product.specs.weight} ${product.specs.balance}`}
                   className="h-[92%] w-auto max-w-[92%] transition-opacity duration-200"
                 />
               </div>
@@ -606,13 +607,15 @@ export function ProductDetailClient({ product }: { product: Product }) {
                         : "border-black/10 opacity-75 hover:opacity-100 hover:border-black/35"
                     }`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src={imgSrc}
-                      alt={`${product.brand} ${product.name} thumbnail view ${idx + 1}`}
+                      alt={`${product.brand} ${product.name} (${selectedColour}) angle ${idx + 1}`}
+                      width={80}
+                      height={80}
+                      sizes="80px"
+                      quality={75}
                       loading="lazy"
-                      decoding="async"
-                      className="max-h-full max-w-full object-contain"
+                      className="max-h-full max-w-full w-auto h-auto object-contain"
                     />
                   </button>
                 );
@@ -969,6 +972,9 @@ export function ProductDetailClient({ product }: { product: Product }) {
         aria-label="Detailed Product Information"
         className="rounded-2xl border border-black/10 bg-[#FAFAFA] divide-y divide-black/10 px-5 sm:px-8"
       >
+        <h2 className="sr-only">
+          {product.brand} {product.name} Description, Technical Specifications &amp; Shipping
+        </h2>
         {/* Description */}
         <div className="py-4 sm:py-5">
           <button
@@ -1196,9 +1202,9 @@ export function ProductDetailClient({ product }: { product: Product }) {
       {/* Recently Viewed History */}
       <RecentlyViewedSection excludeSlug={product.slug} />
 
-      {/* Contextual Category & Buying Tool Internal Links */}
+      {/* Contextual Category, Sibling Gear & Buying Guide Internal Links */}
       <nav
-        aria-label="Explore related badminton equipment"
+        aria-label="Explore related badminton equipment and guides"
         className="pt-4 border-t border-black/10 flex flex-wrap items-center gap-2 text-[12px]"
       >
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 mr-1">
@@ -1210,6 +1216,92 @@ export function ProductDetailClient({ product }: { product: Product }) {
         >
           All {product.category === "racquets" ? "Badminton Rackets" : product.category === "shoes" ? "Court Shoes" : product.category === "bags" ? "Kit Bags" : product.category === "apparel" ? "Badminton Apparel" : "Court Accessories"}
         </TransitionLink>
+        {product.category === "racquets" && (
+          <>
+            <TransitionLink
+              href="/guides/how-to-choose-a-badminton-racket"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Racket Buying Guide
+            </TransitionLink>
+            <TransitionLink
+              href="/guides/3u-vs-4u-badminton-rackets"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              3U vs 4U Weight Guide
+            </TransitionLink>
+            <TransitionLink
+              href="/collections/accessories?group=Strings"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Badminton Strings
+            </TransitionLink>
+          </>
+        )}
+        {product.category === "shoes" && (
+          <>
+            <TransitionLink
+              href="/guides/how-to-choose-badminton-shoes"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Badminton Shoe Buying Guide
+            </TransitionLink>
+            <TransitionLink
+              href="/collections/apparel"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Court Socks &amp; Apparel
+            </TransitionLink>
+          </>
+        )}
+        {product.category === "bags" && (
+          <>
+            <TransitionLink
+              href="/guides/how-to-choose-a-badminton-kit-bag"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Kit Bag Buying Guide
+            </TransitionLink>
+            <TransitionLink
+              href="/collections/racquets"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Badminton Rackets
+            </TransitionLink>
+          </>
+        )}
+        {product.category === "apparel" && (
+          <>
+            <TransitionLink
+              href="/guides/badminton-equipment-checklist-for-beginners"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Beginner Equipment Checklist
+            </TransitionLink>
+            <TransitionLink
+              href="/collections/shoes"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Court Shoes
+            </TransitionLink>
+          </>
+        )}
+        {product.category === "accessories" && (
+          <>
+            <TransitionLink
+              href="/guides/badminton-racket-string-tension-guide"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              String Tension Guide
+            </TransitionLink>
+            <TransitionLink
+              href="/collections/racquets"
+              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+            >
+              Badminton Rackets
+            </TransitionLink>
+          </>
+        )}
         {product.category !== "accessories" && (
           <TransitionLink
             href="/collections/accessories?group=Shuttles"

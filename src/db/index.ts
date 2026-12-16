@@ -12,12 +12,15 @@ export type AppDb = NodePgDatabase<typeof schema>;
 interface DbState {
   db: AppDb;
   driver: "postgres" | "pglite";
+  dataDir?: string;
   execSql: (sqlText: string) => Promise<void>;
+  close: () => Promise<void>;
   readyPromise: Promise<void> | null;
 }
 
 const globalForDb = globalThis as unknown as {
   __feathersDbState?: DbState;
+  __feathersDbHooked?: boolean;
 };
 
 function createDbState(): DbState {
@@ -31,6 +34,9 @@ function createDbState(): DbState {
       driver: "postgres",
       execSql: async (sqlText: string) => {
         await pool.query(sqlText);
+      },
+      close: async () => {
+        await pool.end().catch(() => {});
       },
       readyPromise: null,
     };
@@ -46,14 +52,39 @@ function createDbState(): DbState {
   const client = new PGlite(dataDir);
   const db = drizzlePglite(client, { schema }) as unknown as AppDb;
 
-  return {
+  const state: DbState = {
     db,
     driver: "pglite",
+    dataDir,
     execSql: async (sqlText: string) => {
       await client.exec(sqlText);
     },
+    close: async () => {
+      await client.close().catch(() => {});
+    },
     readyPromise: null,
   };
+
+  if (!globalForDb.__feathersDbHooked && typeof process !== "undefined") {
+    globalForDb.__feathersDbHooked = true;
+    const shutdown = () => {
+      void globalForDb.__feathersDbState?.close();
+    };
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
+  }
+
+  return state;
+}
+
+export function resetCorruptedPgliteState(): DbState {
+  const prev = globalForDb.__feathersDbState;
+  const dir = prev?.dataDir || path.join(process.cwd(), ".data", "feathers-pg");
+  if (fs.existsSync(/*turbopackIgnore: true*/ dir)) {
+    fs.rmSync(/*turbopackIgnore: true*/ dir, { recursive: true, force: true });
+  }
+  globalForDb.__feathersDbState = createDbState();
+  return globalForDb.__feathersDbState;
 }
 
 export function getDbState(): DbState {

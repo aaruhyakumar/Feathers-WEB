@@ -1,7 +1,7 @@
 import { count, eq } from "drizzle-orm";
 import { PRODUCTS } from "@/data/products";
 import { hashPassword } from "@/lib/password";
-import { getDbState, schema } from "./index";
+import { getDbState, resetCorruptedPgliteState, schema } from "./index";
 
 const BOOTSTRAP_SQL = `
 DO $$ BEGIN
@@ -949,10 +949,25 @@ export async function ensureDbReady(): Promise<void> {
   const state = getDbState();
   if (!state.readyPromise) {
     state.readyPromise = (async () => {
-      await state.execSql(BOOTSTRAP_SQL);
+      try {
+        await state.execSql(BOOTSTRAP_SQL);
+      } catch (err) {
+        // Recover automatically when an interrupted local PGlite WAL blocks startup
+        if (state.driver === "pglite") {
+          console.warn(
+            "[db] PGlite startup failed, reinitializing fresh local store:",
+            err instanceof Error ? err.message : err
+          );
+          await state.close().catch(() => {});
+          const fresh = resetCorruptedPgliteState();
+          await fresh.execSql(BOOTSTRAP_SQL);
+        } else {
+          throw err;
+        }
+      }
       await seedDatabaseIfEmpty();
     })().catch((err) => {
-      state.readyPromise = null;
+      getDbState().readyPromise = null;
       throw err;
     });
   }

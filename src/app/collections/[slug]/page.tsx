@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { CollectionClient } from "@/components/CollectionClient";
 import { JsonLdScript } from "@/components/JsonLdScript";
@@ -69,13 +70,15 @@ function StaticCollectionShell({ slug }: { slug: string }) {
             <TransitionLink href={`/products/${product.slug}`}>
               <div className="h-[155px] bg-[#F5F6F8] rounded-lg flex items-center justify-center p-3 mb-2">
                 {product.front ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={product.front}
-                    alt={`${product.brand} ${product.name}`}
+                    alt={`${product.brand} ${product.name} (${product.specs.weight}, ${product.specs.balance})`}
+                    width={320}
+                    height={320}
+                    sizes="(max-width: 640px) 44vw, 220px"
+                    quality={78}
                     loading="lazy"
-                    decoding="async"
-                    className="max-h-full max-w-full object-contain"
+                    className="max-h-full max-w-full w-auto h-auto object-contain"
                   />
                 ) : (
                   <span className="text-xs font-semibold text-black/50">
@@ -216,6 +219,10 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
       { label: "Court Shoes", href: "/collections/shoes" },
       { label: "Badminton Kit Bags", href: "/collections/bags" },
       { label: "Sweat Bands & Towels", href: "/collections/accessories?group=Bands" },
+      {
+        label: "Beginner Court Checklist Guide",
+        href: "/guides/badminton-equipment-checklist-for-beginners",
+      },
     ],
     topics: [
       {

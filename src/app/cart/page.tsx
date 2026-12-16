@@ -373,29 +373,46 @@ export default function CartCheckoutPage() {
                 )}
               </div>
 
-              <div className="divide-y divide-black border border-black">
+              <div className="divide-y divide-black/15 border border-black/15 rounded-2xl overflow-hidden bg-white">
                 {bagItems.map((item, idx) => (
                   <div
                     key={getBagItemSignature(item)}
-                    className="p-5 flex flex-wrap items-center justify-between gap-4"
+                    className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
                   >
-                    <div className="space-y-1">
-                      <span className="type-label text-black/60 block">
-                        {item.brand} {item.sku ? `· ${item.sku}` : ""}
-                      </span>
-                      <h2 className="font-semibold text-lg">{item.name}</h2>
-                      <p className="text-xs font-mono text-black/70">
-                        {item.colour} · {item.size} · {formatINR(item.price)} each
-                      </p>
-                      {item.stringing && item.stringing.mode === "custom" && (
-                        <p className="text-[11px] font-mono text-black/80 bg-black/[0.04] inline-block px-2.5 py-1 border border-black/15 mt-1">
-                          Custom Stringing:{" "}
-                          {item.stringing.stringName ?? "String"}
-                          {item.stringing.tensionLbs
-                            ? ` · ${item.stringing.tensionLbs} lbs`
-                            : ""}
-                        </p>
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {item.image && (
+                        <TransitionLink
+                          href={`/products/${item.slug}`}
+                          className="w-12 h-14 rounded-lg bg-[#F5F6F8] border border-black/10 p-1.5 flex items-center justify-center shrink-0 overflow-hidden"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="max-h-[84%] max-w-[84%] object-contain"
+                          />
+                        </TransitionLink>
                       )}
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="type-label text-black/60 block">
+                          {item.brand} {item.sku ? `· ${item.sku}` : ""}
+                        </span>
+                        <h2 className="font-semibold text-[15px] sm:text-base truncate">
+                          {item.name}
+                        </h2>
+                        <p className="text-xs font-mono text-black/70">
+                          {item.colour} · {item.size} · {formatINR(item.price)} each
+                        </p>
+                        {item.stringing && item.stringing.mode === "custom" && (
+                          <p className="text-[11px] font-mono text-black/80 bg-black/[0.04] inline-block px-2.5 py-1 border border-black/15 mt-1">
+                            Custom Stringing:{" "}
+                            {item.stringing.stringName ?? "String"}
+                            {item.stringing.tensionLbs
+                              ? ` · ${item.stringing.tensionLbs} lbs`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-4">

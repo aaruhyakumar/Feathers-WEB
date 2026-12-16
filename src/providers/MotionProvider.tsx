@@ -14,20 +14,10 @@ import { usePathname, useRouter } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Flip } from "gsap/Flip";
-import { Draggable } from "gsap/Draggable";
-import { InertiaPlugin } from "gsap/InertiaPlugin";
-import { SplitText } from "gsap/SplitText";
 import { BASE_PATH, MOTION } from "@/config/site";
 
 if (typeof window !== "undefined") {
-  gsap.registerPlugin(
-    ScrollTrigger,
-    Flip,
-    Draggable,
-    InertiaPlugin,
-    SplitText
-  );
+  gsap.registerPlugin(ScrollTrigger);
 }
 
 export type TransitionPhase = "idle" | "entering" | "holding" | "exiting";

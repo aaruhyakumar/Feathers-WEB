@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local embedded PostgreSQL dev storage
 /.data/
+
+# IDE metadata
+.idea/

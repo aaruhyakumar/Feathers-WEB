@@ -103,6 +103,19 @@ function buildSeedData(): MockStore {
   // 1. Seed Users (Owner, Manager, Staff, Viewer)
   const users: MockStore["users"] = [
     {
+      id: "usr-admin-1",
+      name: "Store Admin",
+      email: "admin@gmail.com",
+      phone: "+91 98000 10000",
+      role: "owner",
+      twoFactorEnabled: false,
+      isActive: true,
+      lastLoginAt: new Date(BASE_ANCHOR_MS - 1200_000).toISOString(),
+      password: "123456",
+      failedAttempts: 0,
+      lockedUntil: null,
+    },
+    {
       id: "usr-owner-1",
       name: "Arvind Rao",
       email: "owner@feathersbadminton.in",

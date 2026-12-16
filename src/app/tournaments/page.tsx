@@ -5,8 +5,10 @@ import {
   TournamentsClient,
   type TournamentItem,
 } from "@/components/TournamentsClient";
-import { SITE } from "@/config/site";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  getTournamentsMetadata,
+} from "@/lib/seo";
 
 const DEFAULT_TOURNAMENTS: TournamentItem[] = [
   {
@@ -50,12 +52,7 @@ const DEFAULT_TOURNAMENTS: TournamentItem[] = [
   },
 ];
 
-export const metadata: Metadata = {
-  title: `Badminton Tournaments & Draws — Bengaluru, Pune & Chennai | ${SITE.fullName}`,
-  description:
-    "View upcoming Feathers Badminton tournaments, entry fees, venues, and register online for singles, doubles, junior, and masters draws.",
-  alternates: { canonical: "/tournaments" },
-};
+export const metadata: Metadata = getTournamentsMetadata();
 
 export default function TournamentsPage() {
   return (

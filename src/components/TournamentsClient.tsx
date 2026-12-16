@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { formatINR } from "@/data/products";
+import { TransitionLink } from "@/components/TransitionLink";
 
 export interface TournamentItem {
   id: string;
@@ -99,10 +100,12 @@ export function TournamentsClient({
         <span className="type-label block mb-3 text-white/70">
           COURT CIRCUIT · OFFICIAL DRAWS &amp; REGISTRATIONS
         </span>
-        <h1 className="type-display uppercase">TOURNAMENTS</h1>
-        <p className="text-sm text-white/65 mt-3 max-w-2xl">
-          Register for sanctioned Feathers Badminton singles, doubles, masters,
-          and junior court championships across Bengaluru, Pune, and Chennai.
+        <h1 className="type-display uppercase">Badminton Tournaments India</h1>
+        <p className="text-sm text-white/70 mt-3 max-w-2xl leading-relaxed">
+          Register online for sanctioned Feathers Badminton singles, doubles,
+          U-19 junior, and masters draws across Bengaluru, Pune, and Chennai—and
+          prepare your matchday kit with BWF-spec shuttlecocks, non-marking
+          indoor court shoes, and thermo-lined kit bags.
         </p>
       </div>
 
@@ -159,6 +162,91 @@ export function TournamentsClient({
           ))}
         </div>
       )}
+
+      {/* Tournament Divisions, Rules & Approved Match Equipment Links */}
+      <section
+        aria-label="Tournament divisions and approved court equipment"
+        className="pt-10 border-t border-white/15 space-y-6"
+      >
+        <div className="space-y-2 max-w-3xl">
+          <span className="type-label text-white/55 block">
+            MATCHDAY PREPARATION &amp; EQUIPMENT STANDARDS
+          </span>
+          <h2 className="type-heading text-[24px] sm:text-[28px] text-white">
+            Tournament Divisions &amp; Court-Approved Gear
+          </h2>
+          <p className="text-sm text-white/65 leading-relaxed">
+            Every indoor draw requires non-marking court footwear and approved
+            feather shuttlecock speed grades matched to venue hall conditions.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-2">
+            <h3 className="text-base font-semibold text-white">
+              Singles, Open Doubles &amp; Masters Draws
+            </h3>
+            <p className="text-xs text-white/65 leading-relaxed">
+              Senior Open, U-19 singles/doubles, and 35+ Masters divisions use
+              verified venue draw caps and transparent ₹ INR entry fees.
+            </p>
+            <TransitionLink
+              href="/collections/racquets"
+              className="inline-block text-xs font-semibold text-white underline underline-offset-4 pt-1 hover:opacity-80"
+            >
+              Browse Tournament Badminton Rackets →
+            </TransitionLink>
+          </div>
+
+          <div className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-2">
+            <h3 className="text-base font-semibold text-white">
+              Approved Feather Shuttlecocks &amp; Indoor Shoes
+            </h3>
+            <p className="text-xs text-white/65 leading-relaxed">
+              Match rallies pair BWF-approved feather shuttlecock tubes with
+              non-marking indoor court shoes offering ankle and lateral lock.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+              <TransitionLink
+                href="/products/aerosensa-50-shuttle-tube"
+                className="text-white underline underline-offset-4 hover:opacity-80"
+              >
+                Aerosensa 50 Shuttles
+              </TransitionLink>
+              <TransitionLink
+                href="/collections/shoes"
+                className="text-white underline underline-offset-4 hover:opacity-80"
+              >
+                Non-Marking Court Shoes
+              </TransitionLink>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-2">
+            <h3 className="text-base font-semibold text-white">
+              Multi-Racquet Bags &amp; Matchday Kit Prep
+            </h3>
+            <p className="text-xs text-white/65 leading-relaxed">
+              Pack spare strung rackets in thermo-lined bays, fresh overgrips,
+              and court hydration inside an organized tournament carry bag.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+              <TransitionLink
+                href="/collections/bags"
+                className="text-white underline underline-offset-4 hover:opacity-80"
+              >
+                Shop Badminton Kit Bags
+              </TransitionLink>
+              <TransitionLink
+                href="/guides/how-to-choose-a-badminton-kit-bag"
+                className="text-white underline underline-offset-4 hover:opacity-80"
+              >
+                Kit Bag Buying Guide
+              </TransitionLink>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {selected && (
         <div

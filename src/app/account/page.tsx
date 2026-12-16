@@ -1,7 +1,8 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Bell,
   Check,
@@ -94,6 +95,7 @@ interface OrderNotificationLog {
 }
 
 function AccountDashboardContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const {
     wishlistSlugs,
@@ -518,6 +520,21 @@ function AccountDashboardContent() {
       });
       const json = await res.json();
       if (!res.ok) {
+        if (authMode === "login" && res.status === 401) {
+          const adminRes = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: authEmail.trim(),
+              password: authPassword,
+            }),
+          });
+          if (adminRes.ok) {
+            setAuthPassword("");
+            router.push("/admin");
+            return;
+          }
+        }
         setAuthError(json.error || "Authentication failed.");
         return;
       }
@@ -935,6 +952,16 @@ function AccountDashboardContent() {
                   : "Create Gear Hub Account"}
               </button>
             </form>
+
+            <div className="pt-4 border-t border-black/10 flex items-center justify-between text-xs font-mono text-black/65">
+              <span>Store Admin &amp; Operations</span>
+              <Link
+                href="/admin/login"
+                className="text-black font-semibold underline underline-offset-4 hover:opacity-70"
+              >
+                Admin Sign In →
+              </Link>
+            </div>
           </div>
 
           <div className="lg:col-span-6 space-y-6">

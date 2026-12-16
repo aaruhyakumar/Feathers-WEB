@@ -64,10 +64,10 @@ export function RecentlyViewedSection({
             href={`/products/${item.slug}`}
             className="group border border-black/10 rounded-xl p-3 bg-white hover:border-black/30 hover:shadow-sm transition-all flex flex-col justify-between"
           >
-            <div className="h-36 rounded-lg bg-[#F5F6F8] flex items-center justify-center p-3 mb-3 overflow-hidden">
+            <div className="h-[115px] sm:h-[130px] rounded-lg bg-[#F5F6F8] flex items-center justify-center p-2.5 mb-2.5 overflow-hidden">
               <AccessoryArtwork
                 product={item}
-                className="max-h-full max-w-[85%] object-contain group-hover:scale-105 transition-transform duration-300"
+                className="max-h-[82%] max-w-[80%] object-contain group-hover:scale-105 transition-transform duration-300"
               />
             </div>
 

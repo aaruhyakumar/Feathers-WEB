@@ -991,7 +991,14 @@ export function CollectionClient({ slug }: { slug: string }) {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
+            <>
+              <h2 className="sr-only">
+                {(normalizeCategorySlug(slug)
+                  ? CATEGORY_SEO[normalizeCategorySlug(slug)!].displayHeading
+                  : "Badminton Gear")}{" "}
+                Lineup ({products.length})
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
               {products.map((product) => (
                 <CompactProductCard
                   key={product.slug}
@@ -1007,7 +1014,8 @@ export function CollectionClient({ slug }: { slug: string }) {
                   }
                 />
               ))}
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>

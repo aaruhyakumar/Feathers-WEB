@@ -56,6 +56,13 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const initialQ = new URLSearchParams(window.location.search).get("q");
+    if (!initialQ) return;
+    const t = window.setTimeout(() => setQuery(initialQ), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(async () => {
       setLoading(true);
       const params = new URLSearchParams();
@@ -185,11 +192,11 @@ export default function SearchPage() {
 
         {/* Results Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {Array.from({ length: 6 }).map((_, i) => (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
+            {Array.from({ length: 10 }).map((_, i) => (
               <div
                 key={i}
-                className="border border-black/15 rounded-[28px] h-[380px] animate-pulse bg-black/[0.02]"
+                className="border border-black/10 rounded-xl h-[270px] animate-pulse bg-black/[0.02]"
               />
             ))}
           </div>
@@ -215,7 +222,7 @@ export default function SearchPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
             {products.map((product) => {
               const staticFallback = PRODUCTS.find(
                 (p) => p.slug === product.slug
@@ -226,43 +233,52 @@ export default function SearchPage() {
                   key={product.id}
                   href={`/products/${product.slug}`}
                   data-cursor="view"
-                  className="group border border-black rounded-[28px] p-6 flex flex-col justify-between bg-white text-black hover:bg-black hover:text-white transition-colors duration-300"
+                  className="group rounded-xl border border-black/10 bg-white text-black hover:border-black/30 hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] transition-all duration-200 flex flex-col overflow-hidden"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="type-label">{product.series}</span>
-                    <span className="type-label">{formatINR(priceInr)}</span>
-                  </div>
-
-                  <div className="h-[240px] my-6 flex items-center justify-center">
+                  <div className="relative h-[135px] sm:h-[155px] bg-[#F5F6F8] overflow-hidden flex items-center justify-center p-3">
                     {staticFallback ? (
                       <AccessoryArtwork
                         product={staticFallback}
-                        className="max-h-full max-w-full"
+                        className="max-h-[82%] max-w-[82%] transition-transform duration-300 group-hover:scale-[1.05]"
                       />
                     ) : product.images[0] ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={product.images[0]}
-                        alt={product.name}
-                        className="max-h-full max-w-full object-contain"
+                        alt={`${product.brand} ${product.name}`}
+                        className="max-h-[82%] max-w-[82%] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
                       />
                     ) : (
-                      <span className="type-label opacity-50">
+                      <span className="text-[11px] font-semibold uppercase tracking-widest text-black/45">
                         {product.brand}
                       </span>
                     )}
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="type-label">{product.brand}</span>
-                      <span className="type-label">
+                  <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between gap-2">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-black/50 mb-0.5">
+                        <span className="truncate">{product.brand} · {product.series}</span>
+                      </div>
+                      <h2 className="text-[13px] sm:text-[14px] font-semibold leading-snug text-black group-hover:underline underline-offset-2 line-clamp-2">
+                        {product.name}
+                      </h2>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-black/8">
+                      <span className="text-[14px] font-bold text-black tabular-nums">
+                        {formatINR(priceInr)}
+                      </span>
+                      <span
+                        className={`text-[10px] font-medium ${
+                          product.inStock ? "text-emerald-700" : "text-black/45"
+                        }`}
+                      >
                         {product.inStock
-                          ? `${product.totalAvailable} IN STOCK`
-                          : "OUT OF STOCK"}
+                          ? `${product.totalAvailable} left`
+                          : "Out of stock"}
                       </span>
                     </div>
-                    <h2 className="type-heading text-[24px]">{product.name}</h2>
                   </div>
                 </TransitionLink>
               );

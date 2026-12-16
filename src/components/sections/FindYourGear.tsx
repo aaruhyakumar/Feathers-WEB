@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
@@ -158,12 +159,15 @@ export function FindYourGear() {
 
                     {/* Uniform Studio Product Frame */}
                     <div className="h-[190px] sm:h-[215px] my-5 flex items-center justify-center overflow-hidden">
-                      <img
+                      <Image
                         src={assetUrl(card.image)}
                         alt={card.imageAlt}
-                        className="max-h-full max-w-[84%] object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
+                        width={360}
+                        height={360}
+                        sizes="(max-width: 640px) 72vw, (max-width: 1024px) 38vw, 260px"
+                        quality={80}
+                        className="max-h-full max-w-[84%] w-auto h-auto object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
                         loading="lazy"
-                        decoding="async"
                       />
                     </div>
 

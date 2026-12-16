@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { JsonLdScript } from "@/components/JsonLdScript";
 import { TransitionLink } from "@/components/TransitionLink";
 import { SITE } from "@/config/site";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 const POLICIES: Record<
   string,
@@ -121,7 +123,14 @@ async function PolicyContent({
   }
 
   return (
-    <div className="site-container max-w-3xl space-y-8">
+    <>
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: doc.title, path: `/policies/${slug}` },
+        ])}
+      />
+      <div className="site-container max-w-3xl space-y-8">
       <div className="border-b border-black pb-6">
         <span className="type-label block mb-2">
           FEATHERS POLICY · UPDATED {doc.updated}
@@ -142,6 +151,7 @@ async function PolicyContent({
         Back to Storefront
       </TransitionLink>
     </div>
+    </>
   );
 }
 

@@ -74,11 +74,12 @@ export const RUNWAY_CATEGORIES: RunwayCategoryConfig[] = [
 ];
 
 const CUSTOM_DISPLAY_IMAGES: Record<string, string> = {
-  "astrox-88d-pro-silver": assetUrl("/images/find-your-gear-racquet.png"),
-  "astrox-99-pro-cherry": assetUrl("/images/runway-racket-crimson.png"),
-  "nanoflare-1000-z-volt": assetUrl("/images/runway-racket-volt.png"),
-  "duora-z-strike-pearl": assetUrl("/images/runway-racket-white.png"),
-  "astrox-100-zz-kurenai": assetUrl("/images/runway-racket-navy.png"),
+  "astrox-88d-pro-silver": assetUrl("/images/runway-unstrung-silver.png"),
+  "astrox-99-pro-cherry": assetUrl("/images/runway-unstrung-crimson.png"),
+  "nanoflare-1000-z-volt": assetUrl("/images/runway-unstrung-volt.png"),
+  "duora-z-strike-pearl": assetUrl("/images/runway-unstrung-white.png"),
+  "astrox-100-zz-kurenai": assetUrl("/images/runway-unstrung-navy.png"),
+  "arcsaber-11-pro-emerald": assetUrl("/images/runway-unstrung-emerald.png"),
   "aerosensa-50-shuttle-tube": assetUrl("/images/find-your-gear-shuttlecock.png"),
 };
 
@@ -111,10 +112,10 @@ export function getProductHotspots(
         y: 16,
       },
       {
-        id: "stringbed",
+        id: "sweetspot",
         number: "02",
-        label: "String Bed",
-        detail: `High-Tension Sweet Spot · Built for ${product.specs.level} match play`,
+        label: "Isometric Head",
+        detail: `Unstrung Isometric Cavity · Custom stringing ready for ${product.specs.level} match play`,
         x: 50,
         y: 28,
       },

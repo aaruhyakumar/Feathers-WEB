@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { JsonLdScript } from "@/components/JsonLdScript";
 import { RacketFinderClient } from "@/components/RacketFinderClient";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Badminton Racket Buying Guide & Smart Racket Finder | FEATHERS",
@@ -22,6 +24,12 @@ export default function RacketFinderPage() {
       data-theme="dark"
       className="min-h-screen bg-[#080808] text-white pt-[120px] pb-24"
     >
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Smart Racket Finder", path: "/racket-finder" },
+        ])}
+      />
       <Suspense
         fallback={
           <div className="site-container py-12 type-label text-white/60">

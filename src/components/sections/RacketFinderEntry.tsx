@@ -25,7 +25,8 @@ export function RacketFinderEntry() {
             </h2>
             <p className="type-body text-white/65">
               Match your playing level, style, balance preference, shaft flex, and
-              budget against our live Yonex inventory in under 30 seconds.
+              budget against our multi-brand badminton racket inventory in under
+              30 seconds.
             </p>
           </div>
 

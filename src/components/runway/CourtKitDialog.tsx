@@ -110,15 +110,15 @@ export function CourtKitDialog({ open, onClose, onNotify }: CourtKitDialogProps)
                       key={getBagItemSignature(item)}
                       className="py-5 flex gap-4 items-center"
                     >
-                      <div className="w-20 h-24 rounded-xl bg-white/[0.04] border border-white/15 flex items-center justify-center p-2 shrink-0 overflow-hidden">
+                      <div className="w-12 h-14 rounded-lg bg-white/[0.04] border border-white/15 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
                         {item.image ? (
                           <img
                             src={item.image}
                             alt={item.name}
-                            className="max-h-full max-w-full object-contain"
+                            className="max-h-[84%] max-w-[84%] object-contain"
                           />
                         ) : (
-                          <ShoppingBag size={20} className="text-white/40" />
+                          <ShoppingBag size={18} className="text-white/40" />
                         )}
                       </div>
 

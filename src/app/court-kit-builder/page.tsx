@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CourtKitBuilderClient } from "@/components/CourtKitBuilderClient";
+import { JsonLdScript } from "@/components/JsonLdScript";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Badminton Court Kit Builder — Complete Kit Configurator | FEATHERS",
@@ -21,6 +23,12 @@ export default function CourtKitBuilderPage() {
       data-theme="dark"
       className="min-h-screen bg-[#080808] text-white pt-[120px] pb-24"
     >
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Smart Court Kit Builder", path: "/court-kit-builder" },
+        ])}
+      />
       <Suspense
         fallback={
           <div className="site-container py-12 type-label text-white/60">

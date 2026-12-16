@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import { ArrowRight, BookOpen, CheckCircle2, ChevronRight } from "lucide-react";
 import { assetUrl } from "@/config/site";
 import { BUYING_GUIDES, type BuyingGuideArticle } from "@/data/guides";
@@ -85,13 +86,15 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
 
         <div className="lg:col-span-5">
           <div className="rounded-2xl border border-black/10 bg-[#F5F6F8] h-[250px] sm:h-[300px] p-6 flex items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={assetUrl(guide.coverImage)}
               alt={guide.coverImageAlt}
-              loading="eager"
-              decoding="async"
-              className="max-h-full max-w-[85%] object-contain"
+              width={420}
+              height={420}
+              sizes="(max-width: 1024px) 82vw, 360px"
+              priority
+              quality={82}
+              className="max-h-full max-w-[85%] w-auto h-auto object-contain"
             />
           </div>
         </div>
@@ -366,13 +369,15 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
               >
                 <div className="h-[140px] rounded-lg bg-[#F5F6F8] p-3 flex items-center justify-center overflow-hidden">
                   {product.front ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={assetUrl(product.front)}
                       alt={`${product.brand} ${product.name}`}
+                      width={240}
+                      height={240}
+                      sizes="(max-width: 640px) 44vw, 180px"
+                      quality={78}
                       loading="lazy"
-                      decoding="async"
-                      className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      className="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-black/50 text-center">

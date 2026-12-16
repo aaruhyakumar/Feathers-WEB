@@ -1,15 +1,30 @@
 "use client";
 
 import React, { Suspense, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Header } from "@/components/Header";
-import { CustomCursor } from "@/components/CustomCursor";
-import { Preloader } from "@/components/Preloader";
 import { PageTransition } from "@/components/PageTransition";
 import { ScrollProgress } from "@/components/ScrollProgress";
-import { GrainOverlay } from "@/components/GrainOverlay";
-import { ClickSpark } from "@/components/reactbits/ClickSpark";
 import { useMotionContext } from "@/providers/MotionProvider";
+
+const CustomCursor = dynamic(
+  () => import("@/components/CustomCursor").then((m) => m.CustomCursor),
+  { ssr: false }
+);
+const Preloader = dynamic(
+  () => import("@/components/Preloader").then((m) => m.Preloader),
+  { ssr: false }
+);
+const GrainOverlay = dynamic(
+  () => import("@/components/GrainOverlay").then((m) => m.GrainOverlay),
+  { ssr: false }
+);
+const ClickSpark = dynamic(
+  () =>
+    import("@/components/reactbits/ClickSpark").then((m) => m.ClickSpark),
+  { ssr: false }
+);
 
 function ChromeInner() {
   const pathname = usePathname();

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { ArrowRight, BookOpen, Search, X } from "lucide-react";
 import { assetUrl } from "@/config/site";
 import {
@@ -231,13 +232,15 @@ export function GuidesHubClient() {
           </div>
 
           <div className="lg:col-span-5 bg-gradient-to-br from-[#151820] to-[#08090B] flex items-center justify-center p-8 min-h-[260px] lg:min-h-[340px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={assetUrl(featuredGuide.coverImage)}
               alt={featuredGuide.coverImageAlt}
-              className="max-h-[280px] w-auto object-contain"
-              loading="eager"
-              decoding="async"
+              width={420}
+              height={420}
+              sizes="(max-width: 1024px) 80vw, 360px"
+              priority
+              quality={82}
+              className="max-h-[280px] w-auto h-auto object-contain"
             />
           </div>
         </section>
@@ -277,13 +280,15 @@ export function GuidesHubClient() {
                     href={`/guides/${guide.slug}`}
                     className="block h-[200px] bg-[#F5F6F8] p-5 flex items-center justify-center overflow-hidden"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src={assetUrl(guide.coverImage)}
                       alt={guide.coverImageAlt}
+                      width={320}
+                      height={320}
+                      sizes="(max-width: 768px) 80vw, 260px"
+                      quality={78}
                       loading="lazy"
-                      decoding="async"
-                      className="max-h-full max-w-[82%] object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                      className="max-h-full max-w-[82%] w-auto h-auto object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
                     />
                   </TransitionLink>
 
@@ -383,13 +388,15 @@ export function GuidesHubClient() {
             >
               <div className="h-[135px] rounded-lg bg-[#F5F6F8] p-3 flex items-center justify-center overflow-hidden">
                 {product.front ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={assetUrl(product.front)}
                     alt={`${product.brand} ${product.name}`}
+                    width={240}
+                    height={240}
+                    sizes="(max-width: 640px) 44vw, 180px"
+                    quality={78}
                     loading="lazy"
-                    decoding="async"
-                    className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                    className="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
                   <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-black/50 text-center">

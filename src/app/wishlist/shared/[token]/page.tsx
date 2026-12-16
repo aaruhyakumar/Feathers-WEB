@@ -155,30 +155,34 @@ async function SharedWishlistContent({
           </TransitionLink>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
           {items.map((product) => (
             <TransitionLink
               key={product.slug}
               href={`/products/${product.slug}`}
-              className="group border border-black rounded-[28px] p-6 flex flex-col justify-between bg-white hover:bg-black hover:text-white transition-colors"
+              className="group border border-black/15 rounded-xl p-3 flex flex-col justify-between bg-white hover:border-black/35 hover:shadow-sm transition-all"
             >
-              <div className="h-[220px] my-4 flex items-center justify-center">
+              <div className="h-[130px] sm:h-[145px] mb-2.5 rounded-lg bg-[#F5F6F8] flex items-center justify-center p-2.5 overflow-hidden">
                 <AccessoryArtwork
                   product={product}
-                  className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
+                  className="max-h-[82%] max-w-[82%] object-contain group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
 
-              <div className="space-y-3 pt-4 border-t border-current/20">
-                <span className="type-label opacity-65 block">
+              <div className="space-y-2 pt-2 border-t border-black/10">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-black/50 block truncate">
                   {product.brand} · {product.series}
                 </span>
-                <h2 className="type-heading text-[22px]">{product.name}</h2>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-semibold text-base">
+                <h2 className="font-semibold text-[13px] sm:text-[14px] leading-snug text-black group-hover:underline underline-offset-2 line-clamp-2">
+                  {product.name}
+                </h2>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="font-mono font-semibold text-[13px] tabular-nums">
                     {formatINR(product.price)}
                   </span>
-                  <span className="type-label">View Spec →</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-black/60">
+                    View →
+                  </span>
                 </div>
               </div>
             </TransitionLink>

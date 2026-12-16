@@ -1,296 +1,319 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { ArrowRight, Target } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import Image from "next/image";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowRight } from "lucide-react";
 import { HERO_CONFIG, assetUrl } from "@/config/site";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
 export function HeroSlot() {
   const { reducedMotion, refreshThemeTriggers } = useMotionContext();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const wordingScrollRef = useRef<HTMLDivElement | null>(null);
+  const shuttleScrollRef = useRef<HTMLDivElement | null>(null);
+  const shuttleTiltRef = useRef<HTMLDivElement | null>(null);
+  const skyParallaxRef = useRef<HTMLDivElement | null>(null);
 
-  // Keep fixed header contrast synchronized to dark over the full-viewport arena hero
+  // Sync global floating header theme to light over the glacier-blue sky hero
   useEffect(() => {
     const raf = requestAnimationFrame(() => refreshThemeTriggers());
     return () => cancelAnimationFrame(raf);
   }, [refreshThemeTriggers]);
 
+  // Scrubbed opposing scroll split: wording glides up, shuttle glides down until zero overlap
+  useEffect(() => {
+    if (reducedMotion) return;
+    const section = sectionRef.current;
+    const wording = wordingScrollRef.current;
+    const shuttle = shuttleScrollRef.current;
+    if (!section || !wording || !shuttle) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add(
+      {
+        desktop: "(min-width: 640px)",
+        mobile: "(max-width: 639px)",
+      },
+      (context) => {
+        const isDesktop = context.conditions?.desktop;
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            trigger: section,
+            start: "top top",
+            end: "+=200",
+            scrub: 0.35,
+            invalidateOnRefresh: true,
+          },
+        });
+
+        tl.to(
+          wording,
+          {
+            y: isDesktop ? 165 : 235,
+            ease: "none",
+          },
+          0
+        ).to(
+          shuttle,
+          {
+            y: isDesktop ? -175 : -135,
+            ease: "none",
+          },
+          0
+        );
+      }
+    );
+
+    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => {
+      cancelAnimationFrame(raf);
+      mm.revert();
+    };
+  }, [reducedMotion]);
+
+  // Subtle GPU-composited cursor depth parallax (zero React state re-renders)
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion || e.pointerType !== "mouse") return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2; // -1..1
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2; // -1..1
+
+    if (shuttleTiltRef.current) {
+      const rx = (-ny * 6.5).toFixed(2);
+      const ry = (nx * 9.5).toFixed(2);
+      const tx = (nx * 10).toFixed(1);
+      const ty = (ny * 7).toFixed(1);
+      shuttleTiltRef.current.style.transform = `perspective(1200px) translate3d(${tx}px, ${ty}px, 0) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    }
+    if (skyParallaxRef.current) {
+      const sx = (-nx * 6).toFixed(1);
+      const sy = (-ny * 4).toFixed(1);
+      skyParallaxRef.current.style.transform = `translate3d(${sx}px, ${sy}px, 0) scale(1.03)`;
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (shuttleTiltRef.current) {
+      shuttleTiltRef.current.style.transform =
+        "perspective(1200px) translate3d(0px, 0px, 0) rotateX(0deg) rotateY(0deg)";
+    }
+    if (skyParallaxRef.current) {
+      skyParallaxRef.current.style.transform =
+        "translate3d(0px, 0px, 0) scale(1.02)";
+    }
+  };
+
   return (
     <section
+      ref={sectionRef}
       id={HERO_CONFIG.id}
-      data-theme="dark"
+      data-theme="light"
       aria-label="Feathers Badminton Opening Hero"
-      className="relative w-full min-h-[100svh] lg:h-[100svh] overflow-hidden bg-[#060709] text-white"
+      className="relative w-full overflow-hidden bg-white text-[#152232] px-2.5 sm:px-4 lg:px-5 pt-2.5 sm:pt-3.5 pb-4 sm:pb-6"
     >
-      {/* ─── LAYER 1: INDOOR STADIUM ENVIRONMENT ─── */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={assetUrl("/hero/arena-stadium-bg.jpg")}
-        alt=""
-        aria-hidden="true"
-        loading="eager"
-        decoding="async"
-        fetchPriority="high"
-        className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none ${
-          reducedMotion ? "opacity-85 scale-[1.02]" : "hero-arena-anim"
-        }`}
-      />
-
-      {/* Deep obsidian readability gradient over left copy zone */}
+      {/* Framed Immersive Rounded Atmospheric Canvas */}
       <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            "linear-gradient(90deg, rgba(5,6,8,0.92) 0%, rgba(5,6,8,0.72) 40%, rgba(5,6,8,0.22) 72%, rgba(5,6,8,0.18) 100%)",
-        }}
-      />
+        ref={stageRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        className="relative w-full min-h-[600px] h-[calc(100svh-20px)] max-h-[760px] sm:h-[760px] sm:max-h-[820px] lg:h-[calc(100svh-28px)] lg:min-h-[680px] lg:max-h-[920px] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
+      >
+        {/* ─── LAYER 1: PALE BLUE SKY, SNOWY PEAKS & CLOUD SEA ─── */}
+        <div
+          ref={skyParallaxRef}
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none select-none transition-transform duration-500 ease-out"
+          style={{ transform: "scale(1.02)" }}
+        >
+          <Image
+            src={assetUrl("/hero/alpine-sky-bg.jpg")}
+            alt="Pale glacier-blue atmospheric sky over distant snow-capped mountain peaks and morning clouds"
+            fill
+            priority
+            fetchPriority="high"
+            sizes="100vw"
+            quality={82}
+            className="object-cover object-center"
+          />
+        </div>
 
-      {/* Top navbar blend + bottom court horizon grounding vignette */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(5,6,8,0.72) 0%, rgba(5,6,8,0) 20%, rgba(5,6,8,0) 76%, rgba(5,6,8,0.78) 100%)",
-        }}
-      />
+        {/* Soft atmospheric top daylight tint & lower mist readability ramp */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(190,220,242,0.28) 0%, rgba(218,236,248,0.06) 34%, rgba(244,248,252,0.32) 66%, rgba(255,255,255,0.92) 94%, rgba(255,255,255,0.98) 100%)",
+          }}
+        />
 
-      {/* Subtle overhead volumetric spotlight cones + crimson court bounce */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(ellipse 46% 52% at 62% 38%, rgba(255,255,255,0.06) 0%, rgba(220,38,38,0.04) 44%, transparent 72%)",
-        }}
-      />
+        {/* Gentle horizontal drifting cloud wisps */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-[-10%] bottom-[22%] h-[28%] blur-2xl ${
+            reducedMotion ? "opacity-75" : "hero-mist-drift"
+          }`}
+          style={{
+            background:
+              "radial-gradient(ellipse 46% 65% at 28% 58%, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0) 72%), radial-gradient(ellipse 52% 60% at 74% 52%, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 74%)",
+          }}
+        />
 
-      {/* Low floor smoke haze gradient band */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-[10%] h-[22%] pointer-events-none opacity-45"
-        style={{
-          background:
-            "radial-gradient(ellipse 68% 60% at 62% 65%, rgba(200,210,225,0.14) 0%, rgba(160,170,185,0.05) 45%, transparent 75%)",
-        }}
-      />
+        {/* Top Spacer Clearing the Floating White Navigation Capsule */}
+        <div className="h-[76px] sm:h-[86px] shrink-0" aria-hidden="true" />
 
-      {/* ─── LAYER 2: RESPONSIVE FULL-VIEWPORT HERO CONTENT ─── */}
-      <div className="relative z-10 min-h-[100svh] lg:h-full w-full flex flex-col justify-between pt-[82px] pb-14 sm:pb-16 site-container">
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8 min-h-0">
-          {/* LEFT SIDE: Editorial Copy + CTAs */}
-          <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center">
-            {/* Small Intro Text + Delicate Hairline Rule */}
-            <div className="flex items-center gap-4 mb-4 sm:mb-5">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.26em] whitespace-nowrap text-white/75">
-                PLAY  •  PERFORM  •  PREVAIL
-              </span>
-              <span
-                aria-hidden="true"
-                className="hidden sm:block h-px w-20 bg-white/20"
-              />
-            </div>
-
-            {/* Prominent Bold Uppercase Editorial Headline */}
-            <h1
-              className="font-extrabold italic uppercase tracking-[-0.03em] leading-[0.90]"
-              style={{
-                fontFamily:
-                  'var(--font-inter-tight), "Inter Tight", sans-serif',
-                fontSize: "clamp(46px, 5.7vw, 90px)",
-              }}
+        {/* ─── LAYER 2 & 3: OVERSIZED "FEATHERS" DISPLAY WORDMARK + FLOATING 3D SHUTTLECOCK ─── */}
+        <div className="relative flex-1 w-full min-w-0 flex flex-col items-center justify-center px-3 sm:px-6 min-h-0">
+          {/* Center Stage Wrapper */}
+          <div className="relative w-full min-w-0 max-w-[1360px] flex flex-col items-center justify-center">
+            {/* Scroll-Linked Split Layer: Eyebrow + "FEATHERS" Wording (Moves Up on Scroll Down) */}
+            <div
+              ref={wordingScrollRef}
+              className="relative z-20 w-full flex flex-col items-center justify-center will-change-transform"
             >
-              <span className="block text-white">OWN EVERY</span>
-              <span className="block text-[#C4212A]">RALLY.</span>
-            </h1>
-
-            {/* Two-Line Supporting Copy */}
-            <p className="mt-4 sm:mt-5 text-[15px] sm:text-[17px] leading-[1.55] max-w-[40ch] text-white/78">
-              Specialist badminton equipment online in India — performance rackets,
-              non-marking court shoes, kit bags &amp; match gear.
-            </p>
-
-            {/* Dual CTA Pills Connected to Collection & Smart Racket Finder */}
-            <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3.5">
-              <TransitionLink
-                href="/collections/racquets"
-                className="h-11 px-7 rounded-full border inline-flex items-center gap-2.5 type-label transition-all duration-300 hover:-translate-y-0.5 bg-white text-black border-white hover:bg-white/92 shadow-[0_6px_26px_rgba(255,255,255,0.14)]"
+              {/* Eyebrow Above Oversized Heading */}
+              <p
+                className={`relative text-center text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] sm:tracking-[0.28em] text-[#26384B]/85 mb-1 sm:mb-2 max-w-full px-2 ${
+                  reducedMotion ? "" : "hero-title-reveal"
+                }`}
               >
-                <span>Explore Collection</span>
-                <ArrowRight size={14} strokeWidth={2} />
-              </TransitionLink>
+                THE NEXT GENERATION OF BADMINTON
+              </p>
 
-              <TransitionLink
-                href="/racket-finder"
-                className="h-11 px-7 rounded-full border inline-flex items-center gap-2.5 type-label transition-all duration-300 hover:-translate-y-0.5 border-white/35 bg-black/45 text-white hover:border-white hover:bg-white/10 backdrop-blur-sm"
+              {/* Oversized Bold Charcoal-Navy Typography In Front of the Shuttlecock */}
+              <div
+                aria-hidden="true"
+                className={`relative w-full max-w-full flex justify-center overflow-hidden select-none pointer-events-none ${
+                  reducedMotion ? "" : "hero-title-reveal"
+                }`}
               >
-                <span>Find Your Racket</span>
-                <Target size={14} strokeWidth={1.75} />
-              </TransitionLink>
+                <span
+                  className="font-extrabold uppercase tracking-[-0.045em] leading-[0.84] text-center whitespace-nowrap block max-w-full"
+                  style={{
+                    fontFamily:
+                      'var(--font-inter-tight), "Inter Tight", sans-serif',
+                    fontSize: "clamp(46px, 14.2vw, 236px)",
+                    backgroundImage:
+                      "linear-gradient(180deg, #1E2E3E 0%, #2C4054 58%, rgba(44,64,84,0.68) 100%)",
+                    WebkitBackgroundClip: "text",
+                    WebkitTextFillColor: "transparent",
+                  }}
+                >
+                  FEATHERS
+                </span>
+              </div>
             </div>
-          </div>
 
-          {/* RIGHT SIDE: Oversized Racket, Floating Shuttlecock, Red Light Trails & Court Reflections */}
-          <div
-            aria-hidden="true"
-            className="order-1 lg:order-2 lg:col-span-7 relative w-full h-[330px] sm:h-[420px] lg:h-[80vh] lg:max-h-[780px] flex items-center justify-center pointer-events-none select-none"
-          >
-            <div className="relative w-full h-full max-w-[700px] flex items-center justify-center">
-              {/* Court Reflection & Deep Crimson Bounce Directly Beneath Racket Grip */}
+            {/* Soft Foreground Mist Layer Veiling the Lower Base of Typography */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-[-6%] bottom-[-14%] h-[42%] z-[15] blur-xl"
+              style={{
+                background:
+                  "radial-gradient(ellipse 65% 65% at 50% 62%, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.42) 48%, rgba(255,255,255,0) 78%)",
+              }}
+            />
+
+            {/* CENTRAL FLOATING NATURAL FEATHER SHUTTLECOCK BEHIND "FEATHERS" (Moves Down on Scroll Down) */}
+            <div
+              ref={shuttleScrollRef}
+              className="relative sm:absolute inset-0 z-10 flex items-center justify-center pointer-events-none -mt-3 sm:mt-14 lg:mt-20 will-change-transform"
+            >
               <div
-                className="absolute bottom-[4%] left-[44%] -translate-x-1/2 w-[56%] h-[54px] rounded-full blur-xl"
-                style={{
-                  background:
-                    "radial-gradient(ellipse at center, rgba(220,38,38,0.42) 0%, rgba(185,28,28,0.14) 48%, rgba(0,0,0,0) 76%)",
-                }}
-              />
-              <div
-                className="absolute bottom-[7%] left-[42%] -translate-x-1/2 w-[26%] h-[18px] rounded-full blur-md"
-                style={{
-                  background:
-                    "radial-gradient(ellipse at center, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0) 75%)",
-                }}
-              />
-
-              {/* Inverted Glossy Court Reflection Silhouette Under Grip */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={assetUrl("/hero/arena-racket.png")}
-                alt=""
-                className="hidden sm:block absolute bottom-[-6%] left-[26%] w-[34%] h-[24%] object-contain object-bottom opacity-20 blur-[3px]"
-                style={{
-                  transform: "scaleY(-1) skewX(-24deg)",
-                  maskImage:
-                    "linear-gradient(to top, rgba(0,0,0,0.65), transparent 85%)",
-                  WebkitMaskImage:
-                    "linear-gradient(to top, rgba(0,0,0,0.65), transparent 85%)",
-                }}
-              />
-
-              {/* Layered Animated SVG Crimson Kinetic Light Trails Behind & Around Frame */}
-              <svg
-                viewBox="0 0 600 620"
-                className={`absolute inset-0 w-full h-full overflow-visible ${
-                  reducedMotion ? "opacity-80" : "hero-trail-anim"
-                }`}
-                fill="none"
+                ref={shuttleTiltRef}
+                className="relative flex items-center justify-center transition-transform duration-300 ease-out"
+                style={{ willChange: "transform" }}
               >
-                <defs>
-                  <filter
-                    id="feathers-crimson-glow"
-                    x="-30%"
-                    y="-30%"
-                    width="160%"
-                    height="160%"
-                  >
-                    <feGaussianBlur stdDeviation="7" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                  <linearGradient
-                    id="feathers-trail-grad-1"
-                    x1="0%"
-                    y1="100%"
-                    x2="100%"
-                    y2="0%"
-                  >
-                    <stop offset="0%" stopColor="#B91C1C" stopOpacity="0" />
-                    <stop offset="38%" stopColor="#EF4444" stopOpacity="0.88" />
-                    <stop offset="72%" stopColor="#FCA5A5" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#DC2626" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient
-                    id="feathers-trail-grad-2"
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="100%"
-                  >
-                    <stop offset="0%" stopColor="#DC2626" stopOpacity="0" />
-                    <stop offset="48%" stopColor="#DC2626" stopOpacity="0.65" />
-                    <stop offset="100%" stopColor="#991B1B" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-
-                <path
-                  d="M 275 110 C 120 185, 92 415, 250 515"
-                  stroke="url(#feathers-trail-grad-1)"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  filter="url(#feathers-crimson-glow)"
+                {/* Grounded Atmospheric Depth Shadow */}
+                <div
+                  aria-hidden="true"
+                  className="absolute bottom-[4%] left-1/2 -translate-x-1/2 w-[54%] h-[28px] rounded-full blur-xl opacity-35"
+                  style={{
+                    background:
+                      "radial-gradient(ellipse at center, rgba(17,28,40,0.45) 0%, rgba(17,28,40,0) 75%)",
+                  }}
                 />
-                <path
-                  d="M 235 160 C 122 248, 128 430, 290 505"
-                  stroke="url(#feathers-trail-grad-2)"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 380 86 C 460 112, 488 188, 452 268"
-                  stroke="url(#feathers-trail-grad-2)"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  filter="url(#feathers-crimson-glow)"
-                />
-              </svg>
 
-              {/* OVERSIZED PRO CARBON & CRIMSON BADMINTON RACKET */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={assetUrl("/hero/arena-racket.png")}
-                alt="Feathers pro matte-black and crimson carbon badminton racket"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                className="relative z-10 h-[92%] sm:h-[95%] w-auto max-w-[88%] object-contain -translate-x-4 sm:-translate-x-6 translate-y-1"
-                style={{
-                  filter:
-                    "contrast(1.08) brightness(1.04) drop-shadow(0 0 18px rgba(220,38,38,0.22)) drop-shadow(-8px 20px 26px rgba(0,0,0,0.9))",
-                }}
-              />
+                {/* Soft Studio Daylight Rim Halo Around Natural Feathers */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-6 rounded-full blur-2xl opacity-55"
+                  style={{
+                    background:
+                      "radial-gradient(circle at 46% 42%, rgba(255,255,255,0.92) 0%, rgba(196,222,242,0.3) 50%, transparent 74%)",
+                  }}
+                />
 
-              {/* FLOATING FEATHER SHUTTLECOCK */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={assetUrl("/images/find-your-gear-shuttlecock.png")}
-                alt="Tournament feather shuttlecock"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                className={`absolute z-20 right-[3%] sm:right-[4%] lg:right-[2%] top-[33%] sm:top-[35%] w-[86px] sm:w-[116px] lg:w-[144px] h-auto object-contain ${
-                  reducedMotion ? "-rotate-[18deg]" : "hero-shuttle-anim"
-                }`}
-                style={{
-                  filter:
-                    "brightness(0.94) contrast(1.1) drop-shadow(-10px 16px 22px rgba(0,0,0,0.88))",
-                }}
-              />
+                <div className={reducedMotion ? "" : "hero-racket-float"}>
+                  <Image
+                    src={assetUrl("/hero/natural-feather-shuttle.png")}
+                    alt="Floating tournament natural white goose-feather badminton shuttlecock with textured leather cork and dark collar band"
+                    width={733}
+                    height={744}
+                    priority
+                    fetchPriority="high"
+                    sizes="(max-width: 640px) 240px, (max-width: 1024px) 320px, 390px"
+                    quality={88}
+                    className="h-[225px] sm:h-[300px] lg:h-[40vh] lg:max-h-[370px] w-auto object-contain"
+                    style={{
+                      filter:
+                        "contrast(1.03) drop-shadow(0 18px 26px rgba(17, 28, 40, 0.14)) drop-shadow(0 4px 10px rgba(17, 28, 40, 0.08))",
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ─── BOTTOM-LEFT MINIMAL SCROLL CUE ─── */}
-      <div className="absolute inset-x-0 bottom-5 sm:bottom-7 z-30 site-container flex items-end justify-between pointer-events-none">
-        <a
-          href="#find-your-gear"
-          className="pointer-events-auto inline-flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/65 hover:text-white transition-colors"
+        {/* ─── LAYER 4: BOTTOM-CENTER EDITORIAL COPY & DUAL CTAs ─── */}
+        <div
+          className={`relative z-30 w-full min-w-0 max-w-[740px] mx-auto px-4 sm:px-6 pb-5 sm:pb-8 lg:pb-10 text-center space-y-2 sm:space-y-3 ${
+            reducedMotion ? "" : "hero-title-reveal"
+          }`}
         >
-          <span
-            aria-hidden="true"
-            className="w-4 h-6 rounded-full border border-white/40 flex items-start justify-center pt-1.5"
+          <h1
+            className="text-[20px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.16] text-[#111C28]"
+            style={{
+              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+            }}
           >
-            <span
-              className={`w-0.5 h-1.5 rounded-full bg-white/80 ${
-                reducedMotion ? "" : "animate-bounce"
-              }`}
-            />
-          </span>
-          <span>Scroll to Explore</span>
-        </a>
+            Precision in Every Rally. Power in Every Shot.
+          </h1>
+
+          <p className="text-[12.5px] sm:text-[15px] text-[#33485C] max-w-[50ch] mx-auto leading-relaxed">
+            Discover performance-driven badminton equipment from the brands you
+            trust.
+          </p>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5">
+            <TransitionLink
+              href="/collections/racquets"
+              className="w-full sm:w-auto h-11 px-7 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(17,28,40,0.22)] transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <span>EXPLORE COLLECTION</span>
+              <ArrowRight size={14} strokeWidth={2} />
+            </TransitionLink>
+
+            <TransitionLink
+              href="/#find-your-gear"
+              className="w-full sm:w-auto h-11 px-7 rounded-full border border-[#162332]/25 bg-white/85 hover:bg-white text-[#162332] hover:border-[#162332] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <span>DISCOVER OUR BRANDS</span>
+            </TransitionLink>
+          </div>
+        </div>
       </div>
     </section>
   );

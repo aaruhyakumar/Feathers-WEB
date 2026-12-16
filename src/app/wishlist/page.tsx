@@ -852,7 +852,7 @@ export default function WishlistPage() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {savedEntries.map((entry) => {
               const { product } = entry;
               const isCompared = compareSlugs.includes(entry.slug);
@@ -878,7 +878,7 @@ export default function WishlistPage() {
               return (
                 <div
                   key={entry.slug}
-                  className="border border-black rounded-[28px] p-6 flex flex-col justify-between bg-white space-y-4"
+                  className="border border-black/15 rounded-2xl p-4 flex flex-col justify-between bg-white space-y-3 hover:border-black/35 transition-colors"
                 >
                   {/* Top Bar: Stock, Discount Badge, Compare & Remove */}
                   <div>
@@ -931,20 +931,20 @@ export default function WishlistPage() {
                     {/* Product Thumbnail */}
                     <TransitionLink
                       href={`/products/${product.slug}`}
-                      className="h-[200px] my-4 flex items-center justify-center group"
+                      className="h-[130px] sm:h-[145px] my-2.5 rounded-xl bg-[#F5F6F8] p-2.5 flex items-center justify-center group overflow-hidden"
                     >
                       <AccessoryArtwork
                         product={product}
-                        className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
+                        className="max-h-[82%] max-w-[80%] object-contain group-hover:scale-105 transition-transform duration-300"
                       />
                     </TransitionLink>
 
                     {/* Title & Pricing */}
                     <div>
-                      <span className="type-label text-black/55 block">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-black/50 block truncate">
                         {product.brand} · {product.series}
                       </span>
-                      <h2 className="type-heading text-[21px] mt-0.5">
+                      <h2 className="text-[15px] sm:text-[16px] font-semibold leading-snug text-black mt-0.5 line-clamp-2">
                         <TransitionLink
                           href={`/products/${product.slug}`}
                           className="hover:underline underline-offset-4"
@@ -952,13 +952,13 @@ export default function WishlistPage() {
                           {product.name}
                         </TransitionLink>
                       </h2>
-                      <div className="flex items-baseline gap-2.5 mt-1.5">
-                        <span className="font-mono font-semibold text-base text-black">
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="font-mono font-semibold text-sm text-black tabular-nums">
                           {formatINR(entry.livePriceInr)}
                         </span>
                         {entry.compareAtInr && (
-                          <span className="font-mono text-xs text-black/45 line-through">
-                            Prev. {formatINR(entry.compareAtInr)}
+                          <span className="font-mono text-[11px] text-black/45 line-through tabular-nums">
+                            {formatINR(entry.compareAtInr)}
                           </span>
                         )}
                       </div>

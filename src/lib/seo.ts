@@ -154,10 +154,10 @@ export function getHomeMetadata(): Metadata {
       description,
       images: [
         {
-          url: absoluteUrl("/hero/arena-stadium-bg.jpg"),
+          url: absoluteUrl("/hero/alpine-sky-bg.jpg"),
           width: 1440,
           height: 900,
-          alt: "Feathers Badminton indoor stadium hero",
+          alt: "Feathers Badminton alpine sky opening hero with performance racket",
         },
       ],
     },
@@ -165,7 +165,7 @@ export function getHomeMetadata(): Metadata {
       card: "summary_large_image",
       title,
       description,
-      images: [absoluteUrl("/hero/arena-stadium-bg.jpg")],
+      images: [absoluteUrl("/hero/alpine-sky-bg.jpg")],
     },
   };
 }
@@ -212,22 +212,39 @@ export function getCollectionMetadata(slug: string): Metadata {
 
 const PRODUCT_KEYWORD_CATEGORY: Record<ProductCategory, string> = {
   racquets: "Badminton Racket",
-  shoes: "Badminton Court Shoes",
-  bags: "Badminton Kit Bag",
-  apparel: "Badminton Apparel",
-  accessories: "Badminton Accessory",
+  shoes: "Court Shoes",
+  bags: "Kit Bag",
+  apparel: "Apparel",
+  accessories: "Accessory",
 };
 
 function getProductKeywordNoun(product: Product): string {
   if (product.category === "accessories") {
     const grp = product.specs.accessoryGroup;
-    if (grp === "Shuttles") return "Feather Shuttlecocks";
+    if (grp === "Shuttles") return "Feather Shuttles";
     if (grp === "Strings") return "Badminton String";
-    if (grp === "Grips") return "Badminton Overgrip";
-    if (grp === "Bands") return "Badminton Court Gear";
-    if (grp === "Bottles") return "Badminton Court Bottle";
+    if (grp === "Grips") return "Overgrip";
+    if (grp === "Bands") return "Court Essential";
+    if (grp === "Bottles") return "Court Bottle";
   }
   return PRODUCT_KEYWORD_CATEGORY[product.category];
+}
+
+function buildCompactProductMetaDescription(product: Product): string {
+  const priceStr = `₹${product.price.toLocaleString("en-IN")}`;
+  const specLine =
+    product.category === "racquets"
+      ? `${product.specs.weight}, ${product.specs.balance}, ${product.specs.flex} flex (${product.specs.level})`
+      : `${product.specs.weight}, ${product.specs.balance} (${product.specs.level})`;
+  const baseText = (product.description ?? "").trim();
+  const suffix = ` ${specLine} — ${priceStr} at Feathers.`;
+  const maxBase = Math.max(48, 158 - suffix.length);
+  if (baseText.length <= maxBase && baseText.length + suffix.length <= 160) {
+    return `${baseText}${suffix}`;
+  }
+  const clipped = baseText.slice(0, maxBase).replace(/[\s,;:-]+\S*$/, "");
+  const cleanIntro = clipped ? `${clipped}.` : `${product.brand} ${product.name}.`;
+  return `${cleanIntro}${suffix}`.slice(0, 160).trim();
 }
 
 export function getProductMetadata(product: Product): Metadata {
@@ -235,16 +252,7 @@ export function getProductMetadata(product: Product): Metadata {
   const keywordNoun = getProductKeywordNoun(product);
   const canonicalPath = `/products/${product.slug}`;
   const title = `${product.brand} ${product.name} — ${keywordNoun} | FEATHERS`;
-  const baseDesc =
-    product.description ??
-    `${product.brand} ${product.series} ${product.name} (${product.specs.weight}, ${product.specs.balance}, ${product.specs.flex}).`;
-  const specSummary =
-    product.category === "racquets"
-      ? `${product.specs.weight}, ${product.specs.balance}, ${product.specs.flex} flex (${product.specs.level})`
-      : `${product.specs.weight}, ${product.specs.balance} (${product.specs.level})`;
-  const description = `${baseDesc} Specs: ${specSummary}. Price ₹${product.price.toLocaleString(
-    "en-IN"
-  )} in India.`;
+  const description = buildCompactProductMetaDescription(product);
 
   const ogImg = product.front
     ? absoluteUrl(product.front)
@@ -314,10 +322,15 @@ export function getNoIndexMetadata(
 export function buildOrganizationJsonLd() {
   return {
     "@context": "https://schema.org",
-    "@type": "SportingGoodsStore",
+    "@type": ["Organization", "SportingGoodsStore"],
+    "@id": `${SITE_URL}#organization`,
     name: SITE.fullName,
+    legalName: "Feathers Badminton Pvt. Ltd.",
     url: SITE_URL,
-    logo: absoluteUrl("/hero/arena-racket.png"),
+    logo: {
+      "@type": "ImageObject",
+      url: absoluteUrl("/hero/arena-racket.png"),
+    },
     image: absoluteUrl("/hero/arena-stadium-bg.jpg"),
     email: "support@feathersbadminton.in",
     telephone: "+91-98000-10001",
@@ -336,8 +349,12 @@ export function buildWebSiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${SITE_URL}#website`,
     name: SITE.fullName,
     url: SITE_URL,
+    publisher: {
+      "@id": `${SITE_URL}#organization`,
+    },
     potentialAction: {
       "@type": "SearchAction",
       target: {
@@ -379,30 +396,42 @@ export function buildProductJsonLd(params: {
     product.description ??
     `${product.brand} ${product.series} ${product.name} (${product.specs.weight}, ${product.specs.balance}, ${product.specs.flex}).`;
 
+  const additionalProperty = [
+    product.specs.weight
+      ? { "@type": "PropertyValue", name: "Weight", value: product.specs.weight }
+      : null,
+    product.specs.balance
+      ? { "@type": "PropertyValue", name: "Balance", value: product.specs.balance }
+      : null,
+    product.specs.flex
+      ? { "@type": "PropertyValue", name: "Shaft Flexibility", value: product.specs.flex }
+      : null,
+    product.specs.level
+      ? { "@type": "PropertyValue", name: "Player Level", value: product.specs.level }
+      : null,
+    product.specs.playStyle
+      ? { "@type": "PropertyValue", name: "Playing Style", value: product.specs.playStyle }
+      : null,
+  ].filter(Boolean);
+
+  // NOTE: Offer/price/availability and ProductGroup/variant schemas are intentionally
+  // omitted while the storefront runs on UI-only mock data without live backend checkout
+  // or verified per-variant SKUs/GTINs.
   const schema: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Product",
+    "@id": canonicalUrl,
     name: product.name,
-    sku: sku || product.slug,
-    productID: product.slug,
     description: desc,
     category: categoryName,
     url: canonicalUrl,
+    ...(sku ? { sku } : {}),
     brand: {
       "@type": "Brand",
       name: product.brand,
     },
     ...(images.length > 0 ? { image: images } : {}),
-    offers: {
-      "@type": "Offer",
-      url: canonicalUrl,
-      priceCurrency: SITE.currency,
-      price: product.price,
-      availability: product.inStock
-        ? "https://schema.org/InStock"
-        : "https://schema.org/OutOfStock",
-      itemCondition: "https://schema.org/NewCondition",
-    },
+    ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
   };
 
   if (ratingSummary && ratingSummary.ratingCount > 0) {
@@ -438,6 +467,37 @@ export function buildCollectionJsonLd(
         url: absoluteUrl(`/products/${p.slug}`),
         name: `${p.brand} ${p.name}`,
       })),
+    },
+  };
+}
+
+export function getTournamentsMetadata(): Metadata {
+  const title =
+    "Badminton Tournaments India — Bengaluru, Pune & Chennai Draws | FEATHERS";
+  const description =
+    "View sanctioned Feathers Badminton tournaments, court venues, entry fees, and online registration across singles, doubles, junior, and masters draws in India.";
+  return {
+    title,
+    description,
+    keywords: [
+      "badminton tournaments India",
+      "badminton tournaments Bengaluru",
+      "badminton tournaments Pune Chennai",
+      "Feathers Badminton draws",
+      "badminton tournament registration online",
+    ],
+    alternates: { canonical: "/tournaments" },
+    openGraph: {
+      type: "website",
+      url: absoluteUrl("/tournaments"),
+      siteName: SITE.fullName,
+      title,
+      description,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
     },
   };
 }

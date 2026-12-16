@@ -7,6 +7,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
@@ -31,8 +33,20 @@ import {
   RunwayCategoryId,
   RunwayProductItem,
 } from "@/components/runway/runwayData";
-import { ProductSpotlightModal } from "@/components/runway/ProductSpotlightModal";
-import { CourtKitDialog } from "@/components/runway/CourtKitDialog";
+
+const ProductSpotlightModal = dynamic(
+  () =>
+    import("@/components/runway/ProductSpotlightModal").then(
+      (m) => m.ProductSpotlightModal
+    ),
+  { ssr: false }
+);
+
+const CourtKitDialog = dynamic(
+  () =>
+    import("@/components/runway/CourtKitDialog").then((m) => m.CourtKitDialog),
+  { ssr: false }
+);
 
 const ITEM_COUNT = 6;
 const AUTOPLAY_MS = 3500;
@@ -80,8 +94,13 @@ export function CourtRunwaySection({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isStageHovered, setIsStageHovered] = useState(false);
+  const [isInView, setIsInView] = useState(false);
 
+  const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const stageWidthRef = useRef<number>(760);
+  const inViewRef = useRef<boolean>(false);
+  const wakeAnimRef = useRef<(() => void) | null>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const targetPosRef = useRef<number>(0);
   const currentPosRef = useRef<number>(0);
@@ -156,10 +175,12 @@ export function CourtRunwaySection({
     setActiveIndex(0);
     setDetailError("");
     setDetailAddStatus("idle");
+    wakeAnimRef.current?.();
   }, [categoryId]);
 
   const stepRing = useCallback((delta: number) => {
     targetPosRef.current += delta;
+    wakeAnimRef.current?.();
   }, []);
 
   const goToSlot = useCallback((targetSlot: number) => {
@@ -169,11 +190,54 @@ export function CourtRunwaySection({
     if (diff > ITEM_COUNT / 2) diff -= ITEM_COUNT;
     if (diff < -ITEM_COUNT / 2) diff += ITEM_COUNT;
     targetPosRef.current = Math.round(curr) + diff;
+    wakeAnimRef.current?.();
   }, []);
 
-  // 5-second autoplay
+  // Track viewport visibility so off-screen 3D sections stay idle cleanly
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === "undefined") {
+      inViewRef.current = true;
+      setIsInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        inViewRef.current = visible;
+        setIsInView(visible);
+        if (visible) {
+          wakeAnimRef.current?.();
+        }
+      },
+      { rootMargin: "220px 0px" }
+    );
+    io.observe(section);
+    return () => io.disconnect();
+  }, []);
+
+  // Measure stage container width on resize instead of every rAF frame
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stageWidthRef.current = stage.clientWidth || 760;
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0) {
+          stageWidthRef.current = entry.contentRect.width;
+          wakeAnimRef.current?.();
+        }
+      }
+    });
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [categoryId]);
+
+  // Autoplay only when section is visible in viewport
   useEffect(() => {
     if (
+      !isInView ||
       !isPlaying ||
       isStageHovered ||
       isDraggingUI ||
@@ -187,10 +251,12 @@ export function CourtRunwaySection({
 
     const interval = window.setInterval(() => {
       targetPosRef.current += 1;
+      wakeAnimRef.current?.();
     }, AUTOPLAY_MS);
 
     return () => window.clearInterval(interval);
   }, [
+    isInView,
     isPlaying,
     isStageHovered,
     isDraggingUI,
@@ -200,17 +266,18 @@ export function CourtRunwaySection({
     reducedMotion,
   ]);
 
-  // 60fps-normalized spring physics + 3D depth layout loop
+  // Demand-driven 60fps-normalized spring physics + 3D depth layout (pauses when off-screen or settled)
   useEffect(() => {
     let rafId = 0;
+    let running = false;
     let lastTime = performance.now();
 
-    const updateRingTransforms = (now: number) => {
+    const applyTransforms = (now: number) => {
+      rafId = 0;
       const dt = Math.min(2.5, Math.max(0.25, (now - lastTime) / 16.6667));
       lastTime = now;
 
-      const stage = stageRef.current;
-      const stageWidth = stage?.clientWidth || 760;
+      const stageWidth = stageWidthRef.current || 760;
       const isCompact = stageWidth < 640;
       const radiusX = isCompact ? stageWidth * 0.34 : Math.min(320, stageWidth * 0.36);
 
@@ -259,7 +326,7 @@ export function CourtRunwaySection({
         const rotateY = -Math.sin(angle) * 20 + (depthNorm > 0.88 ? pointerTiltRef.current.x * 7 : 0);
         const rotateX = depthNorm > 0.88 ? -pointerTiltRef.current.y * 5 : 0;
         const blurPx =
-          reducedMotion || lowPerf ? 0 : Math.max(0, (1 - depthNorm) * 5.2);
+          reducedMotion || lowPerf || isCompact ? 0 : Math.max(0, (1 - depthNorm) * 5.2);
         const zIndex = Math.round(depthNorm * 40);
 
         el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${yOffset.toFixed(2)}px), ${(cosZ * 140).toFixed(1)}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateX(${rotateX.toFixed(2)}deg)`;
@@ -268,11 +335,44 @@ export function CourtRunwaySection({
         el.style.zIndex = String(zIndex);
       }
 
-      rafId = window.requestAnimationFrame(updateRingTransforms);
+      const posDiff = Math.abs(targetPosRef.current - currentPosRef.current);
+      const tiltDiff =
+        Math.abs(pointerTiltRef.current.targetX - pointerTiltRef.current.x) +
+        Math.abs(pointerTiltRef.current.targetY - pointerTiltRef.current.y);
+      const settled =
+        reducedMotion ||
+        (posDiff < 0.0006 && Math.abs(velocityRef.current) < 0.0006 && tiltDiff < 0.002);
+
+      if (!settled && inViewRef.current && document.visibilityState === "visible") {
+        rafId = window.requestAnimationFrame(applyTransforms);
+      } else {
+        running = false;
+      }
     };
 
-    rafId = window.requestAnimationFrame(updateRingTransforms);
-    return () => window.cancelAnimationFrame(rafId);
+    const wake = () => {
+      if (!running && (inViewRef.current || reducedMotion)) {
+        running = true;
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(applyTransforms);
+      }
+    };
+
+    wakeAnimRef.current = wake;
+    applyTransforms(performance.now());
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && inViewRef.current) {
+        wake();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      wakeAnimRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [items, reducedMotion, lowPerf]);
 
   // Pointer drag / swipe handlers
@@ -286,6 +386,7 @@ export function CourtRunwaySection({
       moved: false,
     };
     setIsDraggingUI(true);
+    wakeAnimRef.current?.();
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -296,6 +397,7 @@ export function CourtRunwaySection({
       const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
       pointerTiltRef.current.targetX = Math.max(-1, Math.min(1, nx));
       pointerTiltRef.current.targetY = Math.max(-1, Math.min(1, ny));
+      wakeAnimRef.current?.();
     }
 
     if (!dragRef.current.active) return;
@@ -305,6 +407,7 @@ export function CourtRunwaySection({
     }
     dragRef.current.lastX = e.clientX;
     targetPosRef.current = dragRef.current.startPos - dx / 185;
+    wakeAnimRef.current?.();
   };
 
   const handleStagePointerUp = () => {
@@ -393,6 +496,7 @@ export function CourtRunwaySection({
 
   return (
     <section
+      ref={sectionRef}
       id={id}
       data-theme={theme}
       className={`relative w-full overflow-hidden py-20 lg:py-28 border-t ${
@@ -616,14 +720,12 @@ export function CourtRunwaySection({
                 >
                   {items.map((item, idx) => {
                     const isCenter = idx === activeIndex;
-                    const isAdjacent =
-                      wrapIndex(idx - activeIndex) === 1 ||
-                      wrapIndex(activeIndex - idx) === 1;
                     const cIdx = colourBySlug[item.product.slug] ?? 0;
                     const imgSrc =
                       resolveRunwayImage(item.product, cIdx).front ||
                       item.displayImage;
                     const isShoe = item.categoryId === "footwear";
+                    const isRacket = item.product.category === "racquets";
 
                     return (
                       <button
@@ -639,9 +741,11 @@ export function CourtRunwaySection({
                             ? `View Product: ${item.product.name}`
                             : `Focus ${item.product.name}`
                         }
-                        className={`absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-2 cursor-pointer focus:outline-none ${
+                        className={`absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-1.5 cursor-pointer focus:outline-none ${
                           isShoe
                             ? "w-[240px] sm:w-[300px] h-[220px] sm:h-[250px]"
+                            : isRacket
+                            ? "w-[225px] sm:w-[275px] lg:w-[310px] h-[310px] sm:h-[380px] lg:h-[440px]"
                             : "w-[200px] sm:w-[250px] h-[280px] sm:h-[340px]"
                         }`}
                         style={{
@@ -649,13 +753,22 @@ export function CourtRunwaySection({
                           willChange: "transform, opacity, filter",
                         }}
                       >
-                        <img
+                        <Image
                           src={imgSrc}
-                          alt={item.product.name}
+                          alt={`${item.product.brand} ${item.product.name} — ${item.product.specs.weight} ${item.product.specs.balance}`}
+                          width={isRacket ? 480 : 380}
+                          height={isRacket ? 640 : 380}
+                          sizes={
+                            isRacket
+                              ? "(max-width: 640px) 260px, 380px"
+                              : "(max-width: 640px) 220px, 280px"
+                          }
+                          quality={84}
                           draggable={false}
-                          loading={isCenter || isAdjacent ? "eager" : "lazy"}
-                          decoding="async"
-                          className={`max-h-[82%] max-w-full object-contain pointer-events-none ${
+                          loading="lazy"
+                          className={`${
+                            isRacket ? "max-h-[90%]" : "max-h-[82%]"
+                          } max-w-full w-auto h-auto object-contain pointer-events-none ${
                             isDark
                               ? "drop-shadow-[0_24px_30px_rgba(0,0,0,0.9)]"
                               : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
@@ -663,7 +776,7 @@ export function CourtRunwaySection({
                         />
                         {isCenter && (
                           <span
-                            className={`mt-2.5 px-3.5 py-1 rounded-full border type-label backdrop-blur-sm ${
+                            className={`mt-1.5 px-3.5 py-1 rounded-full border type-label backdrop-blur-sm ${
                               isDark
                                 ? "bg-black/80 border-white/25 text-white"
                                 : "bg-black text-white border-black"
@@ -800,16 +913,21 @@ export function CourtRunwaySection({
               {/* Thumbnail + Name + Brand + Price */}
               <div className="flex items-center gap-4">
                 <div
-                  className={`w-20 h-24 rounded-2xl border p-2 flex items-center justify-center shrink-0 ${
+                  className={`w-24 h-28 rounded-2xl border p-1.5 flex items-center justify-center shrink-0 ${
                     isDark
                       ? "bg-white/[0.04] border-white/15"
                       : "bg-[#F6F7F9] border-black/15"
                   }`}
                 >
-                  <img
+                  <Image
                     src={activeResolved.front || activeItem.displayImage}
-                    alt={activeProduct.name}
-                    className="max-h-full max-w-full object-contain"
+                    alt={`${activeProduct.brand} ${activeProduct.name} thumbnail`}
+                    width={160}
+                    height={160}
+                    sizes="96px"
+                    quality={80}
+                    loading="lazy"
+                    className="max-h-full max-w-full w-auto h-auto object-contain"
                   />
                 </div>
                 <div className="min-w-0">

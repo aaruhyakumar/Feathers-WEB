@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
@@ -127,10 +128,15 @@ export function BagsAndApparel() {
 
                 {/* Studio Product Stage */}
                 <div className="relative h-[250px] sm:h-[320px] flex items-center justify-center my-6 sm:my-8">
-                  <img
+                  <Image
                     src={assetUrl(card.image)}
                     alt={card.imageAlt}
-                    className="max-h-full max-w-[82%] object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                    width={440}
+                    height={440}
+                    sizes="(max-width: 1024px) 78vw, 420px"
+                    quality={80}
+                    loading="lazy"
+                    className="max-h-full max-w-[82%] w-auto h-auto object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
                   />
                 </div>
 

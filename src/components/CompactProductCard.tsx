@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { Check, Eye, GitCompareArrows, Heart, Plus, Star } from "lucide-react";
 import { PRODUCTS, Product, formatINR } from "@/data/products";
 import { FilterableProduct } from "@/lib/collectionFilter";
@@ -112,13 +113,15 @@ export function CompactProductCard({
               className="max-h-[86%] max-w-[84%] transition-transform duration-300 group-hover:scale-[1.05]"
             />
           ) : product.images[0] ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Image
               src={product.images[0]}
-              alt={product.name}
+              alt={`${product.brand} ${product.name} (${product.specs.weight}, ${product.specs.balance})`}
+              width={360}
+              height={360}
+              sizes="(max-width: 640px) 44vw, 220px"
               loading="lazy"
-              decoding="async"
-              className="max-h-[86%] max-w-[84%] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
+              quality={78}
+              className="max-h-[86%] max-w-[84%] w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-[1.05]"
             />
           ) : (
             <span className="text-[11px] font-semibold uppercase tracking-widest text-black/45">

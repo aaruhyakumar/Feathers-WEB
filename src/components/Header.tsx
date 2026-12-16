@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Search, Heart, User, ShoppingBag, Menu, X } from "lucide-react";
@@ -70,27 +71,28 @@ export function Header() {
   return (
     <header
       onMouseLeave={scheduleCloseMega}
-      className={`fixed top-0 left-0 right-0 z-[70] backdrop-blur-md ${
-        isDark
-          ? "header-dark bg-black/92 text-white"
-          : "bg-white/95 text-black"
-      }`}
+      className="fixed top-3 sm:top-4 left-0 right-0 z-[70] px-3 sm:px-6 pointer-events-none"
       style={{
-        borderBottom: isDark
-          ? "1px solid rgba(255,255,255,0.14)"
-          : "1px solid rgba(0,0,0,0.12)",
         transform:
           headerVisible || activeMega || mobileOpen
             ? "translateY(0%)"
-            : "translateY(-100%)",
-        transition: `transform ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, background-color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}, border-color ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}`,
+            : "translateY(calc(-100% - 24px))",
+        transition: `transform ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}`,
       }}
     >
-      <div className="site-container h-[72px] flex items-center justify-between gap-2 lg:grid lg:grid-cols-12">
+      {/* Floating Rounded Translucent Capsule Navbar */}
+      <div
+        className={`pointer-events-auto mx-auto max-w-[1320px] rounded-full backdrop-blur-xl transition-colors duration-300 ${
+          isDark
+            ? "header-dark bg-[#0A0C10]/88 text-white border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+            : "bg-white/88 text-[#111C28] border border-white/80 shadow-[0_10px_34px_rgba(15,23,42,0.10)] ring-1 ring-black/6"
+        }`}
+      >
+        <div className="px-4 sm:px-6 lg:px-7 h-[58px] sm:h-[62px] flex items-center justify-between gap-2 lg:grid lg:grid-cols-12">
         {/* Left: Primary Navigation (Desktop) */}
         <nav
           aria-label="Primary"
-          className="col-span-5 hidden lg:flex items-center gap-3.5 xl:gap-5"
+          className="col-span-5 hidden lg:flex items-center gap-3 xl:gap-4"
         >
           {NAV_ITEMS.map((item) => {
             const isMega = item.megaKey !== null;
@@ -229,6 +231,7 @@ export function Header() {
             </TransitionLink>
           </Magnet>
         </div>
+        </div>
       </div>
 
       {/* Full-width Mega Menu Panel (400ms slide down) */}
@@ -257,12 +260,11 @@ export function Header() {
               duration: reducedMotion ? 0.05 : MOTION.durations.megaMenu,
               ease: MOTION.easeMotion,
             }}
-            className={`overflow-hidden ${
-              isDark ? "bg-black text-white" : "bg-white text-black"
+            className={`pointer-events-auto mx-auto max-w-[1320px] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
+              isDark ? "bg-black/95 text-white" : "bg-white/95 text-black backdrop-blur-xl"
             }`}
             style={{
-              borderTop: isDark ? "1px solid #ffffff" : "1px solid #000000",
-              borderBottom: isDark ? "1px solid #ffffff" : "1px solid #000000",
+              border: isDark ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(0,0,0,0.12)",
             }}
           >
             <div className="site-container py-10 grid grid-cols-12 gap-6 items-stretch">
@@ -312,13 +314,15 @@ export function Header() {
                     </div>
 
                     <div className="relative w-full h-[210px] my-4 flex items-center justify-center overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <Image
                         src={featuredProduct.front}
-                        alt={`${featuredProduct.brand} ${featuredProduct.name}`}
+                        alt={`${featuredProduct.brand} ${featuredProduct.name} (${featuredProduct.specs.weight}, ${featuredProduct.specs.balance})`}
+                        width={260}
+                        height={260}
+                        sizes="240px"
+                        quality={78}
                         loading="lazy"
-                        decoding="async"
-                        className="max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-105"
+                        className="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>
 
@@ -353,13 +357,9 @@ export function Header() {
               duration: reducedMotion ? 0.05 : MOTION.durations.megaMenu,
               ease: MOTION.easeMotion,
             }}
-            className={`lg:hidden overflow-hidden ${
-              isDark ? "bg-black text-white" : "bg-white text-black"
+            className={`pointer-events-auto lg:hidden mx-auto max-w-[1320px] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
+              isDark ? "bg-black/95 text-white border border-white/18" : "bg-white/95 text-black border border-black/12 backdrop-blur-xl"
             }`}
-            style={{
-              borderTop: isDark ? "1px solid #ffffff" : "1px solid #000000",
-              borderBottom: isDark ? "1px solid #ffffff" : "1px solid #000000",
-            }}
           >
             <nav aria-label="Mobile" className="site-container py-6 flex flex-col gap-3">
               {NAV_ITEMS.map((item) => (

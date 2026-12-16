@@ -1,5 +1,14 @@
 import React from "react";
+import Image from "next/image";
 import { Product } from "@/data/products";
+
+const CATEGORY_ALT_NOUN: Record<string, string> = {
+  racquets: "Badminton Racket",
+  shoes: "Badminton Court Shoes",
+  bags: "Badminton Kit Bag",
+  apparel: "Badminton Apparel",
+  accessories: "Badminton Accessory",
+};
 
 export function AccessoryArtwork({
   product,
@@ -15,18 +24,25 @@ export function AccessoryArtwork({
   alt?: string;
 }) {
   const src = activeFront || product.front;
+  const noun = CATEGORY_ALT_NOUN[product.category] ?? product.category;
   const descriptiveAlt =
     alt ||
-    `${product.brand} ${product.name} — ${product.series} ${product.specs.weight}`.trim();
+    `${product.brand} ${product.name} ${noun} (${product.specs.weight}, ${product.specs.balance})`.trim();
   if (src) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      <Image
         src={src}
         alt={descriptiveAlt}
-        loading={priority ? "eager" : "lazy"}
-        decoding="async"
-        fetchPriority={priority ? "high" : undefined}
+        width={priority ? 640 : 360}
+        height={priority ? 640 : 360}
+        sizes={
+          priority
+            ? "(max-width: 1024px) 90vw, 520px"
+            : "(max-width: 640px) 44vw, 220px"
+        }
+        priority={priority}
+        loading={priority ? undefined : "lazy"}
+        quality={priority ? 85 : 78}
         draggable={false}
         className={`${className} object-contain pointer-events-none`}
       />
