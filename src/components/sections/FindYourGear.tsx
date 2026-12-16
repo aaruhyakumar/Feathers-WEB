@@ -117,13 +117,13 @@ export function FindYourGear() {
       id="find-your-gear"
       ref={sectionRef}
       data-theme="light"
-      className="relative w-full bg-white text-black studio-grid-light section-y border-t border-black/12"
+      className="relative w-full bg-white text-black studio-grid-light pt-9 sm:pt-11 lg:pt-12 pb-16 sm:pb-20 lg:pb-24"
     >
       <div className="site-container">
         {/* Clean Editorial Header */}
-        <div className="grid grid-cols-12 gap-6 items-end mb-12 lg:mb-16 pb-8 border-b border-black/15">
-          <div className="col-span-12 lg:col-span-8">
-            <span className="type-label text-black/50 block mb-3">
+        <div className="grid grid-cols-12 gap-5 sm:gap-6 items-start lg:items-end mb-8 sm:mb-9 lg:mb-10">
+          <div className="col-span-12 lg:col-span-7">
+            <span className="type-label text-black/50 block mb-2.5">
               SHOP BY CATEGORY · SIX DISCIPLINES
             </span>
             <SplitBlurText
@@ -132,8 +132,8 @@ export function FindYourGear() {
               className="type-heading text-black"
             />
           </div>
-          <div className="col-span-12 lg:col-span-4">
-            <p className="type-body text-black/65">
+          <div className="col-span-12 lg:col-span-5">
+            <p className="type-body text-black/65 lg:max-w-[46ch] lg:ml-auto">
               Buy badminton equipment online by discipline: calibrated rackets,
               indoor court shoes, thermo kit bags, quick-dry apparel, and
               tournament shuttlecocks.

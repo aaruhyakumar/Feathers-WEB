@@ -120,14 +120,14 @@ export function HeroSlot() {
       id={HERO_CONFIG.id}
       data-theme="light"
       aria-label="Feathers Badminton Opening Hero"
-      className="relative w-full overflow-hidden bg-white text-[#152232] px-2.5 sm:px-4 lg:px-5 pt-2 sm:pt-2.5 pb-2.5 sm:pb-3.5"
+      className="relative w-full overflow-hidden bg-white text-[#152232] px-2.5 sm:px-4 lg:px-5 pt-1.5 sm:pt-2 pb-2 sm:pb-2.5"
     >
-      {/* Framed Immersive Rounded Atmospheric Canvas — Sized to keep CTAs & next section intro above the fold */}
+      {/* Framed Immersive Rounded Atmospheric Canvas — Near full-screen with both CTAs visible above the fold */}
       <div
         ref={stageRef}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        className="relative w-full min-h-[530px] h-[clamp(530px,76svh,640px)] sm:h-[clamp(560px,74svh,700px)] lg:h-[clamp(580px,78svh,740px)] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
+        className="relative w-full min-h-[580px] h-[clamp(580px,84svh,700px)] sm:h-[clamp(660px,88svh,830px)] lg:h-[clamp(720px,97svh,1010px)] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
       >
         {/* ─── LAYER 1: PALE BLUE SKY, SNOWY PEAKS & CLOUD SEA ─── */}
         <div
@@ -171,7 +171,7 @@ export function HeroSlot() {
         />
 
         {/* Top Spacer Clearing the Floating Two-Row Navigation Capsule */}
-        <div className="h-[92px] sm:h-[96px] lg:h-[98px] shrink-0" aria-hidden="true" />
+        <div className="h-[96px] sm:h-[104px] lg:h-[106px] shrink-0" aria-hidden="true" />
 
         {/* ─── LAYER 2 & 3: OVERSIZED "FEATHERS" DISPLAY WORDMARK + FLOATING 3D SHUTTLECOCK ─── */}
         <div className="relative flex-1 w-full min-w-0 flex flex-col items-center justify-center px-3 sm:px-6 min-h-0">
@@ -194,7 +194,7 @@ export function HeroSlot() {
                   style={{
                     fontFamily:
                       'var(--font-inter-tight), "Inter Tight", sans-serif',
-                    fontSize: "clamp(40px, 12.3vw, 204px)",
+                    fontSize: "clamp(48px, 15.6vw, 260px)",
                     backgroundImage:
                       "linear-gradient(180deg, #1E2E3E 0%, #2C4054 58%, rgba(44,64,84,0.68) 100%)",
                     WebkitBackgroundClip: "text",
@@ -254,9 +254,9 @@ export function HeroSlot() {
                     height={744}
                     priority
                     fetchPriority="high"
-                    sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 330px"
+                    sizes="(max-width: 640px) 240px, (max-width: 1024px) 320px, 420px"
                     quality={88}
-                    className="h-[185px] sm:h-[245px] lg:h-[clamp(225px,33svh,315px)] w-auto object-contain"
+                    className="h-[215px] sm:h-[295px] lg:h-[clamp(285px,42svh,410px)] w-auto object-contain"
                     style={{
                       filter:
                         "contrast(1.03) drop-shadow(0 18px 26px rgba(17, 28, 40, 0.14)) drop-shadow(0 4px 10px rgba(17, 28, 40, 0.08))",
@@ -270,12 +270,12 @@ export function HeroSlot() {
 
         {/* ─── LAYER 4: BOTTOM-CENTER EDITORIAL COPY & DUAL CTAs ─── */}
         <div
-          className={`relative z-30 w-full min-w-0 max-w-[740px] mx-auto px-4 sm:px-6 pb-5 sm:pb-7 lg:pb-8 text-center space-y-2 sm:space-y-2.5 ${
+          className={`relative z-30 w-full min-w-0 max-w-[780px] mx-auto px-4 sm:px-6 pb-5 sm:pb-7 lg:pb-8 text-center space-y-2 sm:space-y-2.5 lg:space-y-3 ${
             reducedMotion ? "" : "hero-title-reveal"
           }`}
         >
           <h1
-            className="text-[19px] sm:text-[26px] lg:text-[29px] font-bold tracking-[-0.025em] leading-[1.15] text-[#111C28]"
+            className="text-[20px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-[#111C28]"
             style={{
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
@@ -283,11 +283,11 @@ export function HeroSlot() {
             Precision in Every Rally. Power in Every Shot.
           </h1>
 
-          <p className="text-[12.5px] sm:text-[14.5px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
+          <p className="text-[13px] sm:text-[15px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
             Premium badminton equipment for every level of play.
           </p>
 
-          <div className="pt-1.5 sm:pt-2 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3">
+          <div className="pt-2 sm:pt-2.5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5">
             <TransitionLink
               href="/collections/racquets"
               className="w-full sm:w-auto h-11 px-7 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(17,28,40,0.22)] transition-all duration-300 hover:-translate-y-0.5"
