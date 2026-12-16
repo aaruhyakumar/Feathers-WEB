@@ -72,14 +72,14 @@ export const CATEGORY_SEO: Record<
     displayHeading: "Badminton Court Shoes",
   },
   bags: {
-    title: "Badminton Kit Bags India — 4, 6 & 9-Racquet Carry",
+    title: "Badminton Kit Bags India — 4, 6 & 9-Racket Carry",
     description:
-      "Shop tournament badminton kit bags in India with 4-racquet duffel, 6-racquet thermo-lined, and 9-racquet hard-shell compartments plus ventilated shoe tunnels.",
+      "Shop tournament badminton kit bags in India with 4-racket duffel, 6-racket thermo-lined, and 9-racket hard-shell compartments plus ventilated shoe tunnels.",
     keywords: [
       "badminton kit bag",
       "badminton bags India",
-      "6 racquet badminton bag",
-      "9 racquet thermo bag",
+      "6 racket badminton bag",
+      "9 racket thermo bag",
       "badminton duffel bag",
     ],
     displayHeading: "Badminton Kit Bags",

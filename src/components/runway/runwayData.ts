@@ -87,12 +87,22 @@ export function resolveRunwayImage(product: Product, colourIdx = 0): {
   front: string;
   back: string;
 } {
+  const colour = product.colours[colourIdx] ?? product.colours[0];
   const custom = CUSTOM_DISPLAY_IMAGES[product.slug];
-  if (custom) {
-    return { front: custom, back: custom };
+
+  // Respect non-default colour variants whenever that colour defines a distinct image
+  if (colourIdx > 0 && colour?.front) {
+    const front = colour.front;
+    const back = colour.back || product.back || front;
+    return { front, back };
   }
-  const colour = product.colours[colourIdx];
-  const front = colour?.front || product.front;
+
+  if (custom) {
+    const back = colour?.back || (product.back && product.back !== product.front ? product.back : custom);
+    return { front: custom, back };
+  }
+
+  const front = colour?.front || product.front || "";
   const back = colour?.back || product.back || front;
   return { front, back };
 }
@@ -217,7 +227,7 @@ export function getProductHotspots(
       {
         id: "bay",
         number: "01",
-        label: "Racquet Compartment",
+        label: "Racket Compartment",
         detail: `${product.sizes[0]?.label ?? "Tournament"} Capacity · ${product.specs.balance}`,
         x: 44,
         y: 34,

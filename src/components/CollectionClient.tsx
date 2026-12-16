@@ -79,7 +79,7 @@ const CATEGORY_COPY: Record<
   bags: {
     eyebrow: "BADMINTON KIT BAGS · TOURNAMENT CARRY",
     subtitle:
-      "Shop 4-racquet match duffels, 6-racquet thermo-lined bags, and 9-racquet hard-shell kit bags with ventilated shoe pockets.",
+      "Shop 4-racket match duffels, 6-racket thermo-lined bags, and 9-racket hard-shell kit bags with ventilated shoe pockets.",
   },
   accessories: {
     eyebrow: "BADMINTON ACCESSORIES · SHUTTLES · STRINGS · GRIPS",

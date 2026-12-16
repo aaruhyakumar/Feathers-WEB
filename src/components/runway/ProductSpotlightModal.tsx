@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   Check,
+  ImageOff,
+  Loader2,
   Minus,
   Plus,
   RotateCw,
@@ -20,6 +23,12 @@ import {
   resolveRunwayImage,
   RunwayProductItem,
 } from "@/components/runway/runwayData";
+import {
+  AssetBounds,
+  AssetLoadStatus,
+  getCachedAssetStatus,
+  loadAndMeasureAsset,
+} from "@/components/runway/runwayAssets";
 
 interface ProductSpotlightModalProps {
   item: RunwayProductItem | null;
@@ -51,6 +60,34 @@ export function ProductSpotlightModal({
   const [quantity, setQuantity] = useState(1);
   const [addedState, setAddedState] = useState(false);
   const [validationError, setValidationError] = useState("");
+  const [assetByUrl, setAssetByUrl] = useState<
+    Record<string, { status: AssetLoadStatus; bounds: AssetBounds | null }>
+  >({});
+
+  const resolvedPreview = useMemo(() => {
+    if (!item) return { front: "", back: "" };
+    return resolveRunwayImage(item.product, initialColourIdx);
+  }, [item, initialColourIdx]);
+  const activePreviewUrl = showBack
+    ? resolvedPreview.back
+    : resolvedPreview.front || item?.displayImage || "";
+
+  useEffect(() => {
+    if (!activePreviewUrl) return;
+    const cached = getCachedAssetStatus(activePreviewUrl);
+    if (cached.status !== "loading") return;
+    let cancelled = false;
+    void loadAndMeasureAsset(activePreviewUrl).then((bounds) => {
+      if (cancelled) return;
+      setAssetByUrl((prev) => ({
+        ...prev,
+        [activePreviewUrl]: { status: bounds ? "ready" : "error", bounds },
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreviewUrl]);
 
   useEffect(() => {
     if (!item) return;
@@ -120,6 +157,19 @@ export function ProductSpotlightModal({
     onAddSuccess(`Added ${product.name} (${selectedSizeObj.label}) to Your Court Kit`);
     window.setTimeout(() => setAddedState(false), 1800);
   };
+
+  const cachedPreview = getCachedAssetStatus(activePreviewUrl);
+  const previewState = activePreviewUrl
+    ? cachedPreview.status !== "loading"
+      ? cachedPreview
+      : assetByUrl[activePreviewUrl] ?? { status: "loading" as const, bounds: null }
+    : { status: "error" as const, bounds: null };
+  const previewOffsetX = previewState.bounds
+    ? +(Math.max(-10, Math.min(10, -previewState.bounds.offsetX * 100))).toFixed(2)
+    : 0;
+  const previewOffsetY = previewState.bounds
+    ? +(Math.max(-10, Math.min(10, -previewState.bounds.offsetY * 100))).toFixed(2)
+    : 0;
 
   return (
     <AnimatePresence>
@@ -195,19 +245,55 @@ export function ProductSpotlightModal({
               </div>
 
               {/* Center Interactive Image & Hotspot Pins */}
-              <div className="relative z-10 flex-1 flex items-center justify-center my-3">
+              <div className="relative z-10 flex-1 flex items-center justify-center my-3 overflow-hidden">
                 <div
-                  className="relative w-full max-w-[400px] h-[260px] sm:h-[360px] lg:h-[430px] flex items-center justify-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className="relative w-full max-w-[420px] h-[260px] sm:h-[360px] lg:h-[430px] flex items-center justify-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
-                    transform: zoomed ? "scale(1.38)" : "scale(1)",
+                    transform: zoomed
+                      ? "scale(1.35)"
+                      : `translate(${previewOffsetX}%, ${previewOffsetY}%) scale(1)`,
                   }}
                 >
-                  <img
-                    src={activeImage}
-                    alt={product.name}
-                    onClick={() => setZoomed((prev) => !prev)}
-                    className="max-h-full max-w-full object-contain cursor-zoom-in drop-shadow-[0_24px_34px_rgba(0,0,0,0.9)] select-none"
-                  />
+                  {previewState.status === "error" || !activeImage ? (
+                    <div className="w-64 h-64 rounded-2xl border border-white/15 bg-white/[0.04] flex flex-col items-center justify-center gap-2 text-center p-5 text-white/75">
+                      <ImageOff size={28} className="opacity-65" />
+                      <span className="text-xs font-semibold uppercase tracking-[0.12em]">
+                        {product.brand}
+                      </span>
+                      <span className="text-sm font-medium">{product.name}</span>
+                      <span className="text-xs text-white/50">
+                        Preview image unavailable
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      {previewState.status === "loading" && (
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <Loader2 size={26} className="animate-spin text-white/60" />
+                        </div>
+                      )}
+                      <Image
+                        key={`${product.slug}:${initialColourIdx}:${activeImage}`}
+                        src={activeImage}
+                        alt={product.name}
+                        width={520}
+                        height={520}
+                        sizes="(max-width: 640px) 320px, 420px"
+                        quality={88}
+                        loading="eager"
+                        onClick={() => setZoomed((prev) => !prev)}
+                        onError={() => {
+                          setAssetByUrl((prev) => ({
+                            ...prev,
+                            [activeImage]: { status: "error", bounds: null },
+                          }));
+                        }}
+                        className={`max-h-[92%] max-w-[92%] w-auto h-auto object-contain cursor-zoom-in drop-shadow-[0_24px_34px_rgba(0,0,0,0.9)] select-none transition-opacity duration-200 ${
+                          previewState.status === "loading" ? "opacity-0" : "opacity-100"
+                        }`}
+                      />
+                    </>
+                  )}
 
                   {/* Numbered Interactive Hotspots */}
                   {!zoomed &&
@@ -327,7 +413,11 @@ export function ProductSpotlightModal({
                           <button
                             key={c.name}
                             type="button"
-                            onClick={() => onColourChange(idx)}
+                            onClick={() => {
+                              setZoomed(false);
+                              setShowBack(false);
+                              onColourChange(idx);
+                            }}
                             className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors ${
                               selected
                                 ? "border-white bg-white text-black font-medium"

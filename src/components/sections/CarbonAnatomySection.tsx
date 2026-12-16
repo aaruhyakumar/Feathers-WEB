@@ -204,7 +204,7 @@ export function CarbonAnatomySection() {
             href="/collections/racquets"
             className="btn-solid-white px-7 py-3.5 type-label inline-flex"
           >
-            Explore Carbon Racquets
+            Explore Carbon Rackets
           </TransitionLink>
         </div>
       </div>

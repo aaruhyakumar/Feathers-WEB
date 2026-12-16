@@ -841,7 +841,7 @@ export default function WishlistPage() {
                 href="/collections/racquets"
                 className="btn-solid-black px-7 py-3.5 type-label inline-flex"
               >
-                Explore Racquets
+                Explore Rackets
               </TransitionLink>
               <TransitionLink
                 href="/racket-finder"

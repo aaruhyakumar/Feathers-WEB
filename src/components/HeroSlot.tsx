@@ -219,7 +219,7 @@ export function HeroSlot() {
             {/* CENTRAL FLOATING NATURAL FEATHER SHUTTLECOCK BEHIND "FEATHERS" (Moves Up on Scroll) */}
             <div
               ref={shuttleScrollRef}
-              className="relative sm:absolute inset-0 z-10 flex items-center justify-center pointer-events-none -mt-2 sm:mt-3 lg:mt-4 will-change-transform"
+              className="relative sm:absolute inset-0 z-10 flex items-center justify-center pointer-events-none mt-1 sm:mt-8 lg:mt-12 will-change-transform"
             >
               <div
                 ref={shuttleTiltRef}
@@ -283,7 +283,7 @@ export function HeroSlot() {
             Precision in Every Rally. Power in Every Shot.
           </h1>
 
-          <p className="text-[13px] sm:text-[15px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
+          <p className="text-[14.5px] sm:text-[17px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
             Premium badminton equipment for every level of play.
           </p>
 

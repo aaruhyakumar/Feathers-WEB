@@ -271,7 +271,7 @@ export function RacketFinderClient() {
           </h1>
           <p className="type-body text-white/65 mt-3">
             Answer five court-focused questions to get transparent, spec-matched
-            recommendations from our live racquet inventory.
+            recommendations from our live racket inventory.
           </p>
         </div>
 
@@ -290,7 +290,7 @@ export function RacketFinderClient() {
             href="/collections/racquets"
             className="px-6 py-3 rounded-full border border-white/25 text-white/85 hover:border-white hover:text-white transition-colors type-label"
           >
-            Browse All Racquets
+            Browse All Rackets
           </TransitionLink>
         </div>
       </div>
@@ -731,10 +731,10 @@ export function RacketFinderClient() {
               /* Honest Empty-Match State */
               <div className="rounded-[28px] border border-white/15 bg-[#111111] p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-5">
                 <p className="type-label text-white/50">
-                  0 Matching Racquets in {budgetLabel}
+                  0 Matching Rackets in {budgetLabel}
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-semibold text-white">
-                  No current store racquets sit within {budgetLabel}.
+                  No current store rackets sit within {budgetLabel}.
                 </h2>
                 <p className="text-sm sm:text-base text-white/70 leading-relaxed">
                   Our live catalogue currently carries tour and pro-spec Yonex

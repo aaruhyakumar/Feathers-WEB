@@ -343,7 +343,7 @@ export default function CartCheckoutPage() {
           <div className="border border-black rounded-[28px] p-12 text-center space-y-4">
             <p className="type-heading text-[28px]">YOUR BAG IS EMPTY</p>
             <p className="type-body text-black/70">
-              Explore tournament racquets, court footwear, and bags.
+              Explore tournament rackets, court footwear, and bags.
             </p>
             <TransitionLink
               href="/search"

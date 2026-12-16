@@ -12,68 +12,82 @@ import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 
 interface CategoryCardItem {
   id: string;
-  index: string;
-  label: string;
   title: string;
   href: string;
   image: string;
   imageAlt: string;
+  surfaceBg: string;
+  isDarkSurface?: boolean;
+  compositionClass: string;
 }
 
 const CATEGORY_CARDS: CategoryCardItem[] = [
   {
     id: "racquets",
-    index: "01",
-    label: "Performance Rackets · 3U / 4U / 5U",
-    title: "Badminton Rackets",
+    title: "Rackets",
     href: "/collections/racquets",
     image: "/images/find-your-gear-racquet.png",
     imageAlt: "Performance Yonex badminton racket with slim shaft and isometric head",
+    // Glacier grey
+    surfaceBg: "#E3E8ED",
+    compositionClass:
+      "max-h-[96%] max-w-[90%] -rotate-[32deg] scale-[1.16] group-hover:scale-[1.24]",
   },
   {
     id: "shoes",
-    index: "02",
-    label: "Non-Marking Court Footwear",
-    title: "Court Shoes",
+    title: "Shoes",
     href: "/collections/shoes",
     image: "/products/power-cushion-aerus-z-ice/front.png",
     imageAlt: "Yonex Power Cushion Aerus Z2 lightweight badminton court shoes",
-  },
-  {
-    id: "bags",
-    index: "03",
-    label: "4, 6 & 9-Racquet Kit Carry",
-    title: "Kit Bags",
-    href: "/collections/bags",
-    image: "/products/pro-racquet-bag-92429-obsidian/front.png",
-    imageAlt: "Yonex Pro Hard-Shell 92429 thermo-lined badminton kit bag",
-  },
-  {
-    id: "apparel",
-    index: "04",
-    label: "VeryCool Match Sportswear",
-    title: "Match Apparel",
-    href: "/collections/apparel",
-    image: "/products/team-crew-tee-white/front.png",
-    imageAlt: "Yonex Pro Team Crew Tee moisture-wicking badminton jersey",
+    // Muted lime
+    surfaceBg: "#DCE2D1",
+    compositionClass:
+      "max-h-[94%] max-w-[90%] scale-[1.06] group-hover:scale-[1.13]",
   },
   {
     id: "shuttlecocks",
-    index: "05",
-    label: "BWF Approved Feather Tubes",
     title: "Shuttlecocks",
-    href: "/collections/accessories?series=Shuttles",
+    href: "/collections/accessories?group=Shuttles",
     image: "/images/find-your-gear-shuttlecock.png",
-    imageAlt: "Tournament grade natural feather badminton shuttlecock",
+    imageAlt: "Tournament grade natural goose-feather badminton shuttlecock",
+    // Graphite
+    surfaceBg: "#2B3036",
+    isDarkSurface: true,
+    compositionClass:
+      "max-h-[90%] max-w-[88%] scale-[1.04] group-hover:scale-[1.11]",
+  },
+  {
+    id: "bags",
+    title: "Bags",
+    href: "/collections/bags",
+    image: "/products/pro-racquet-bag-92429-obsidian/front.png",
+    imageAlt: "Yonex Pro Hard-Shell 92429 thermo-lined badminton kit bag",
+    // Warm sand
+    surfaceBg: "#E9E1D5",
+    compositionClass:
+      "max-h-[94%] max-w-[92%] scale-[1.08] group-hover:scale-[1.15]",
+  },
+  {
+    id: "apparel",
+    title: "Apparel",
+    href: "/collections/apparel",
+    image: "/products/team-crew-tee-white/front.png",
+    imageAlt: "Yonex Pro Team Crew Tee moisture-wicking badminton jersey",
+    // Soft lavender
+    surfaceBg: "#E4DFEC",
+    compositionClass:
+      "max-h-[94%] max-w-[90%] scale-[1.06] group-hover:scale-[1.13]",
   },
   {
     id: "accessories",
-    index: "06",
-    label: "Overgrips, Strings & Bottles",
     title: "Accessories",
     href: "/collections/accessories",
     image: "/products/super-grap-ac102ex-red/front.png",
     imageAlt: "Yonex Super Grap AC102EX tacky badminton overgrip pack",
+    // Muted terracotta
+    surfaceBg: "#DDC4B9",
+    compositionClass:
+      "max-h-[90%] max-w-[86%] scale-[1.04] group-hover:scale-[1.11]",
   },
 ];
 
@@ -91,7 +105,7 @@ export function FindYourGear() {
       const cards = grid.querySelectorAll<HTMLElement>("[data-bento-card]");
       gsap.fromTo(
         cards,
-        { y: 24, opacity: 0 },
+        { y: 18, opacity: 0 },
         {
           y: 0,
           opacity: 1,
@@ -100,7 +114,7 @@ export function FindYourGear() {
           ease: MOTION.gsap.easeOut,
           scrollTrigger: {
             trigger: grid,
-            start: "top 82%",
+            start: "top 88%",
             once: true,
           },
         }
@@ -117,71 +131,96 @@ export function FindYourGear() {
       id="find-your-gear"
       ref={sectionRef}
       data-theme="light"
-      className="relative w-full bg-white text-black studio-grid-light pt-9 sm:pt-11 lg:pt-12 pb-16 sm:pb-20 lg:pb-24"
+      className="relative w-full bg-white text-[#111C28] pt-7 sm:pt-8 lg:pt-9 pb-12 sm:pb-16 lg:pb-18"
     >
       <div className="site-container">
-        {/* Clean Editorial Header */}
-        <div className="grid grid-cols-12 gap-5 sm:gap-6 items-start lg:items-end mb-8 sm:mb-9 lg:mb-10">
-          <div className="col-span-12 lg:col-span-7">
-            <span className="type-label text-black/50 block mb-2.5">
-              SHOP BY CATEGORY · SIX DISCIPLINES
-            </span>
-            <SplitBlurText
-              text="FIND YOUR GEAR"
-              as="h2"
-              className="type-heading text-black"
-            />
-          </div>
-          <div className="col-span-12 lg:col-span-5">
-            <p className="type-body text-black/65 lg:max-w-[46ch] lg:ml-auto">
-              Buy badminton equipment online by discipline: calibrated rackets,
-              indoor court shoes, thermo kit bags, quick-dry apparel, and
-              tournament shuttlecocks.
-            </p>
-          </div>
+        {/* Minimal Editorial Section Heading */}
+        <div className="mb-6 sm:mb-7 lg:mb-8">
+          <span className="type-label text-[#2C4054]/65 block mb-2">
+            SHOP BY CATEGORY
+          </span>
+          <SplitBlurText
+            text="FIND YOUR GEAR"
+            as="h2"
+            className="type-heading text-[#111C28]"
+          />
         </div>
 
-        {/* Balanced 6-Card Grid with Consistent Proportions & Product Focus */}
+        {/* Editorial 3-Column × 2-Row Desktop/Tablet Grid · 2-Column × 3-Row Mobile Grid */}
         <div
           ref={gridRef}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5 lg:gap-6"
         >
           {CATEGORY_CARDS.map((card) => (
             <div key={card.id} data-bento-card className="h-full">
               <TransitionLink
                 href={card.href}
-                className="group h-full rounded-[24px] border border-black/14 bg-white/95 hover:border-black hover:bg-black hover:text-white transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between min-h-[340px] sm:min-h-[365px] lg:min-h-[395px]"
+                className="group flex flex-col h-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#162332] rounded-[20px]"
               >
-                    <div className="flex items-center justify-between">
-                      <span className="type-label opacity-45">{card.index}</span>
-                      <span className="type-label opacity-55">{card.label}</span>
-                    </div>
+                {/* Landscape (~5:3) Studio Canvas with Tonal Background & Directional Key Light */}
+                <div
+                  className="relative aspect-[5/3] w-full rounded-[18px] sm:rounded-[22px] overflow-hidden transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center p-2.5 sm:p-3.5 lg:p-4"
+                  style={{ backgroundColor: card.surfaceBg }}
+                >
+                  {/* Subtle Directional Studio Lighting (Top-Left Key Light + Ground Vignette) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 transition-opacity duration-500 opacity-90 group-hover:opacity-100"
+                    style={{
+                      background: card.isDarkSurface
+                        ? "radial-gradient(ellipse 68% 64% at 24% 18%, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0) 65%), radial-gradient(ellipse 75% 60% at 82% 92%, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0) 65%)"
+                        : "radial-gradient(ellipse 68% 64% at 22% 16%, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0) 64%), radial-gradient(ellipse 75% 58% at 84% 92%, rgba(17,28,40,0.07) 0%, rgba(17,28,40,0) 62%)",
+                    }}
+                  />
 
-                    {/* Uniform Studio Product Frame */}
-                    <div className="h-[190px] sm:h-[215px] my-5 flex items-center justify-center overflow-hidden">
-                      <Image
-                        src={assetUrl(card.image)}
-                        alt={card.imageAlt}
-                        width={360}
-                        height={360}
-                        sizes="(max-width: 640px) 72vw, (max-width: 1024px) 38vw, 260px"
-                        quality={80}
-                        className="max-h-full max-w-[84%] w-auto h-auto object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
-                        loading="lazy"
-                      />
-                    </div>
+                  {/* Natural Studio Ground Contact Shadow */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-[8%] left-1/2 -translate-x-1/2 w-[52%] h-[18px] rounded-full blur-md transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 ${
+                      card.isDarkSurface ? "opacity-55" : "opacity-35"
+                    }`}
+                    style={{
+                      background: card.isDarkSurface
+                        ? "radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0) 75%)"
+                        : "radial-gradient(ellipse at center, rgba(17,28,40,0.34) 0%, rgba(17,28,40,0) 75%)",
+                    }}
+                  />
 
-                    <div className="pt-4 border-t border-current/12 flex items-center justify-between gap-4">
-                      <h3 className="font-semibold text-2xl sm:text-[26px] tracking-[-0.02em]">
-                        {card.title}
-                      </h3>
-                      <span
-                        aria-hidden="true"
-                        className="w-10 h-10 rounded-full border border-black/20 bg-white text-black flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:border-white group-hover:translate-x-0.5 group-hover:-rotate-45"
-                      >
-                        <ArrowRight size={16} strokeWidth={1.75} />
-                      </span>
-                    </div>
+                  <Image
+                    src={assetUrl(card.image)}
+                    alt={card.imageAlt}
+                    width={520}
+                    height={390}
+                    sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 28vw"
+                    quality={86}
+                    className={`relative z-10 w-auto h-auto object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${card.compositionClass}`}
+                    style={{
+                      filter: card.isDarkSurface
+                        ? "drop-shadow(6px 14px 18px rgba(0, 0, 0, 0.45))"
+                        : "drop-shadow(6px 14px 16px rgba(17, 28, 40, 0.16))",
+                    }}
+                    loading="lazy"
+                  />
+                </div>
+
+                {/* Enlarged Bold Category Title & Directional Arrow */}
+                <div className="pt-3 sm:pt-3.5 px-0.5 flex items-center justify-between gap-2">
+                  <h3
+                    className="font-bold text-[15.5px] sm:text-[17px] lg:text-[19px] xl:text-[20px] tracking-[-0.02em] leading-tight text-[#111C28] group-hover:text-[#1E2E3E] transition-colors duration-300"
+                    style={{
+                      fontFamily:
+                        'var(--font-inter-tight), "Inter Tight", sans-serif',
+                    }}
+                  >
+                    {card.title}
+                  </h3>
+                  <ArrowRight
+                    size={18}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                    className="sm:w-[19px] sm:h-[19px] lg:w-5 lg:h-5 shrink-0 text-[#2C4054]/65 group-hover:text-[#111C28] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1"
+                  />
+                </div>
               </TransitionLink>
             </div>
           ))}

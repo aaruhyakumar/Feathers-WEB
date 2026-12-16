@@ -306,7 +306,7 @@ export function EquipmentMaintenanceTab({
                 }
                 className="border border-black/30 rounded-full px-4 py-2.5 bg-white"
               >
-                <option value="racquets">Racquet</option>
+                <option value="racquets">Racket</option>
                 <option value="shoes">Court Footwear</option>
                 <option value="bags">Kit Bag</option>
                 <option value="accessories">Accessory</option>

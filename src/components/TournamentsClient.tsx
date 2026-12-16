@@ -224,7 +224,7 @@ export function TournamentsClient({
 
           <div className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-2">
             <h3 className="text-base font-semibold text-white">
-              Multi-Racquet Bags &amp; Matchday Kit Prep
+              Multi-Racket Bags &amp; Matchday Kit Prep
             </h3>
             <p className="text-xs text-white/65 leading-relaxed">
               Pack spare strung rackets in thermo-lined bays, fresh overgrips,

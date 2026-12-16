@@ -191,23 +191,23 @@ const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
   bags: {
     heading: "Badminton Kit Bag Capacity & Compartment Guide",
     intro:
-      "Choose between compact 4-racquet match duffels, 6-racquet thermo-lined tournament bags, and rigid 9-racquet hard-shell carriers built for travel.",
+      "Choose between compact 4-racket match duffels, 6-racket thermo-lined tournament bags, and rigid 9-racket hard-shell carriers built for travel.",
     links: [
-      { label: "4-Racquet Duffel Bags", href: "/collections/bags?capacity=4" },
-      { label: "6-Racquet Kit Bags", href: "/collections/bags?capacity=6" },
-      { label: "9-Racquet Tour Bags", href: "/collections/bags?capacity=9" },
+      { label: "4-Racket Duffel Bags", href: "/collections/bags?capacity=4" },
+      { label: "6-Racket Kit Bags", href: "/collections/bags?capacity=6" },
+      { label: "9-Racket Tour Bags", href: "/collections/bags?capacity=9" },
       { label: "Thermo Guard Lining", href: "/collections/bags?feature=thermo" },
       { label: "Build Your Court Kit", href: "/court-kit-builder" },
       { label: "Kit Bag Buying Guide", href: "/guides/how-to-choose-a-badminton-kit-bag" },
     ],
     topics: [
       {
-        title: "Choosing Between 4, 6 & 9-Racquet Bags",
-        body: "4-racquet duffels pack streamlined club sessions, 6-racquet bags separate frames from match apparel, and 9-racquet 3-compartment tour bags add thermo protection and dedicated shoe tunnels.",
+        title: "Choosing Between 4, 6 & 9-Racket Bags",
+        body: "4-racket duffels pack streamlined club sessions, 6-racket bags separate frames from match apparel, and 9-racket 3-compartment tour bags add thermo protection and dedicated shoe tunnels.",
       },
       {
         title: "Thermo-Lined & Molded Shell Protection",
-        body: "Thermal foil lining helps shield strung frames against travel heat swings, while molded hard-shell panels guard racquet frames in busy academy kits.",
+        body: "Thermal foil lining helps shield strung frames against travel heat swings, while molded hard-shell panels guard racket frames in busy academy kits.",
       },
     ],
   },

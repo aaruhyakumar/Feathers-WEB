@@ -10,48 +10,51 @@ import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 
-interface EditorialCard {
+interface SubcategoryLink {
+  label: string;
+  href: string;
+}
+
+interface LifestyleCard {
   id: string;
-  plate: string;
-  watermark: string;
-  eyebrow: string;
   title: string;
   description: string;
   ctaLabel: string;
   href: string;
   image: string;
   imageAlt: string;
-  specsLine: string;
+  subcategories: SubcategoryLink[];
 }
 
-const EDITORIAL_CARDS: EditorialCard[] = [
+const LIFESTYLE_CARDS: LifestyleCard[] = [
   {
     id: "kit-bags",
-    plate: "PLATE 01",
-    watermark: "THERMO",
-    eyebrow: "S5 · TOURNAMENT CARRY",
-    title: "Badminton Kit Bags",
+    title: "Carry Your Game",
     description:
-      "Thermo-lined 6- and 9-racquet badminton kit bags with molded shells and isolated shoe tunnels.",
-    ctaLabel: "Shop Kit Bags",
+      "Protect your rackets from heat and keep shoes, shuttles, and court essentials neatly separated.",
+    ctaLabel: "Shop Bags",
     href: "/collections/bags",
     image: "/products/pro-racquet-bag-92429-obsidian/front.png",
-    imageAlt: "Yonex Pro Hard-Shell 92429 9-racquet badminton kit bag",
-    specsLine: "9-RACQUET · THERMO GUARD · MOLDED SHELL",
+    imageAlt: "Yonex Pro Hard-Shell 92429 badminton kit bag",
+    subcategories: [
+      { label: "9-Racket Bags", href: "/collections/bags?series=Pro%209pcs" },
+      { label: "Tournament Bags", href: "/collections/bags?series=Tournament" },
+      { label: "Team Duffels", href: "/collections/bags?series=Duffel" },
+    ],
   },
   {
     id: "apparel",
-    plate: "PLATE 02",
-    watermark: "VERYCOOL",
-    eyebrow: "S5 · COURT APPAREL",
-    title: "Badminton Apparel",
+    title: "Play in Comfort.",
     description:
-      "Moisture-wicking quick-dry badminton jerseys and 3D-ergo court socks built for long rallies.",
+      "Stay cool, dry, and quick on your feet from warm-up rallies to deciding match points.",
     ctaLabel: "Shop Apparel",
     href: "/collections/apparel",
     image: "/products/team-crew-tee-white/front.png",
-    imageAlt: "Yonex Pro Team Crew Tee quick-dry badminton t-shirt",
-    specsLine: "VERYCOOL DRY · 135 GSM · 4-WAY STRETCH",
+    imageAlt: "Yonex Pro Team Crew Tee badminton apparel",
+    subcategories: [
+      { label: "Match Tees", href: "/collections/apparel?series=Tournament%20Wear" },
+      { label: "Court Socks", href: "/collections/apparel?series=Court%20Basics" },
+    ],
   },
 ];
 
@@ -67,7 +70,7 @@ export function BagsAndApparel() {
       const cards = section.querySelectorAll<HTMLElement>("[data-s5-card]");
       gsap.fromTo(
         cards,
-        { y: 36 },
+        { y: 28 },
         {
           y: 0,
           duration: MOTION.durations.reveal,
@@ -75,7 +78,7 @@ export function BagsAndApparel() {
           ease: MOTION.gsap.easeOut,
           scrollTrigger: {
             trigger: section,
-            start: "top 75%",
+            start: "top 78%",
             once: true,
           },
         }
@@ -92,79 +95,90 @@ export function BagsAndApparel() {
       id="bags-and-apparel"
       ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black studio-grid-light section-y border-t border-black/12"
+      className="w-full bg-white text-black py-12 sm:py-14 lg:py-16 border-t border-black/10"
     >
       <div className="site-container">
         {/* Section Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-16 pb-8 border-b border-black/10">
-          <div>
-            <span className="type-label text-black/50 block mb-3">
-              S5 · TOURNAMENT CARRY &amp; MATCH APPAREL
-            </span>
-            <SplitBlurText
-              text="BAGS & APPAREL"
-              as="h2"
-              className="type-display text-black"
-            />
-          </div>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-7 lg:mb-8 pb-5 border-b border-black/10">
+          <SplitBlurText
+            text="BEYOND THE RACKET."
+            as="h2"
+            className="type-heading text-[#111C28] uppercase"
+          />
           <p className="type-body text-black/65 max-w-md">
-            Built for tournament travel and high-humidity match play.
+            Everything you need, on and off the court.
           </p>
         </div>
 
-        {/* Two balanced showcase plates */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
-          {EDITORIAL_CARDS.map((card) => (
-            <div key={card.id} data-s5-card>
+        {/* Two Equal-Height Neutral Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6 items-stretch">
+          {LIFESTYLE_CARDS.map((card) => (
+            <article
+              key={card.id}
+              data-s5-card
+              className="group flex flex-col justify-between h-full rounded-[24px] border border-black/10 bg-[#F7F8FA] text-[#111C28] p-5 sm:p-6 transition-colors duration-300 hover:border-black/25 hover:bg-[#F2F4F7]"
+            >
+              {/* Prominent Product Stage */}
               <TransitionLink
                 href={card.href}
-                className="group flex flex-col justify-between h-full rounded-[24px] border border-black/14 bg-white/95 text-black p-6 sm:p-8 lg:p-10 transition-all duration-300 hover:border-black/40 hover:bg-[#FAFAFA]"
+                className="relative h-[210px] sm:h-[240px] lg:h-[250px] w-full rounded-2xl bg-[#EEF0F3] flex items-center justify-center p-3 overflow-hidden"
               >
-                {/* Top Meta Row */}
-                <div className="flex items-center justify-between gap-4">
-                  <span className="type-label text-black/50">{card.eyebrow}</span>
-                  <span className="type-label text-black/40">{card.plate}</span>
-                </div>
-
-                {/* Studio Product Stage */}
-                <div className="relative h-[250px] sm:h-[320px] flex items-center justify-center my-6 sm:my-8">
-                  <Image
-                    src={assetUrl(card.image)}
-                    alt={card.imageAlt}
-                    width={440}
-                    height={440}
-                    sizes="(max-width: 1024px) 78vw, 420px"
-                    quality={80}
-                    loading="lazy"
-                    className="max-h-full max-w-[82%] w-auto h-auto object-contain product-shadow-light transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
-                  />
-                </div>
-
-                {/* Product Details & Clear Action */}
-                <div className="pt-6 border-t border-black/10 flex flex-col gap-5">
-                  <div className="space-y-2">
-                    <span className="type-label text-black/45 block">
-                      {card.specsLine}
-                    </span>
-                    <h3 className="type-heading text-black">{card.title}</h3>
-                    <p className="type-body text-black/65 line-clamp-2">
-                      {card.description}
-                    </p>
-                  </div>
-
-                  <div>
-                    <span className="inline-flex h-11 items-center gap-3 rounded-full bg-black text-white px-6 type-label transition-transform duration-300 group-hover:bg-black/90">
-                      <span>{card.ctaLabel}</span>
-                      <ArrowRight
-                        size={15}
-                        strokeWidth={1.75}
-                        className="transition-transform duration-300 group-hover:translate-x-1"
-                      />
-                    </span>
-                  </div>
-                </div>
+                <Image
+                  src={assetUrl(card.image)}
+                  alt={card.imageAlt}
+                  width={480}
+                  height={480}
+                  sizes="(max-width: 1024px) 84vw, 440px"
+                  quality={84}
+                  loading="lazy"
+                  className="max-h-[96%] max-w-[94%] w-auto h-auto object-contain product-shadow-light scale-[1.16] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.22]"
+                />
               </TransitionLink>
-            </div>
+
+              {/* Card Info, Subcategory Links & Action */}
+              <div className="pt-4 mt-4 border-t border-black/10 flex flex-col flex-1 justify-between gap-4">
+                <div className="space-y-1.5">
+                  <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#111C28]">
+                    <TransitionLink
+                      href={card.href}
+                      className="hover:opacity-80 transition-opacity"
+                    >
+                      {card.title}
+                    </TransitionLink>
+                  </h3>
+                  <p className="text-sm leading-relaxed text-black/65">
+                    {card.description}
+                  </p>
+                </div>
+
+                {/* Clickable Subcategory Links + Primary Action */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {card.subcategories.map((sub) => (
+                      <TransitionLink
+                        key={sub.href}
+                        href={sub.href}
+                        className="px-3 py-1.5 rounded-full border border-black/15 bg-white text-xs font-medium text-[#111C28] hover:border-black/45 hover:bg-[#E9ECEF] transition-colors whitespace-nowrap"
+                      >
+                        {sub.label}
+                      </TransitionLink>
+                    ))}
+                  </div>
+
+                  <TransitionLink
+                    href={card.href}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#162332] text-white px-5 text-xs font-semibold uppercase tracking-[0.08em] transition-colors duration-300 hover:bg-[#1E2E42] self-start sm:self-auto whitespace-nowrap"
+                  >
+                    <span>{card.ctaLabel}</span>
+                    <ArrowRight
+                      size={14}
+                      strokeWidth={1.75}
+                      className="transition-transform duration-300 group-hover:translate-x-1"
+                    />
+                  </TransitionLink>
+                </div>
+              </div>
+            </article>
           ))}
         </div>
       </div>

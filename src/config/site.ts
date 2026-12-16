@@ -163,7 +163,7 @@ export interface MegaMenuConfig {
 }
 
 export const NAV_ITEMS = [
-  { label: "Racquets", href: "/collections/racquets", megaKey: "racquets" as const },
+  { label: "Rackets", href: "/collections/racquets", megaKey: "racquets" as const },
   { label: "Shoes", href: "/collections/shoes", megaKey: "shoes" as const },
   { label: "Bags", href: "/collections/bags", megaKey: "bags" as const },
   { label: "Shuttlecocks", href: "/collections/accessories?group=Shuttles", megaKey: null },
@@ -181,7 +181,7 @@ export const MORE_NAV_ITEMS = [
 export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> = {
   racquets: {
     key: "racquets",
-    label: "Racquets",
+    label: "Rackets",
     href: "/collections/racquets",
     featuredProductSlug: "astrox-100-zz-kurenai",
     groups: [
@@ -269,7 +269,7 @@ export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> =
       {
         heading: "By Format",
         links: [
-          { label: "9-Racquet Pro Bags", href: "/collections/bags?series=Pro%209pcs" },
+          { label: "9-Racket Pro Bags", href: "/collections/bags?series=Pro%209pcs" },
           { label: "Tournament Rectangular", href: "/collections/bags?series=Tournament" },
           { label: "Team Duffels", href: "/collections/bags?series=Duffel" },
         ],
@@ -277,8 +277,8 @@ export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> =
       {
         heading: "By Capacity",
         links: [
-          { label: "6 Racquets", href: "/collections/bags?capacity=6" },
-          { label: "9 Racquets", href: "/collections/bags?capacity=9" },
+          { label: "6 Rackets", href: "/collections/bags?capacity=6" },
+          { label: "9 Rackets", href: "/collections/bags?capacity=9" },
           { label: "Matchday Carry", href: "/collections/bags?capacity=4" },
         ],
       },

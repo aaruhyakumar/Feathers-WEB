@@ -3,6 +3,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,10 +12,13 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
   Eye,
+  Heart,
+  ImageOff,
   Loader2,
   Pause,
   Play,
@@ -25,6 +29,7 @@ import {
 import { MOTION } from "@/config/site";
 import { formatINR, Product } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
+import { TransitionLink } from "@/components/TransitionLink";
 import { SplitBlurText } from "@/components/reactbits/SplitBlurText";
 import {
   getRunwayItems,
@@ -33,6 +38,13 @@ import {
   RunwayCategoryId,
   RunwayProductItem,
 } from "@/components/runway/runwayData";
+import {
+  AssetBounds,
+  AssetLoadStatus,
+  computeRunwayCardFrame,
+  getCachedAssetStatus,
+  loadAndMeasureAsset,
+} from "@/components/runway/runwayAssets";
 
 const ProductSpotlightModal = dynamic(
   () =>
@@ -73,14 +85,21 @@ export interface CourtRunwaySectionProps {
 export function CourtRunwaySection({
   id = "court-runway",
   theme = "dark",
-  eyebrow = "S2 · 3D EXHIBITION RUNWAY",
+  eyebrow = "",
   title = "Engineered for the Court.",
-  description = "Explore performance rackets, court footwear and essential badminton gear.",
+  description = "Explore badminton equipment built for every aspect of your game.",
   defaultCategory = "rackets",
   showCategoryTabs = true,
 }: CourtRunwaySectionProps) {
   const isDark = theme === "dark";
-  const { reducedMotion, lowPerf, addToBag, cartCount } = useMotionContext();
+  const {
+    reducedMotion,
+    lowPerf,
+    addToBag,
+    cartCount,
+    wishlistSlugs,
+    toggleWishlist,
+  } = useMotionContext();
 
   const [categoryId, setCategoryId] = useState<RunwayCategoryId>(defaultCategory);
   const items = useMemo(() => getRunwayItems(categoryId), [categoryId]);
@@ -90,15 +109,30 @@ export function CourtRunwaySection({
     [categoryId]
   );
 
-  // Ring state & spring refs
-  const [activeIndex, setActiveIndex] = useState(0);
+  // Single source of truth: selected product slug drives viewer, details panel, pricing & variants
+  const [selectedSlug, setSelectedSlug] = useState<string>(
+    () => getRunwayItems(defaultCategory)[0]?.product.slug ?? ""
+  );
+  const activeIndex = useMemo(() => {
+    if (!items.length) return 0;
+    const idx = items.findIndex((item) => item.product.slug === selectedSlug);
+    return idx >= 0 ? idx : 0;
+  }, [items, selectedSlug]);
+
   const [isPlaying, setIsPlaying] = useState(true);
   const [isStageHovered, setIsStageHovered] = useState(false);
   const [isInView, setIsInView] = useState(false);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 760,
+    height: 580,
+  });
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const stageWidthRef = useRef<number>(760);
+  const stageSizeRef = useRef<{ width: number; height: number }>({
+    width: 760,
+    height: 580,
+  });
   const inViewRef = useRef<boolean>(false);
   const wakeAnimRef = useRef<(() => void) | null>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -106,6 +140,7 @@ export function CourtRunwaySection({
   const currentPosRef = useRef<number>(0);
   const velocityRef = useRef<number>(0);
   const activeIndexRef = useRef<number>(0);
+  const itemsRef = useRef<RunwayProductItem[]>(items);
   const pointerTiltRef = useRef<{ x: number; y: number; targetX: number; targetY: number }>({
     x: 0,
     y: 0,
@@ -127,8 +162,14 @@ export function CourtRunwaySection({
   const [colourBySlug, setColourBySlug] = useState<Record<string, number>>({});
   const [sizeBySlug, setSizeBySlug] = useState<Record<string, string>>({});
 
-  // Popups & mobile sheet
-  const [spotlightItem, setSpotlightItem] = useState<RunwayProductItem | null>(null);
+  // Async asset load status & bounding-box metrics keyed by image URL
+  const [assetStateByUrl, setAssetStateByUrl] = useState<
+    Record<string, { status: AssetLoadStatus; bounds: AssetBounds | null }>
+  >({});
+  const [failedThumbKeys, setFailedThumbKeys] = useState<Record<string, boolean>>({});
+
+  // Popups & mobile sheet (store slug rather than stale snapshot)
+  const [spotlightSlug, setSpotlightSlug] = useState<string | null>(null);
   const [spotlightSourceRect, setSpotlightSourceRect] = useState<DOMRect | null>(null);
   const [kitDialogOpen, setKitDialogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -138,6 +179,7 @@ export function CourtRunwaySection({
   const [detailError, setDetailError] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const addResetTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -154,53 +196,146 @@ export function CourtRunwaySection({
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      if (addResetTimerRef.current !== null) {
+        window.clearTimeout(addResetTimerRef.current);
+      }
     };
   }, []);
 
   const activeItem = items[activeIndex] ?? items[0];
   const activeProduct = activeItem?.product;
+  const spotlightItem = useMemo(
+    () =>
+      spotlightSlug
+        ? items.find((item) => item.product.slug === spotlightSlug) ?? null
+        : null,
+    [items, spotlightSlug]
+  );
   const activeColourIdx = activeProduct ? colourBySlug[activeProduct.slug] ?? 0 : 0;
   const activeSize = activeProduct
     ? sizeBySlug[activeProduct.slug] ?? getDefaultSize(activeProduct)
     : "";
 
-  // Smooth category transition: reset ring gently to slot 0
-  const handleSelectCategory = useCallback((nextCat: RunwayCategoryId) => {
-    if (nextCat === categoryId) return;
-    setCategoryId(nextCat);
-    targetPosRef.current = 0;
-    currentPosRef.current = 0;
-    velocityRef.current = 0;
-    activeIndexRef.current = 0;
-    setActiveIndex(0);
-    setDetailError("");
+  const clearAddFeedback = useCallback(() => {
+    if (addResetTimerRef.current !== null) {
+      window.clearTimeout(addResetTimerRef.current);
+      addResetTimerRef.current = null;
+    }
     setDetailAddStatus("idle");
-    wakeAnimRef.current?.();
-  }, [categoryId]);
-
-  const stepRing = useCallback((delta: number) => {
-    targetPosRef.current += delta;
-    wakeAnimRef.current?.();
+    setDetailError("");
   }, []);
 
-  const goToSlot = useCallback((targetSlot: number) => {
-    const curr = targetPosRef.current;
-    const currMod = wrapIndex(Math.round(curr));
-    let diff = targetSlot - currMod;
-    if (diff > ITEM_COUNT / 2) diff -= ITEM_COUNT;
-    if (diff < -ITEM_COUNT / 2) diff += ITEM_COUNT;
-    targetPosRef.current = Math.round(curr) + diff;
-    wakeAnimRef.current?.();
-  }, []);
+  // Preload & measure visual bounding box for every resolved asset in the active category
+  const activeCategoryUrlsKey = useMemo(
+    () =>
+      items
+        .map((item) => {
+          const cIdx = colourBySlug[item.product.slug] ?? 0;
+          return resolveRunwayImage(item.product, cIdx).front || item.displayImage;
+        })
+        .filter(Boolean)
+        .join("|"),
+    [items, colourBySlug]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const urls = activeCategoryUrlsKey ? activeCategoryUrlsKey.split("|") : [];
+
+    urls.forEach((url) => {
+      const cached = getCachedAssetStatus(url);
+      if (cached.status !== "loading") return;
+      void loadAndMeasureAsset(url).then((bounds) => {
+        if (cancelled) return;
+        setAssetStateByUrl((prev) => {
+          const nextStatus: AssetLoadStatus = bounds ? "ready" : "error";
+          const current = prev[url];
+          if (current && current.status === nextStatus) return prev;
+          return {
+            ...prev,
+            [url]: { status: nextStatus, bounds },
+          };
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategoryUrlsKey]);
+
+  // Synchronous category switch: clear stale modals/timers & lock single source of truth to slot 0
+  const handleSelectCategory = useCallback(
+    (nextCat: RunwayCategoryId) => {
+      if (nextCat === categoryId) return;
+      const nextItems = getRunwayItems(nextCat);
+      const firstSlug = nextItems[0]?.product.slug ?? "";
+      targetPosRef.current = 0;
+      currentPosRef.current = 0;
+      velocityRef.current = 0;
+      activeIndexRef.current = 0;
+      cardRefs.current = [];
+      setCategoryId(nextCat);
+      setSelectedSlug(firstSlug);
+      setSpotlightSlug(null);
+      setMobileSheetOpen(false);
+      clearAddFeedback();
+      wakeAnimRef.current?.();
+    },
+    [categoryId, clearAddFeedback]
+  );
+
+  const stepRing = useCallback(
+    (delta: number) => {
+      const currentItems = itemsRef.current;
+      if (!currentItems.length) return;
+      const nextIdx = wrapIndex(activeIndexRef.current + delta, currentItems.length);
+      activeIndexRef.current = nextIdx;
+      const nextSlug = currentItems[nextIdx]?.product.slug;
+      if (nextSlug) {
+        setSelectedSlug(nextSlug);
+      }
+      targetPosRef.current += delta;
+      clearAddFeedback();
+      wakeAnimRef.current?.();
+    },
+    [clearAddFeedback]
+  );
+
+  const goToSlot = useCallback(
+    (targetSlot: number) => {
+      const currentItems = itemsRef.current;
+      if (!currentItems.length) return;
+      const clampedSlot = wrapIndex(targetSlot, currentItems.length);
+      const curr = targetPosRef.current;
+      const currMod = wrapIndex(Math.round(curr), currentItems.length);
+      let diff = clampedSlot - currMod;
+      if (diff > currentItems.length / 2) diff -= currentItems.length;
+      if (diff < -currentItems.length / 2) diff += currentItems.length;
+      targetPosRef.current = Math.round(curr) + diff;
+      activeIndexRef.current = clampedSlot;
+      const nextSlug = currentItems[clampedSlot]?.product.slug;
+      if (nextSlug) {
+        setSelectedSlug(nextSlug);
+      }
+      clearAddFeedback();
+      wakeAnimRef.current?.();
+    },
+    [clearAddFeedback]
+  );
 
   // Track viewport visibility so off-screen 3D sections stay idle cleanly
   useEffect(() => {
     const section = sectionRef.current;
     if (!section || typeof IntersectionObserver === "undefined") {
       inViewRef.current = true;
-      setIsInView(true);
       return;
     }
+    // Synchronize initial visibility synchronously on mount so immediate clicks before IO callback never stall
+    const rect = section.getBoundingClientRect();
+    const initialVisible = rect.top < window.innerHeight + 220 && rect.bottom > -220;
+    inViewRef.current = initialVisible;
+
     const io = new IntersectionObserver(
       (entries) => {
         const visible = entries.some((entry) => entry.isIntersecting);
@@ -216,18 +351,26 @@ export function CourtRunwaySection({
     return () => io.disconnect();
   }, []);
 
-  // Measure stage container width on resize instead of every rAF frame
+  // Measure live stage dimensions (width + height) on mount and resize
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    stageWidthRef.current = stage.clientWidth || 760;
+    const syncSize = (w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      stageSizeRef.current = { width: w, height: h };
+      setStageSize((prev) =>
+        Math.abs(prev.width - w) < 1 && Math.abs(prev.height - h) < 1
+          ? prev
+          : { width: w, height: h }
+      );
+      wakeAnimRef.current?.();
+    };
+    syncSize(stage.clientWidth || 760, stage.clientHeight || 580);
+
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        if (entry.contentRect.width > 0) {
-          stageWidthRef.current = entry.contentRect.width;
-          wakeAnimRef.current?.();
-        }
+        syncSize(entry.contentRect.width, entry.contentRect.height);
       }
     });
     ro.observe(stage);
@@ -241,7 +384,7 @@ export function CourtRunwaySection({
       !isPlaying ||
       isStageHovered ||
       isDraggingUI ||
-      Boolean(spotlightItem) ||
+      Boolean(spotlightSlug) ||
       kitDialogOpen ||
       mobileSheetOpen ||
       reducedMotion
@@ -250,8 +393,7 @@ export function CourtRunwaySection({
     }
 
     const interval = window.setInterval(() => {
-      targetPosRef.current += 1;
-      wakeAnimRef.current?.();
+      stepRing(1);
     }, AUTOPLAY_MS);
 
     return () => window.clearInterval(interval);
@@ -260,14 +402,18 @@ export function CourtRunwaySection({
     isPlaying,
     isStageHovered,
     isDraggingUI,
-    spotlightItem,
+    spotlightSlug,
     kitDialogOpen,
     mobileSheetOpen,
     reducedMotion,
+    stepRing,
   ]);
 
-  // Demand-driven 60fps-normalized spring physics + 3D depth layout (pauses when off-screen or settled)
-  useEffect(() => {
+  // Synchronous pre-paint layout & demand-driven 60fps-normalized 3D ring physics
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+    cardRefs.current.length = items.length;
+
     let rafId = 0;
     let running = false;
     let lastTime = performance.now();
@@ -277,18 +423,23 @@ export function CourtRunwaySection({
       const dt = Math.min(2.5, Math.max(0.25, (now - lastTime) / 16.6667));
       lastTime = now;
 
-      const stageWidth = stageWidthRef.current || 760;
+      const count = Math.max(1, items.length);
+      const { width: stageWidth, height: stageHeight } = stageSizeRef.current;
       const isCompact = stageWidth < 640;
-      const radiusX = isCompact ? stageWidth * 0.34 : Math.min(320, stageWidth * 0.36);
+      const maxCardHalfW = (isCompact ? 112 : 176) * 0.84;
+      const safeMaxRadius = Math.max(82, stageWidth / 2 - maxCardHalfW - 14);
+      const radiusX = isCompact
+        ? Math.min(stageWidth * 0.32, safeMaxRadius)
+        : Math.min(340, stageWidth * 0.36, safeMaxRadius);
 
-      if (reducedMotion) {
+      if (reducedMotion || !inViewRef.current) {
         currentPosRef.current = targetPosRef.current;
         velocityRef.current = 0;
         pointerTiltRef.current.x = 0;
         pointerTiltRef.current.y = 0;
       } else {
-        const stiffness = 0.145;
-        const damping = Math.pow(0.78, dt);
+        const stiffness = 0.165;
+        const damping = Math.pow(0.76, dt);
         const force = (targetPosRef.current - currentPosRef.current) * stiffness * dt;
         velocityRef.current = (velocityRef.current + force) * damping;
         currentPosRef.current += velocityRef.current * dt;
@@ -300,36 +451,32 @@ export function CourtRunwaySection({
           (pointerTiltRef.current.targetY - pointerTiltRef.current.y) * tiltStep;
       }
 
-      const nearest = wrapIndex(Math.round(currentPosRef.current));
-      if (nearest !== activeIndexRef.current) {
-        activeIndexRef.current = nearest;
-        setActiveIndex(nearest);
-      }
+      const maxBackLift = Math.min(16, Math.max(6, (stageHeight - 400) * 0.08));
 
-      for (let i = 0; i < ITEM_COUNT; i++) {
+      for (let i = 0; i < count; i++) {
         const el = cardRefs.current[i];
         if (!el) continue;
 
-        let delta = (i - currentPosRef.current) % ITEM_COUNT;
-        if (delta > ITEM_COUNT / 2) delta -= ITEM_COUNT;
-        if (delta < -ITEM_COUNT / 2) delta += ITEM_COUNT;
-        if (delta > ITEM_COUNT / 2) delta -= ITEM_COUNT;
+        let delta = (i - currentPosRef.current) % count;
+        if (delta > count / 2) delta -= count;
+        if (delta < -count / 2) delta += count;
+        if (delta > count / 2) delta -= count;
 
-        const angle = delta * ((Math.PI * 2) / ITEM_COUNT);
+        const angle = delta * ((Math.PI * 2) / count);
         const x = Math.sin(angle) * radiusX;
-        const cosZ = Math.cos(angle); // +1 front center, -1 back
-        const depthNorm = (cosZ + 1) / 2; // 0..1
+        const cosZ = Math.cos(angle);
+        const depthNorm = (cosZ + 1) / 2;
 
-        const scale = 0.50 + 0.50 * depthNorm;
-        const opacity = 0.18 + 0.82 * Math.pow(depthNorm, 1.35);
-        const yOffset = (1 - depthNorm) * -26;
+        const scale = 0.50 + 0.54 * depthNorm;
+        const opacity = 0.22 + 0.78 * Math.pow(depthNorm, 1.3);
+        const yOffset = (1 - depthNorm) * -maxBackLift;
         const rotateY = -Math.sin(angle) * 20 + (depthNorm > 0.88 ? pointerTiltRef.current.x * 7 : 0);
         const rotateX = depthNorm > 0.88 ? -pointerTiltRef.current.y * 5 : 0;
         const blurPx =
-          reducedMotion || lowPerf || isCompact ? 0 : Math.max(0, (1 - depthNorm) * 5.2);
+          reducedMotion || lowPerf || isCompact ? 0 : Math.max(0, (1 - depthNorm) * 4.2);
         const zIndex = Math.round(depthNorm * 40);
 
-        el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${yOffset.toFixed(2)}px), ${(cosZ * 140).toFixed(1)}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateX(${rotateX.toFixed(2)}deg)`;
+        el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${yOffset.toFixed(2)}px), ${(cosZ * 165).toFixed(1)}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateX(${rotateX.toFixed(2)}deg)`;
         el.style.opacity = opacity.toFixed(3);
         el.style.filter = blurPx > 0.25 ? `blur(${blurPx.toFixed(2)}px)` : "none";
         el.style.zIndex = String(zIndex);
@@ -341,9 +488,10 @@ export function CourtRunwaySection({
         Math.abs(pointerTiltRef.current.targetY - pointerTiltRef.current.y);
       const settled =
         reducedMotion ||
+        !inViewRef.current ||
         (posDiff < 0.0006 && Math.abs(velocityRef.current) < 0.0006 && tiltDiff < 0.002);
 
-      if (!settled && inViewRef.current && document.visibilityState === "visible") {
+      if (!settled && document.visibilityState === "visible") {
         rafId = window.requestAnimationFrame(applyTransforms);
       } else {
         running = false;
@@ -351,7 +499,7 @@ export function CourtRunwaySection({
     };
 
     const wake = () => {
-      if (!running && (inViewRef.current || reducedMotion)) {
+      if (!running) {
         running = true;
         lastTime = performance.now();
         rafId = window.requestAnimationFrame(applyTransforms);
@@ -373,7 +521,12 @@ export function CourtRunwaySection({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [items, reducedMotion, lowPerf]);
+  }, [items, categoryId, stageSize.width, stageSize.height, reducedMotion, lowPerf]);
+
+  // Sync ref when activeIndex updates cleanly outside rAF
+  useLayoutEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   // Pointer drag / swipe handlers
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -407,6 +560,11 @@ export function CourtRunwaySection({
     }
     dragRef.current.lastX = e.clientX;
     targetPosRef.current = dragRef.current.startPos - dx / 185;
+    const dragSlot = wrapIndex(Math.round(targetPosRef.current), items.length);
+    const dragSlug = items[dragSlot]?.product.slug;
+    if (dragSlug && dragSlug !== selectedSlug) {
+      setSelectedSlug(dragSlug);
+    }
     wakeAnimRef.current?.();
   };
 
@@ -415,6 +573,12 @@ export function CourtRunwaySection({
     dragRef.current.active = false;
     setIsDraggingUI(false);
     targetPosRef.current = Math.round(targetPosRef.current);
+    const snapSlot = wrapIndex(Math.round(targetPosRef.current), items.length);
+    const snapSlug = items[snapSlot]?.product.slug;
+    if (snapSlug) {
+      setSelectedSlug(snapSlug);
+    }
+    wakeAnimRef.current?.();
   };
 
   const handleStagePointerLeave = () => {
@@ -428,13 +592,15 @@ export function CourtRunwaySection({
 
   const openSpotlightFor = (idx: number) => {
     if (dragRef.current.moved) return;
-    if (idx !== activeIndex) {
+    const targetItem = items[idx];
+    if (!targetItem) return;
+    if (targetItem.product.slug !== selectedSlug) {
       goToSlot(idx);
       return;
     }
     const cardEl = cardRefs.current[idx];
     setSpotlightSourceRect(cardEl ? cardEl.getBoundingClientRect() : null);
-    setSpotlightItem(items[idx] ?? null);
+    setSpotlightSlug(targetItem.product.slug);
   };
 
   const handleStageKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -452,7 +618,7 @@ export function CourtRunwaySection({
     }
   };
 
-  // Add active product from Product Details panel
+  // Add active product deterministically from Single Source of Truth (zero timer closure drift)
   const handleDetailAddToCart = () => {
     if (!activeProduct) return;
     const sizeObj =
@@ -463,26 +629,29 @@ export function CourtRunwaySection({
       return;
     }
     setDetailError("");
-    setDetailAddStatus("adding");
 
     const colourObj = activeProduct.colours[activeColourIdx] ?? activeProduct.colours[0];
     const resolved = resolveRunwayImage(activeProduct, activeColourIdx);
 
-    window.setTimeout(() => {
-      addToBag({
-        slug: activeProduct.slug,
-        name: activeProduct.name,
-        brand: activeProduct.brand,
-        price: activeProduct.price,
-        image: resolved.front || activeItem.displayImage,
-        size: sizeObj.label,
-        colour: colourObj?.name ?? "Standard",
-        quantity: 1,
-      });
-      setDetailAddStatus("success");
-      showToast(`Added ${activeProduct.name} (${sizeObj.label}) to Your Court Kit`);
-      window.setTimeout(() => setDetailAddStatus("idle"), 1600);
-    }, 220);
+    addToBag({
+      slug: activeProduct.slug,
+      name: activeProduct.name,
+      brand: activeProduct.brand,
+      price: activeProduct.price,
+      image: resolved.front || activeItem.displayImage,
+      size: sizeObj.label,
+      colour: colourObj?.name ?? "Standard",
+      quantity: 1,
+    });
+    setDetailAddStatus("success");
+    showToast(`Added ${activeProduct.name} (${sizeObj.label}) to Your Court Kit`);
+    if (addResetTimerRef.current !== null) {
+      window.clearTimeout(addResetTimerRef.current);
+    }
+    addResetTimerRef.current = window.setTimeout(() => {
+      setDetailAddStatus("idle");
+      addResetTimerRef.current = null;
+    }, 1600);
   };
 
   if (!activeProduct) return null;
@@ -499,55 +668,52 @@ export function CourtRunwaySection({
       ref={sectionRef}
       id={id}
       data-theme={theme}
-      className={`relative w-full overflow-hidden py-20 lg:py-28 border-t ${
-        isDark
-          ? "bg-[#050608] text-white border-white/12"
-          : "bg-white text-black border-black/12"
-      }`}
-    >
-      {/* Subtle architectural grid + ambient studio glow */}
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 pointer-events-none ${
-          isDark ? "studio-grid-dark opacity-70" : "studio-grid-light"
+      className={`relative w-full overflow-hidden scroll-mt-24 py-14 sm:py-16 lg:py-20 ${isDark
+        ? "bg-[#1B1F24] text-white"
+        : "bg-white text-black border-t border-black/10"
         }`}
-      />
-      {isDark && (
+    >
+      {/* Clean studio lighting on matte graphite (or subtle light background grid for light bands) */}
+      {isDark ? (
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "radial-gradient(ellipse 70% 55% at 38% 42%, rgba(255,255,255,0.08) 0%, rgba(16,18,24,0.4) 45%, rgba(5,6,8,0.96) 80%)",
+              "radial-gradient(ellipse 75% 60% at 38% 45%, rgba(255,255,255,0.08) 0%, rgba(36,42,50,0.45) 48%, rgba(21,25,30,0.92) 100%)",
           }}
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none studio-grid-light opacity-50"
         />
       )}
 
       <div className="site-container relative z-10">
         {/* Top Editorial Header & Category Selectors */}
         <div
-          className={`flex flex-col gap-8 pb-8 border-b ${
-            isDark ? "border-white/12" : "border-black/10"
-          }`}
+          className={`flex flex-col gap-5 pb-6 border-b ${isDark ? "border-white/10" : "border-black/10"
+            }`}
         >
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <span
-                className={`type-label block mb-3 ${
-                  isDark ? "text-white/55" : "text-black/55"
-                }`}
-              >
-                {eyebrow}
-              </span>
+              {eyebrow && (
+                <span
+                  className={`text-[11px] font-semibold uppercase tracking-[0.18em] block mb-2.5 ${isDark ? "text-white/60" : "text-black/55"
+                    }`}
+                >
+                  {eyebrow}
+                </span>
+              )}
               <SplitBlurText
                 text={title}
                 as="h2"
                 className={`type-heading ${isDark ? "text-white" : "text-black"}`}
               />
               <p
-                className={`type-body mt-3 max-w-xl ${
-                  isDark ? "text-white/70" : "text-black/70"
-                }`}
+                className={`type-body mt-3 max-w-xl ${isDark ? "text-[#CBD5E1]" : "text-black/70"
+                  }`}
               >
                 {description}
               </p>
@@ -558,18 +724,16 @@ export function CourtRunwaySection({
               <button
                 type="button"
                 onClick={() => setKitDialogOpen(true)}
-                className={`px-5 py-3 rounded-full border transition-colors inline-flex items-center gap-2.5 type-label ${
-                  isDark
-                    ? "border-white/25 bg-white/[0.04] text-white hover:bg-white hover:text-black"
-                    : "border-black bg-white text-black hover:bg-black hover:text-white"
-                }`}
+                className={`h-11 px-5 rounded-full border transition-colors inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.1em] ${isDark
+                  ? "border-white/18 bg-[#252B33] text-white hover:bg-white hover:text-[#111C28]"
+                  : "border-black bg-white text-black hover:bg-black hover:text-white"
+                  }`}
               >
                 <ShoppingBag size={15} />
                 <span>Your Court Kit</span>
                 <span
-                  className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
-                    isDark ? "bg-white text-black" : "bg-black text-white"
-                  }`}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${isDark ? "bg-white text-[#111C28]" : "bg-black text-white"
+                    }`}
                 >
                   {cartCount}
                 </span>
@@ -582,7 +746,7 @@ export function CourtRunwaySection({
             <div
               role="tablist"
               aria-label="Equipment categories"
-              className="flex flex-wrap items-center justify-between gap-4"
+              className="flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex flex-wrap items-center gap-2.5">
                 {RUNWAY_CATEGORIES.map((cat) => {
@@ -594,15 +758,14 @@ export function CourtRunwaySection({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => handleSelectCategory(cat.id)}
-                      className={`h-11 px-6 rounded-full border type-label transition-all duration-300 ${
-                        selected
-                          ? isDark
-                            ? "bg-white text-black border-white font-semibold"
-                            : "bg-black text-white border-black font-semibold"
-                          : isDark
-                          ? "bg-transparent text-white/75 border-white/20 hover:border-white/55 hover:text-white"
+                      className={`h-10 sm:h-11 px-5 sm:px-6 rounded-full border text-xs font-semibold uppercase tracking-[0.1em] transition-all duration-300 ${selected
+                        ? isDark
+                          ? "bg-white text-[#111C28] border-white shadow-sm"
+                          : "bg-[#162332] text-white border-[#162332]"
+                        : isDark
+                          ? "bg-[#232830]/80 text-white/75 border-white/15 hover:border-white/40 hover:text-white"
                           : "bg-white text-black/75 border-black/20 hover:border-black hover:text-black"
-                      }`}
+                        }`}
                     >
                       {cat.label}
                     </button>
@@ -611,26 +774,23 @@ export function CourtRunwaySection({
               </div>
 
               <span
-                className={`font-mono text-[11px] uppercase tracking-[0.14em] hidden md:inline ${
-                  isDark ? "text-white/50" : "text-black/55"
-                }`}
+                className={`text-xs font-medium hidden md:inline ${isDark ? "text-white/55" : "text-black/55"
+                  }`}
               >
-                {activeCategory.eyebrow} · 06 MODELS
+                {activeCategory.tagline}
               </span>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-4">
               <span
-                className={`font-mono text-[11px] uppercase tracking-[0.14em] ${
-                  isDark ? "text-white/55" : "text-black/60"
-                }`}
+                className={`text-xs font-semibold uppercase tracking-[0.14em] ${isDark ? "text-white/60" : "text-black/60"
+                  }`}
               >
-                {activeCategory.eyebrow} · 06 MODELS
+                {activeCategory.label}
               </span>
               <span
-                className={`font-mono text-[11px] uppercase tracking-[0.14em] hidden sm:inline ${
-                  isDark ? "text-white/45" : "text-black/55"
-                }`}
+                className={`text-xs font-medium hidden sm:inline ${isDark ? "text-white/50" : "text-black/55"
+                  }`}
               >
                 {activeCategory.tagline}
               </span>
@@ -638,16 +798,16 @@ export function CourtRunwaySection({
           )}
         </div>
 
-        {/* Main Split Exhibition: Left 3D Ring Stage + Right Product Details */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 pt-8 lg:pt-12 items-stretch">
-          {/* Left: 6-Position 3D Rotating Ring */}
-          <div className="lg:col-span-7 xl:col-span-8 flex flex-col">
+        {/* Main Split Exhibition: 65:35 Equal-Height Shared Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 pt-6 lg:pt-8 items-stretch">
+          {/* Left (65%): 6-Position 3D Rotating Ring */}
+          <div className="min-w-0 flex flex-col">
             <div
               ref={stageRef}
               tabIndex={0}
               role="region"
               aria-roledescription="3D product ring"
-              aria-label={`${activeCategory.label} 3D runway showcase`}
+              aria-label={`${activeCategory.label} 3D showcase`}
               data-cursor="drag"
               onKeyDown={handleStageKeyDown}
               onPointerDown={handleStagePointerDown}
@@ -655,19 +815,32 @@ export function CourtRunwaySection({
               onPointerUp={handleStagePointerUp}
               onPointerLeave={handleStagePointerLeave}
               onMouseEnter={() => setIsStageHovered(true)}
-              className={`relative w-full h-[460px] sm:h-[540px] lg:h-[620px] rounded-[24px] border overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing ${
-                isDark
-                  ? "border-white/12 bg-gradient-to-b from-[#0E1015] via-[#07080B] to-[#040507] focus-visible:outline-white"
-                  : "border-black/15 bg-gradient-to-b from-[#F9FAFB] via-[#FFFFFF] to-[#F1F3F6] focus-visible:outline-black"
-              }`}
+              className={`relative w-full h-[480px] sm:h-[530px] lg:h-[580px] rounded-[24px] sm:rounded-[32px] border overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing ${isDark
+                ? "border-white/10 bg-gradient-to-b from-[#2A3038] via-[#21262D] to-[#171B20] focus-visible:outline-white shadow-[0_24px_60px_rgba(0,0,0,0.28)]"
+                : "border-black/12 bg-gradient-to-b from-[#F9FAFB] via-[#FFFFFF] to-[#F1F3F6] focus-visible:outline-black"
+                }`}
               style={{ perspective: "1200px" }}
             >
-              {/* Cinematic rim lighting + spotlight cone */}
+              {/* Architectural studio key light + rim glow behind active frame */}
               {isDark ? (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 studio-spotlight-cone pointer-events-none"
-                />
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background:
+                        "radial-gradient(ellipse 68% 72% at 50% 40%, rgba(255,255,255,0.16) 0%, rgba(226,232,240,0.06) 40%, rgba(23,27,32,0) 76%)",
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[420px] h-[360px] rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        "radial-gradient(circle, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0) 70%)",
+                    }}
+                  />
+                </>
               ) : (
                 <div
                   aria-hidden="true"
@@ -678,132 +851,163 @@ export function CourtRunwaySection({
                   }}
                 />
               )}
-              {/* Controlled exhibition pedestal floor & reflection */}
+              {/* Grounded pedestal reflection */}
               <div
                 aria-hidden="true"
-                className="absolute left-1/2 bottom-8 -translate-x-1/2 w-[72%] h-[58px] rounded-full pointer-events-none"
+                className="absolute left-1/2 bottom-9 -translate-x-1/2 w-[68%] h-[46px] rounded-full pointer-events-none"
                 style={{
                   background: isDark
-                    ? "radial-gradient(ellipse at center, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 45%, rgba(0,0,0,0) 72%)"
-                    : "radial-gradient(ellipse at center, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.05) 45%, rgba(0,0,0,0) 72%)",
+                    ? "radial-gradient(ellipse at center, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 45%, rgba(0,0,0,0) 75%)"
+                    : "radial-gradient(ellipse at center, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.04) 45%, rgba(0,0,0,0) 75%)",
                 }}
               />
 
-              {/* Top Stage Meta Strip */}
-              <div className="relative z-40 flex items-center justify-between px-6 pt-5 pointer-events-none">
+              {/* Top Interactive Discovery Bar */}
+              <div className="relative z-40 flex items-center justify-between px-5 sm:px-7 pt-5 pointer-events-none">
                 <span
-                  className={`font-mono text-[11px] uppercase tracking-[0.16em] ${
-                    isDark ? "text-white/60" : "text-black/60"
-                  }`}
+                  className={`inline-flex items-center gap-2 text-xs font-medium px-3 py-1 rounded-full backdrop-blur-sm border ${isDark
+                    ? "bg-[#181C21]/70 border-white/12 text-white/75"
+                    : "bg-white/80 border-black/10 text-black/65"
+                    }`}
                 >
-                  {String(activeIndex + 1).padStart(2, "0")} / 06 · DRAG OR SWIPE
+                  Drag to rotate · Click to focus
                 </span>
                 <span
-                  className={`font-mono text-[11px] uppercase tracking-[0.16em] hidden sm:inline ${
-                    isDark ? "text-white/60" : "text-black/60"
-                  }`}
+                  className={`text-xs font-medium hidden sm:inline ${isDark ? "text-white/55" : "text-black/55"
+                    }`}
                 >
-                  {activeProduct.series}
+                  {activeProduct.brand} · {activeProduct.name}
                 </span>
               </div>
 
-              {/* 3D Ring Cards */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={categoryId}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: reducedMotion ? 0.05 : 0.28 }}
-                  className="absolute inset-0"
-                  style={{ transformStyle: "preserve-3d" }}
-                >
-                  {items.map((item, idx) => {
-                    const isCenter = idx === activeIndex;
-                    const cIdx = colourBySlug[item.product.slug] ?? 0;
-                    const imgSrc =
-                      resolveRunwayImage(item.product, cIdx).front ||
-                      item.displayImage;
-                    const isShoe = item.categoryId === "footwear";
-                    const isRacket = item.product.category === "racquets";
+              {/* 3D Ring Cards (mounted synchronously with category so useLayoutEffect always applies exact 3D transforms) */}
+              <div
+                key={categoryId}
+                className="absolute inset-0"
+                style={{ transformStyle: "preserve-3d" }}
+              >
+                {items.map((item, idx) => {
+                  const isCenter = idx === activeIndex;
+                  const cIdx = colourBySlug[item.product.slug] ?? 0;
+                  const imgSrc =
+                    resolveRunwayImage(item.product, cIdx).front ||
+                    item.displayImage;
+                  const cached = getCachedAssetStatus(imgSrc);
+                  const tracked = assetStateByUrl[imgSrc];
+                  const assetStatus =
+                    !imgSrc
+                      ? "error"
+                      : cached.status !== "loading"
+                        ? cached.status
+                        : tracked?.status ?? "loading";
+                  const assetBounds = cached.bounds ?? tracked?.bounds ?? null;
+                  const frame = computeRunwayCardFrame({
+                    stageWidth: stageSize.width,
+                    stageHeight: stageSize.height,
+                    categoryId,
+                    productCategory: item.product.category,
+                    bounds: assetBounds,
+                  });
+                  const isRacket = item.product.category === "racquets";
 
-                    return (
-                      <button
-                        key={item.product.slug}
-                        ref={(el) => {
-                          cardRefs.current[idx] = el;
-                        }}
-                        type="button"
-                        onClick={() => openSpotlightFor(idx)}
-                        data-cursor={isCenter ? "view" : "drag"}
-                        aria-label={
-                          isCenter
-                            ? `View Product: ${item.product.name}`
-                            : `Focus ${item.product.name}`
-                        }
-                        className={`absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-1.5 cursor-pointer focus:outline-none ${
-                          isShoe
-                            ? "w-[240px] sm:w-[300px] h-[220px] sm:h-[250px]"
-                            : isRacket
-                            ? "w-[225px] sm:w-[275px] lg:w-[310px] h-[310px] sm:h-[380px] lg:h-[440px]"
-                            : "w-[200px] sm:w-[250px] h-[280px] sm:h-[340px]"
-                        }`}
-                        style={{
-                          transformStyle: "preserve-3d",
-                          willChange: "transform, opacity, filter",
-                        }}
-                      >
-                        <Image
-                          src={imgSrc}
-                          alt={`${item.product.brand} ${item.product.name} — ${item.product.specs.weight} ${item.product.specs.balance}`}
-                          width={isRacket ? 480 : 380}
-                          height={isRacket ? 640 : 380}
-                          sizes={
-                            isRacket
-                              ? "(max-width: 640px) 260px, 380px"
-                              : "(max-width: 640px) 220px, 280px"
-                          }
-                          quality={84}
-                          draggable={false}
-                          loading="lazy"
-                          className={`${
-                            isRacket ? "max-h-[90%]" : "max-h-[82%]"
-                          } max-w-full w-auto h-auto object-contain pointer-events-none ${
-                            isDark
-                              ? "drop-shadow-[0_24px_30px_rgba(0,0,0,0.9)]"
-                              : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
-                          }`}
-                        />
-                        {isCenter && (
-                          <span
-                            className={`mt-1.5 px-3.5 py-1 rounded-full border type-label backdrop-blur-sm ${
-                              isDark
-                                ? "bg-black/80 border-white/25 text-white"
-                                : "bg-black text-white border-black"
+                  return (
+                    <button
+                      key={`${categoryId}:${item.product.slug}`}
+                      ref={(el) => {
+                        cardRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      onClick={() => openSpotlightFor(idx)}
+                      data-cursor={isCenter ? "view" : "drag"}
+                      data-product-slug={item.product.slug}
+                      aria-label={
+                        isCenter
+                          ? `View Product: ${item.product.name}`
+                          : `Focus ${item.product.name}`
+                      }
+                      className="absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
+                      style={{
+                        width: `${frame.boxWidth}px`,
+                        height: `${frame.boxHeight}px`,
+                        transformStyle: "preserve-3d",
+                        willChange: "transform, opacity, filter",
+                      }}
+                    >
+                      {assetStatus === "error" || !imgSrc ? (
+                        <div
+                          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center gap-2 p-4 text-center ${isDark
+                            ? "border-white/15 bg-[#262C35]/90 text-white/80"
+                            : "border-black/15 bg-white/95 text-black/80"
                             }`}
-                          >
-                            View Product
+                        >
+                          <ImageOff size={22} className="opacity-60" />
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
+                            {item.product.brand}
                           </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              </AnimatePresence>
+                          <span className="text-xs font-medium leading-snug line-clamp-2">
+                            {item.product.name}
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          className="relative w-full h-full flex items-center justify-center"
+                          style={{
+                            transform: `translate(${frame.offsetXPercent}%, ${frame.offsetYPercent}%)`,
+                          }}
+                        >
+                          {assetStatus === "loading" && (
+                            <div
+                              aria-label="Loading model"
+                              className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                            >
+                              <Loader2
+                                size={22}
+                                className={`animate-spin ${isDark ? "text-white/55" : "text-black/45"
+                                  }`}
+                              />
+                            </div>
+                          )}
+                          <Image
+                            key={`${item.product.slug}:${imgSrc}`}
+                            src={imgSrc}
+                            alt={`${item.product.brand} ${item.product.name} — ${item.product.specs.weight} ${item.product.specs.balance}`}
+                            width={isRacket ? 520 : 440}
+                            height={isRacket ? 680 : 440}
+                            sizes={`${Math.max(180, frame.boxWidth)}px`}
+                            quality={85}
+                            draggable={false}
+                            loading="eager"
+                            onError={() => {
+                              setAssetStateByUrl((prev) => ({
+                                ...prev,
+                                [imgSrc]: { status: "error", bounds: null },
+                              }));
+                            }}
+                            className={`max-h-full max-w-full w-auto h-auto object-contain pointer-events-none transition-opacity duration-200 ${assetStatus === "loading" ? "opacity-0" : "opacity-100"
+                              } ${isDark
+                                ? "drop-shadow-[0_26px_32px_rgba(0,0,0,0.75)]"
+                                : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
+                              }`}
+                          />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-              {/* Bottom Ring Controls: Prev/Next + 6-Position Progress + Play/Pause */}
+              {/* Bottom Ring Controls: Prev/Next + Play/Pause + Position Selector */}
               <div className="absolute bottom-5 left-5 right-5 z-40 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     data-ring-control
                     onClick={() => stepRing(-1)}
-                    aria-label="Previous product"
-                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${
-                      isDark
-                        ? "border-white/25 bg-black/70 text-white hover:bg-white hover:text-black"
-                        : "border-black bg-white/90 text-black hover:bg-black hover:text-white"
-                    }`}
+                    aria-label="Previous racket"
+                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
+                      ? "border-white/20 bg-[#181C21]/85 text-white hover:bg-white hover:text-[#111C28]"
+                      : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
+                      }`}
                   >
                     <ChevronLeft size={16} />
                   </button>
@@ -811,12 +1015,11 @@ export function CourtRunwaySection({
                     type="button"
                     data-ring-control
                     onClick={() => stepRing(1)}
-                    aria-label="Next product"
-                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${
-                      isDark
-                        ? "border-white/25 bg-black/70 text-white hover:bg-white hover:text-black"
-                        : "border-black bg-white/90 text-black hover:bg-black hover:text-white"
-                    }`}
+                    aria-label="Next racket"
+                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
+                      ? "border-white/20 bg-[#181C21]/85 text-white hover:bg-white hover:text-[#111C28]"
+                      : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
+                      }`}
                   >
                     <ChevronRight size={16} />
                   </button>
@@ -824,26 +1027,42 @@ export function CourtRunwaySection({
                     type="button"
                     data-ring-control
                     onClick={() => setIsPlaying((p) => !p)}
-                    aria-label={isPlaying ? "Pause rotation" : "Play rotation"}
-                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${
-                      isDark
-                        ? "border-white/25 bg-black/70 text-white hover:bg-white hover:text-black"
-                        : "border-black bg-white/90 text-black hover:bg-black hover:text-white"
-                    }`}
+                    aria-label={isPlaying ? "Pause rotation" : "Auto-rotate showcase"}
+                    className={`h-10 px-3.5 rounded-full border transition-colors inline-flex items-center gap-1.5 text-xs font-medium backdrop-blur-sm ${isDark
+                      ? "border-white/20 bg-[#181C21]/85 text-white/90 hover:bg-white hover:text-[#111C28]"
+                      : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
+                      }`}
                   >
-                    {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                    {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                    <span className="hidden sm:inline">
+                      {isPlaying ? "Pause" : "Spin"}
+                    </span>
                   </button>
                 </div>
 
-                {/* 6-Position Progress Indicator */}
+                {/* Quick 3D Inspect Trigger */}
+                <button
+                  type="button"
+                  data-ring-control
+                  onClick={() => openSpotlightFor(activeIndex)}
+                  aria-label={`Inspect ${activeProduct.name} in 3D`}
+                  className={`hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-full border text-xs font-semibold uppercase tracking-[0.1em] backdrop-blur-sm transition-colors ${isDark
+                    ? "bg-[#181C21]/90 border-white/20 text-white hover:bg-white hover:text-[#111C28]"
+                    : "bg-white/95 border-black/20 text-black hover:bg-[#162332] hover:text-white"
+                    }`}
+                >
+                  <Eye size={13} />
+                  <span>Quick 3D View</span>
+                </button>
+
+                {/* Position Dots */}
                 <div
                   role="tablist"
-                  aria-label="Runway ring positions"
-                  className={`flex items-center gap-1.5 sm:gap-2 border rounded-full px-3 py-2 backdrop-blur-sm ${
-                    isDark
-                      ? "bg-black/65 border-white/15"
-                      : "bg-white/90 border-black/20"
-                  }`}
+                  aria-label="Showcase products"
+                  className={`flex items-center gap-1.5 sm:gap-2 border rounded-full px-3.5 py-2.5 backdrop-blur-sm ${isDark
+                    ? "bg-[#181C21]/85 border-white/15"
+                    : "bg-white/95 border-black/15"
+                    }`}
                 >
                   {items.map((item, idx) => {
                     const active = idx === activeIndex;
@@ -854,17 +1073,16 @@ export function CourtRunwaySection({
                         data-ring-control
                         role="tab"
                         aria-selected={active}
-                        aria-label={`Position ${idx + 1}: ${item.product.name}`}
+                        aria-label={`Select ${item.product.name}`}
                         onClick={() => goToSlot(idx)}
-                        className={`h-1.5 rounded-full transition-all duration-300 ${
-                          active
-                            ? isDark
-                              ? "w-7 bg-white"
-                              : "w-7 bg-black"
-                            : isDark
+                        className={`h-1.5 rounded-full transition-all duration-300 ${active
+                          ? isDark
+                            ? "w-7 bg-white"
+                            : "w-7 bg-[#162332]"
+                          : isDark
                             ? "w-2 bg-white/30 hover:bg-white/60"
                             : "w-2 bg-black/25 hover:bg-black/60"
-                        }`}
+                          }`}
                       />
                     );
                   })}
@@ -873,91 +1091,122 @@ export function CourtRunwaySection({
             </div>
           </div>
 
-          {/* Right: "Product Details" Panel synced to active ring product */}
+          {/* Right (35%): Compact Equal-Height Product Details Card */}
           <div
-            className={`lg:col-span-5 xl:col-span-4 rounded-[24px] border p-6 sm:p-8 flex flex-col justify-between ${
-              isDark
-                ? "border-white/12 bg-[#0B0C10]"
-                : "border-black/15 bg-white shadow-[0_8px_30px_rgba(0,0,0,0.03)]"
-            }`}
+            className={`min-w-0 lg:h-[580px] rounded-[24px] sm:rounded-[32px] border p-5 flex flex-col justify-between ${isDark
+              ? "border-white/10 bg-[#232830] shadow-[0_24px_60px_rgba(0,0,0,0.24)]"
+              : "border-black/12 bg-white shadow-[0_12px_36px_rgba(0,0,0,0.04)]"
+              }`}
           >
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3 min-h-0">
               {/* Panel Header */}
               <div
-                className={`flex items-center justify-between border-b pb-4 ${
-                  isDark ? "border-white/12" : "border-black/10"
-                }`}
+                className={`flex items-center justify-between border-b pb-3 ${isDark ? "border-white/10" : "border-black/10"
+                  }`}
               >
                 <span
-                  className={`type-label ${
-                    isDark ? "text-white/65" : "text-black/65"
-                  }`}
-                >
-                  Product Details
-                </span>
-                <span
-                  className={`font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full border ${
-                    isActiveAvailable
-                      ? isDark
-                        ? "border-emerald-400/40 text-emerald-300 bg-emerald-500/10"
-                        : "border-emerald-600/40 text-emerald-700 bg-emerald-50"
-                      : isDark
-                      ? "border-red-400/40 text-red-300 bg-red-500/10"
-                      : "border-red-600/40 text-red-700 bg-red-50"
-                  }`}
+                  className={`text-xs font-semibold uppercase tracking-[0.12em] px-2.5 py-0.5 rounded-full border ${isActiveAvailable
+                    ? isDark
+                      ? "border-emerald-400/35 text-emerald-300 bg-emerald-500/10"
+                      : "border-emerald-600/35 text-emerald-700 bg-emerald-50"
+                    : isDark
+                      ? "border-red-400/35 text-red-300 bg-red-500/10"
+                      : "border-red-600/35 text-red-700 bg-red-50"
+                    }`}
                 >
                   {isActiveAvailable ? "In Stock" : "Out of Stock"}
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(activeProduct.slug)}
+                  aria-label={
+                    wishlistSlugs.includes(activeProduct.slug)
+                      ? `Remove ${activeProduct.name} from wishlist`
+                      : `Save ${activeProduct.name} to wishlist`
+                  }
+                  className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${wishlistSlugs.includes(activeProduct.slug)
+                    ? isDark
+                      ? "bg-white text-[#111C28] border-white"
+                      : "bg-[#162332] text-white border-[#162332]"
+                    : isDark
+                      ? "border-white/15 bg-white/[0.04] text-white/75 hover:text-white hover:border-white/40"
+                      : "border-black/15 bg-[#F8F9FB] text-black/65 hover:text-black hover:border-black"
+                    }`}
+                >
+                  <Heart
+                    size={14}
+                    className={
+                      wishlistSlugs.includes(activeProduct.slug) ? "fill-current" : ""
+                    }
+                  />
+                </button>
               </div>
 
-              {/* Thumbnail + Name + Brand + Price */}
-              <div className="flex items-center gap-4">
+              {/* Thumbnail + Brand + Name + Price */}
+              <div className="flex items-center gap-3.5">
                 <div
-                  className={`w-24 h-28 rounded-2xl border p-1.5 flex items-center justify-center shrink-0 ${
-                    isDark
-                      ? "bg-white/[0.04] border-white/15"
-                      : "bg-[#F6F7F9] border-black/15"
-                  }`}
+                  className={`w-20 h-[88px] rounded-2xl border p-2 flex items-center justify-center shrink-0 overflow-hidden ${isDark
+                    ? "bg-[#2C323B] border-white/10"
+                    : "bg-[#F6F7F9] border-black/10"
+                    }`}
                 >
-                  <Image
-                    src={activeResolved.front || activeItem.displayImage}
-                    alt={`${activeProduct.brand} ${activeProduct.name} thumbnail`}
-                    width={160}
-                    height={160}
-                    sizes="96px"
-                    quality={80}
-                    loading="lazy"
-                    className="max-h-full max-w-full w-auto h-auto object-contain"
-                  />
+                  {(() => {
+                    const thumbSrc = activeResolved.front || activeItem.displayImage;
+                    const thumbKey = `${activeProduct.slug}:${thumbSrc}`;
+                    if (!thumbSrc || failedThumbKeys[thumbKey]) {
+                      return (
+                        <div className="flex flex-col items-center justify-center gap-1 text-center opacity-60">
+                          <ImageOff size={16} />
+                          <span className="text-[10px] font-medium">No Image</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <Image
+                        key={thumbKey}
+                        src={thumbSrc}
+                        alt={`${activeProduct.brand} ${activeProduct.name} thumbnail`}
+                        width={160}
+                        height={160}
+                        sizes="80px"
+                        quality={82}
+                        loading="eager"
+                        onError={() =>
+                          setFailedThumbKeys((prev) => ({
+                            ...prev,
+                            [thumbKey]: true,
+                          }))
+                        }
+                        className="max-h-full max-w-full w-auto h-auto object-contain"
+                      />
+                    );
+                  })()}
                 </div>
                 <div className="min-w-0">
                   <span
-                    className={`font-mono text-[11px] uppercase tracking-[0.14em] block ${
-                      isDark ? "text-white/55" : "text-black/55"
-                    }`}
+                    className={`text-[11px] font-semibold uppercase tracking-[0.14em] block ${isDark ? "text-white/60" : "text-black/55"
+                      }`}
                   >
-                    {activeProduct.brand} · {activeProduct.series}
+                    {activeProduct.brand}
                   </span>
                   <h3
-                    className={`font-semibold text-xl sm:text-2xl leading-tight mt-1 ${
-                      isDark ? "text-white" : "text-black"
-                    }`}
+                    className={`font-semibold text-lg sm:text-xl leading-snug mt-0.5 line-clamp-2 ${isDark ? "text-white" : "text-black"
+                      }`}
                   >
                     {activeProduct.name}
                   </h3>
-                  <div className="flex items-baseline gap-2.5 mt-2">
+                  <div className="flex items-baseline gap-2 mt-1">
                     <span
-                      className={`font-mono text-lg font-semibold ${
-                        isDark ? "text-white" : "text-black"
-                      }`}
+                      className={`text-base sm:text-lg font-bold tabular-nums ${isDark ? "text-white" : "text-black"
+                        }`}
                     >
                       {formatINR(activeProduct.price)}
                     </span>
                     {activeProduct.compareAtPrice && (
                       <span
-                        className={`font-mono text-xs line-through ${
-                          isDark ? "text-white/45" : "text-black/45"
-                        }`}
+                        className={`text-xs line-through tabular-nums ${isDark ? "text-white/45" : "text-black/45"
+                          }`}
                       >
                         {formatINR(activeProduct.compareAtPrice)}
                       </span>
@@ -966,122 +1215,108 @@ export function CourtRunwaySection({
                 </div>
               </div>
 
-              {/* Technical Specifications */}
+              {/* Core Racket / Gear Specifications */}
               <div
-                className={`grid grid-cols-2 gap-3 rounded-2xl border p-4 ${
-                  isDark
-                    ? "border-white/12 bg-white/[0.03]"
-                    : "border-black/15 bg-[#F8F9FB]"
-                }`}
+                className={`grid grid-cols-2 gap-x-3.5 gap-y-2 rounded-2xl border p-3.5 ${isDark
+                  ? "border-white/10 bg-[#1B1F24]/70"
+                  : "border-black/10 bg-[#F8F9FB]"
+                  }`}
               >
-                <div>
+                <div className="min-w-0">
                   <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.14em] block ${
-                      isDark ? "text-white/45" : "text-black/50"
-                    }`}
+                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                      }`}
                   >
-                    Weight / Spec
+                    {categoryId === "rackets" ? "Weight" : "Spec"}
                   </span>
                   <span
-                    className={`text-xs font-medium mt-0.5 block ${
-                      isDark ? "text-white" : "text-black"
-                    }`}
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                      }`}
                   >
                     {activeProduct.specs.weight}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.14em] block ${
-                      isDark ? "text-white/45" : "text-black/50"
-                    }`}
+                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                      }`}
                   >
-                    Profile
+                    {categoryId === "rackets" ? "Balance" : "Profile"}
                   </span>
                   <span
-                    className={`text-xs font-medium mt-0.5 block ${
-                      isDark ? "text-white" : "text-black"
-                    }`}
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                      }`}
                   >
                     {activeProduct.specs.balance}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.14em] block ${
-                      isDark ? "text-white/45" : "text-black/50"
-                    }`}
+                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                      }`}
                   >
-                    Construction
+                    {categoryId === "rackets" ? "Flex" : "Construction"}
                   </span>
                   <span
-                    className={`text-xs font-medium mt-0.5 block ${
-                      isDark ? "text-white" : "text-black"
-                    }`}
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                      }`}
                   >
                     {activeProduct.specs.flex}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.14em] block ${
-                      isDark ? "text-white/45" : "text-black/50"
-                    }`}
+                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                      }`}
                   >
-                    Level
+                    Player Level
                   </span>
                   <span
-                    className={`text-xs font-medium mt-0.5 block ${
-                      isDark ? "text-white" : "text-black"
-                    }`}
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                      }`}
                   >
                     {activeProduct.specs.level}
-                    {activeProduct.specs.playStyle
-                      ? ` · ${activeProduct.specs.playStyle}`
-                      : ""}
                   </span>
                 </div>
               </div>
 
               {/* Desktop Inline Option Pickers */}
-              <div className="hidden lg:flex flex-col gap-4">
+              <div className="hidden lg:flex flex-col gap-2.5">
                 {activeProduct.colours.length > 0 && (
                   <div>
                     <span
-                      className={`font-mono text-[11px] uppercase tracking-[0.14em] block mb-2 ${
-                        isDark ? "text-white/55" : "text-black/60"
-                      }`}
+                      className={`font-mono text-[10px] uppercase tracking-[0.14em] block mb-1.5 ${isDark ? "text-white/55" : "text-black/60"
+                        }`}
                     >
                       Colour ·{" "}
                       {(activeProduct.colours[activeColourIdx] ?? activeProduct.colours[0])?.name}
                     </span>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {activeProduct.colours.map((c, idx) => {
                         const selected = idx === activeColourIdx;
                         return (
                           <button
                             key={c.name}
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              clearAddFeedback();
                               setColourBySlug((prev) => ({
                                 ...prev,
                                 [activeProduct.slug]: idx,
-                              }))
-                            }
-                            className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors ${
-                              selected
-                                ? isDark
-                                  ? "border-white bg-white text-black font-medium"
-                                  : "border-black bg-black text-white font-medium"
-                                : isDark
+                              }));
+                            }}
+                            className={`px-2.5 py-1 rounded-full border text-xs inline-flex items-center gap-1.5 transition-colors ${selected
+                              ? isDark
+                                ? "border-white bg-white text-[#111C28] font-medium"
+                                : "border-black bg-black text-white font-medium"
+                              : isDark
                                 ? "border-white/20 text-white/80 hover:border-white/50"
                                 : "border-black/25 text-black/80 hover:border-black"
-                            }`}
+                              }`}
                           >
                             <span
-                              className={`w-3 h-3 rounded-full border ${
-                                isDark ? "border-white/30" : "border-black/25"
-                              }`}
+                              className={`w-2.5 h-2.5 rounded-full border ${isDark ? "border-white/30" : "border-black/25"
+                                }`}
                               style={{ backgroundColor: c.hex }}
                             />
                             <span>{c.name}</span>
@@ -1095,17 +1330,16 @@ export function CourtRunwaySection({
                 {activeProduct.sizes.length > 0 && (
                   <div>
                     <span
-                      className={`font-mono text-[11px] uppercase tracking-[0.14em] block mb-2 ${
-                        isDark ? "text-white/55" : "text-black/60"
-                      }`}
+                      className={`font-mono text-[10px] uppercase tracking-[0.14em] block mb-1.5 ${isDark ? "text-white/55" : "text-black/60"
+                        }`}
                     >
                       {categoryId === "rackets"
                         ? "Weight / Grip Size"
                         : categoryId === "footwear"
-                        ? "Shoe Size (UK)"
-                        : "Available Variant"}
+                          ? "Shoe Size (UK)"
+                          : "Available Variant"}
                     </span>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {activeProduct.sizes.map((s) => {
                         const selected = s.label === activeSizeObj?.label;
                         return (
@@ -1114,25 +1348,24 @@ export function CourtRunwaySection({
                             type="button"
                             disabled={!s.inStock}
                             onClick={() => {
-                              setDetailError("");
+                              clearAddFeedback();
                               setSizeBySlug((prev) => ({
                                 ...prev,
                                 [activeProduct.slug]: s.label,
                               }));
                             }}
-                            className={`px-3.5 py-1.5 rounded-full border font-mono text-xs transition-colors ${
-                              !s.inStock
+                            className={`px-3 py-1 rounded-full border font-mono text-xs transition-colors ${!s.inStock
+                              ? isDark
+                                ? "border-white/10 text-white/30 line-through cursor-not-allowed"
+                                : "border-black/15 text-black/30 line-through cursor-not-allowed"
+                              : selected
                                 ? isDark
-                                  ? "border-white/10 text-white/30 line-through cursor-not-allowed"
-                                  : "border-black/15 text-black/30 line-through cursor-not-allowed"
-                                : selected
-                                ? isDark
-                                  ? "border-white bg-white text-black font-semibold"
+                                  ? "border-white bg-white text-[#111C28] font-semibold"
                                   : "border-black bg-black text-white font-semibold"
                                 : isDark
-                                ? "border-white/25 text-white/85 hover:border-white"
-                                : "border-black/25 text-black/85 hover:border-black"
-                            }`}
+                                  ? "border-white/25 text-white/85 hover:border-white"
+                                  : "border-black/25 text-black/85 hover:border-black"
+                              }`}
                           >
                             {s.label}
                           </button>
@@ -1148,11 +1381,10 @@ export function CourtRunwaySection({
                 <button
                   type="button"
                   onClick={() => setMobileSheetOpen(true)}
-                  className={`w-full py-3 px-4 rounded-2xl border flex items-center justify-between text-xs font-mono uppercase tracking-[0.12em] ${
-                    isDark
-                      ? "border-white/20 bg-white/[0.04] text-white"
-                      : "border-black/25 bg-[#F8F9FB] text-black"
-                  }`}
+                  className={`w-full py-2.5 px-4 rounded-2xl border flex items-center justify-between text-xs font-mono uppercase tracking-[0.12em] ${isDark
+                    ? "border-white/20 bg-white/[0.04] text-white"
+                    : "border-black/25 bg-[#F8F9FB] text-black"
+                    }`}
                 >
                   <span className="inline-flex items-center gap-2">
                     <SlidersHorizontal size={14} />
@@ -1172,34 +1404,19 @@ export function CourtRunwaySection({
               )}
             </div>
 
-            {/* CTAs: View Product + Add to Cart */}
+            {/* CTAs: View Details, 3D Inspect & Add to Bag */}
             <div
-              className={`pt-6 mt-6 border-t flex flex-col gap-3 ${
-                isDark ? "border-white/12" : "border-black/10"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => openSpotlightFor(activeIndex)}
-                className={`w-full h-11 px-5 rounded-full border transition-colors type-label inline-flex items-center justify-center gap-2 ${
-                  isDark
-                    ? "border-white/25 bg-transparent text-white hover:bg-white hover:text-black"
-                    : "border-black/20 bg-white text-black hover:bg-black hover:text-white"
+              className={`pt-4 mt-4 lg:mt-auto border-t flex flex-col gap-2.5 shrink-0 ${isDark ? "border-white/10" : "border-black/10"
                 }`}
-              >
-                <Eye size={15} />
-                <span>View Product</span>
-              </button>
-
+            >
               <button
                 type="button"
                 disabled={!isActiveAvailable || detailAddStatus === "adding"}
                 onClick={handleDetailAddToCart}
-                className={`w-full h-11 px-5 rounded-full type-label font-semibold disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${
-                  isDark
-                    ? "bg-white text-black hover:bg-white/90"
-                    : "bg-black text-white hover:bg-black/85"
-                }`}
+                className={`w-full h-10 px-5 rounded-full text-xs font-semibold uppercase tracking-[0.1em] disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${isDark
+                  ? "bg-white text-[#111C28] hover:bg-[#EDF2F7]"
+                  : "bg-[#162332] text-white hover:bg-[#1E2E42]"
+                  }`}
               >
                 {detailAddStatus === "adding" ? (
                   <>
@@ -1209,12 +1426,40 @@ export function CourtRunwaySection({
                 ) : detailAddStatus === "success" ? (
                   <>
                     <Check size={15} />
-                    <span>Added to Court Kit</span>
+                    <span>Added to Bag</span>
                   </>
                 ) : (
-                  <span>Add to Cart</span>
+                  <>
+                    <ShoppingBag size={14} />
+                    <span>Add to Bag</span>
+                  </>
                 )}
               </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <TransitionLink
+                  href={`/products/${activeProduct.slug}`}
+                  className={`h-10 px-3 rounded-full border transition-colors text-[11px] sm:text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
+                    ? "border-white/20 bg-transparent text-white hover:bg-white/10"
+                    : "border-black/20 bg-white text-[#162332] hover:bg-[#F3F4F6]"
+                    }`}
+                >
+                  <span>View Details</span>
+                  <ArrowUpRight size={14} className="shrink-0" />
+                </TransitionLink>
+
+                <button
+                  type="button"
+                  onClick={() => openSpotlightFor(activeIndex)}
+                  className={`h-10 px-3 rounded-full border transition-colors text-[11px] sm:text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
+                    ? "border-white/20 bg-transparent text-white/85 hover:bg-white/10 hover:text-white"
+                    : "border-black/20 bg-white text-black hover:bg-[#F3F4F6]"
+                    }`}
+                >
+                  <Eye size={14} className="shrink-0" />
+                  <span>3D View</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1244,7 +1489,7 @@ export function CourtRunwaySection({
                 duration: reducedMotion ? 0.05 : 0.35,
                 ease: MOTION.easeMotion,
               }}
-              className="relative z-10 w-full rounded-t-[28px] bg-[#0B0C10] text-white border-t border-white/20 p-6 flex flex-col gap-5 max-h-[80vh] overflow-y-auto"
+              className="relative z-10 w-full rounded-t-[28px] bg-[#1E232A] text-white border-t border-white/15 p-6 flex flex-col gap-5 max-h-[80vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between border-b border-white/15 pb-3">
                 <span className="type-label text-white">Select Options</span>
@@ -1274,11 +1519,10 @@ export function CourtRunwaySection({
                             [activeProduct.slug]: idx,
                           }))
                         }
-                        className={`px-3.5 py-2 rounded-full border text-xs inline-flex items-center gap-2 ${
-                          idx === activeColourIdx
-                            ? "border-white bg-white text-black font-semibold"
-                            : "border-white/25 text-white/80"
-                        }`}
+                        className={`px-3.5 py-2 rounded-full border text-xs inline-flex items-center gap-2 ${idx === activeColourIdx
+                          ? "border-white bg-white text-black font-semibold"
+                          : "border-white/25 text-white/80"
+                          }`}
                       >
                         <span
                           className="w-3 h-3 rounded-full border border-white/30"
@@ -1297,8 +1541,8 @@ export function CourtRunwaySection({
                     {categoryId === "rackets"
                       ? "Weight / Grip Size"
                       : categoryId === "footwear"
-                      ? "Shoe Size (UK)"
-                      : "Variant"}
+                        ? "Shoe Size (UK)"
+                        : "Variant"}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {activeProduct.sizes.map((s) => (
@@ -1313,13 +1557,12 @@ export function CourtRunwaySection({
                             [activeProduct.slug]: s.label,
                           }));
                         }}
-                        className={`px-4 py-2 rounded-full border font-mono text-xs ${
-                          !s.inStock
-                            ? "border-white/10 text-white/30 line-through"
-                            : s.label === activeSizeObj?.label
+                        className={`px-4 py-2 rounded-full border font-mono text-xs ${!s.inStock
+                          ? "border-white/10 text-white/30 line-through"
+                          : s.label === activeSizeObj?.label
                             ? "border-white bg-white text-black font-semibold"
                             : "border-white/25 text-white/85"
-                        }`}
+                          }`}
                       >
                         {s.label}
                       </button>
@@ -1350,10 +1593,10 @@ export function CourtRunwaySection({
         initialSize={
           spotlightItem
             ? sizeBySlug[spotlightItem.product.slug] ??
-              getDefaultSize(spotlightItem.product)
+            getDefaultSize(spotlightItem.product)
             : ""
         }
-        onClose={() => setSpotlightItem(null)}
+        onClose={() => setSpotlightSlug(null)}
         onColourChange={(idx) => {
           if (!spotlightItem) return;
           setColourBySlug((prev) => ({

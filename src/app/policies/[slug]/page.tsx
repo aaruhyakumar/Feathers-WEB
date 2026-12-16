@@ -62,7 +62,7 @@ const POLICIES: Record<
     sections: [
       {
         heading: "1. 7-Day Court Gear Return Window",
-        body: "Unused racquets (with factory grip plastic intact), unworn indoor shoes, and sealed bags may be returned within 7 days of delivery via the Orders portal (/account).",
+        body: "Unused rackets (with factory grip plastic intact), unworn indoor shoes, and sealed bags may be returned within 7 days of delivery via the Orders portal (/account).",
       },
       {
         heading: "2. Refunds",

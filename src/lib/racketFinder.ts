@@ -96,7 +96,7 @@ export const FINDER_QUESTIONS = {
       {
         value: "Defensive" as PlayingStyleAnswer,
         label: "Defensive",
-        hint: "Quick blocks, flat counter-drives, and rapid racquet recovery.",
+        hint: "Quick blocks, flat counter-drives, and rapid racket recovery.",
       },
       {
         value: "All-round" as PlayingStyleAnswer,
@@ -171,10 +171,10 @@ export const FINDER_QUESTIONS = {
       label: b.label,
       hint:
         b.max && !b.min
-          ? `Racquets priced up to ${formatINR(b.max)}`
+          ? `Rackets priced up to ${formatINR(b.max)}`
           : b.min && !b.max
           ? `Tour flagship frames from ${formatINR(b.min)}`
-          : `Racquets between ${formatINR(b.min!)} and ${formatINR(b.max!)}`,
+          : `Rackets between ${formatINR(b.min!)} and ${formatINR(b.max!)}`,
     })),
   },
 };

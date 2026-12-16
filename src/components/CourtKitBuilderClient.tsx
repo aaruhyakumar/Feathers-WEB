@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Bookmark,
@@ -75,6 +76,14 @@ const GUEST_SAVED_KITS_KEY = "feathers_guest_saved_kits_v1";
 
 export function CourtKitBuilderClient() {
   const { addToBag, customerUser, customerAuthLoaded } = useMotionContext();
+  const searchParams = useSearchParams();
+  const requestedModeParam = searchParams.get("mode");
+  const requestedMode: KitMode | null =
+    requestedModeParam === "beginner" ||
+    requestedModeParam === "tournament" ||
+    requestedModeParam === "custom"
+      ? requestedModeParam
+      : null;
 
   const [pool, setPool] = useState<FilterableProduct[]>(STATIC_ALL);
   const [liveSynced, setLiveSynced] = useState(false);
@@ -193,9 +202,17 @@ export function CourtKitBuilderClient() {
     loadSavedKits().catch(() => {});
   }, [customerAuthLoaded, loadSavedKits]);
 
-  // Initialize kit from guest storage OR Tournament default
+  // Initialize kit from URL mode param, guest storage, OR Tournament default
   useEffect(() => {
     if (kitInitialized || pool.length === 0) return;
+
+    if (requestedMode) {
+      const starter = buildStarterKit(pool, requestedMode, prefs);
+      setMode(requestedMode);
+      setKitItems(starter.items);
+      setKitInitialized(true);
+      return;
+    }
 
     try {
       const savedDraft = window.localStorage.getItem(GUEST_ACTIVE_KIT_KEY);
@@ -218,7 +235,7 @@ export function CourtKitBuilderClient() {
     const starter = buildStarterKit(pool, "tournament", prefs);
     setKitItems(starter.items);
     setKitInitialized(true);
-  }, [kitInitialized, pool, prefs]);
+  }, [kitInitialized, pool, prefs, requestedMode]);
 
   // Persist guest working kit during session
   useEffect(() => {

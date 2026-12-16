@@ -1,43 +1,262 @@
 "use client";
 
-import React from "react";
-import { ArrowRight, Layers } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import Image from "next/image";
+import { ArrowRight, Check, ShoppingBag, Sliders, Wallet } from "lucide-react";
+import { assetUrl } from "@/config/site";
+import { getProductBySlug } from "@/data/products";
+import { KitMode } from "@/lib/courtKitBuilder";
 import { TransitionLink } from "@/components/TransitionLink";
+import { AccessoryArtwork } from "@/components/AccessoryArtwork";
+
+interface KitModeOption {
+  id: KitMode;
+  label: string;
+  summary: string;
+}
+
+const KIT_MODE_OPTIONS: KitModeOption[] = [
+  {
+    id: "beginner",
+    label: "Beginner Kit",
+    summary: "Easy-handling essentials to help you build confidence on court.",
+  },
+  {
+    id: "tournament",
+    label: "Tournament Kit",
+    summary: "Match-ready equipment chosen for faster rallies and long play.",
+  },
+  {
+    id: "custom",
+    label: "Custom Kit",
+    summary: "Start empty and pick every item to match your exact preferences.",
+  },
+];
+
+const KIT_HIGHLIGHTS = [
+  {
+    icon: Sliders,
+    title: "Built Around Your Game",
+    text: "Swap any racket, shoe size, bag, or grip in seconds.",
+  },
+  {
+    icon: Wallet,
+    title: "Flexible Budget",
+    text: "Mix everyday essentials and pro models to suit your spend.",
+  },
+  {
+    icon: ShoppingBag,
+    title: "One Combined Bag",
+    text: "Review your full setup together and add to bag in one step.",
+  },
+];
 
 export function CourtKitEntry() {
+  const [selectedMode, setSelectedMode] = useState<KitMode>("tournament");
+
+  const stringProduct = useMemo(() => getProductBySlug("bg80-power-string"), []);
+  const activeOption =
+    KIT_MODE_OPTIONS.find((opt) => opt.id === selectedMode) ?? KIT_MODE_OPTIONS[1];
+
+  const bundlePieces = useMemo(
+    () => [
+      {
+        id: "racket",
+        label: "Racket",
+        src:
+          selectedMode === "beginner"
+            ? "/products/nanoflare-700-pro-cyan/front.png"
+            : selectedMode === "custom"
+            ? "/products/arcsaber-11-pro-emerald/front.png"
+            : "/images/runway-racket-navy.png",
+        alt: "Badminton racket in your custom kit",
+      },
+      {
+        id: "shoes",
+        label: "Court Shoes",
+        src:
+          selectedMode === "beginner"
+            ? "/products/power-cushion-cascade-navy/front.png"
+            : "/products/power-cushion-65z3-sand/front.png",
+        alt: "Non-marking badminton court shoes in your kit",
+      },
+      {
+        id: "bag",
+        label: "Kit Bag",
+        src:
+          selectedMode === "beginner"
+            ? "/products/team-duffel-92421-crimson/front.png"
+            : "/products/pro-racquet-bag-92429-obsidian/front.png",
+        alt: "Badminton kit bag in your bundle",
+      },
+      {
+        id: "shuttles",
+        label: "Shuttles",
+        src: "/images/find-your-gear-shuttlecock.png",
+        alt: "Badminton shuttlecocks for court play",
+      },
+      {
+        id: "grip",
+        label: "Grip",
+        src:
+          selectedMode === "custom"
+            ? "/products/super-grap-ac102ex-black/front.png"
+            : "/products/super-grap-ac102ex-red/front.png",
+        alt: "Badminton overgrip wrap",
+      },
+    ],
+    [selectedMode]
+  );
+
   return (
     <section
       id="court-kit-builder-entry"
-      data-theme="dark"
-      className="relative w-full bg-[#060709] text-white border-t border-white/12 py-12 lg:py-16"
+      data-theme="light"
+      className="relative w-full bg-[#F4F5F7] text-[#111C28] border-t border-black/10 py-12 sm:py-14 lg:py-16"
     >
       <div className="site-container">
-        <div className="rounded-[24px] border border-white/12 bg-[#0B0C10] p-7 sm:p-10 lg:px-12 lg:py-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="inline-flex items-center gap-2 text-white/55">
-              <Layers size={14} />
-              <span className="type-label">
-                SMART COURT KIT BUILDER · LIVE INVENTORY &amp; PRICING
-              </span>
+        <div className="rounded-[24px] sm:rounded-[32px] border border-black/10 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_12px_36px_rgba(17,28,40,0.04)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left: Heading, Selectable Kit Modes, Highlights & CTA */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
+            <div>
+              <h2 className="type-heading text-[#111C28] uppercase">
+                BUILD YOUR OWN KIT.
+              </h2>
+              <p className="type-body text-black/65 mt-2">
+                Everything you need to get court-ready, in one place.
+              </p>
             </div>
-            <h2 className="type-heading text-white">
-              Assemble a Complete Court Kit.
-            </h2>
-            <p className="type-body text-white/65">
-              Choose Beginner, Tournament, or Custom mode to bundle rackets,
-              footwear, kit bags, strings, grips, and shuttles with one-click bag
-              checkout.
-            </p>
+
+            {/* Selectable Starting Modes */}
+            <div>
+              <span className="text-xs font-semibold text-black/60 block mb-2.5">
+                Choose a starting point
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Kit starting modes"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              >
+                {KIT_MODE_OPTIONS.map((option) => {
+                  const active = option.id === selectedMode;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setSelectedMode(option.id)}
+                      className={`px-3.5 py-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2 ${
+                        active
+                          ? "border-[#162332] bg-[#162332] text-white shadow-sm"
+                          : "border-black/12 bg-[#F7F8FA] text-[#111C28] hover:border-black/30 hover:bg-[#EFEFF2]"
+                      }`}
+                    >
+                      <span className="text-xs sm:text-[13px] font-semibold leading-tight">
+                        {option.label}
+                      </span>
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          active
+                            ? "border-white bg-white text-[#162332]"
+                            : "border-black/25 bg-white"
+                        }`}
+                      >
+                        {active && <Check size={10} strokeWidth={3} />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-black/65 mt-2.5 min-h-[1.25rem]">
+                {activeOption.summary}
+              </p>
+            </div>
+
+            {/* Customer Benefits */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              {KIT_HIGHLIGHTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="rounded-2xl bg-[#F7F8FA] border border-black/8 p-3.5 flex flex-col gap-1.5"
+                  >
+                    <Icon size={15} className="text-[#162332]" />
+                    <span className="text-xs font-semibold text-[#111C28]">
+                      {item.title}
+                    </span>
+                    <span className="text-[11px] leading-snug text-black/60">
+                      {item.text}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Primary CTA */}
+            <div className="pt-1">
+              <TransitionLink
+                href={`/court-kit-builder?mode=${selectedMode}`}
+                className="inline-flex h-11 items-center gap-2.5 rounded-full bg-[#162332] text-white px-7 text-xs font-semibold uppercase tracking-[0.08em] hover:bg-[#1E2E42] transition-colors"
+              >
+                <span>Build Your Kit</span>
+                <ArrowRight size={15} />
+              </TransitionLink>
+            </div>
           </div>
 
-          <div className="shrink-0">
-            <TransitionLink
-              href="/court-kit-builder"
-              className="btn-solid-white h-11 px-7 type-label inline-flex items-center gap-2.5"
-            >
-              <span>Build Your Court Kit</span>
-              <ArrowRight size={15} />
-            </TransitionLink>
+          {/* Right: Compact Multi-Equipment Bundle Showcase */}
+          <div className="lg:col-span-6">
+            <div className="rounded-[20px] sm:rounded-[24px] bg-[#EEF0F4] border border-black/8 p-4 sm:p-5">
+              <div className="flex items-center justify-between mb-3.5 px-1">
+                <span className="text-xs font-semibold text-[#111C28]">
+                  {activeOption.label} Bundle
+                </span>
+                <span className="text-[11px] font-medium text-black/60">
+                  6 equipment categories
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                {bundlePieces.map((piece) => (
+                  <div
+                    key={piece.id}
+                    className="rounded-2xl bg-white border border-black/8 p-3 flex flex-col items-center justify-between h-[124px] sm:h-[138px]"
+                  >
+                    <div className="w-full flex-1 flex items-center justify-center overflow-hidden">
+                      <Image
+                        src={assetUrl(piece.src)}
+                        alt={piece.alt}
+                        width={200}
+                        height={200}
+                        sizes="140px"
+                        quality={82}
+                        className="max-h-[86%] max-w-[90%] w-auto h-auto object-contain product-shadow-light transition-transform duration-300"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#111C28] pt-1.5">
+                      {piece.label}
+                    </span>
+                  </div>
+                ))}
+
+                {/* Strings Tile using authentic AccessoryArtwork */}
+                <div className="rounded-2xl bg-white border border-black/8 p-3 flex flex-col items-center justify-between h-[124px] sm:h-[138px]">
+                  <div className="w-full flex-1 flex items-center justify-center text-[#162332] overflow-hidden">
+                    {stringProduct ? (
+                      <AccessoryArtwork
+                        product={stringProduct}
+                        className="max-h-[78px] sm:max-h-[88px] w-auto"
+                      />
+                    ) : null}
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#111C28] pt-1.5">
+                    Strings
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
