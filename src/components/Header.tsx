@@ -2,10 +2,24 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Search, Heart, User, ShoppingBag, Menu, X } from "lucide-react";
-import { MEGA_MENUS, MOTION, NAV_ITEMS, SITE } from "@/config/site";
+import {
+  Search,
+  Heart,
+  User,
+  ShoppingBag,
+  Menu,
+  X,
+  ChevronDown,
+} from "lucide-react";
+import {
+  MEGA_MENUS,
+  MORE_NAV_ITEMS,
+  MOTION,
+  NAV_ITEMS,
+  SITE,
+} from "@/config/site";
 import { formatINR, getProductBySlug } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -15,6 +29,7 @@ type MegaKey = "racquets" | "shoes" | "bags" | null;
 
 export function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     headerTheme,
     headerVisible,
@@ -25,10 +40,21 @@ export function Header() {
   } = useMotionContext();
 
   const [activeMega, setActiveMega] = useState<MegaKey>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
   const closeTimeoutRef = useRef<number | null>(null);
 
   const isDark = headerTheme === "dark";
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchTerm.trim();
+    openMega(null);
+    setMoreOpen(false);
+    setMobileOpen(false);
+    router.push(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
+  };
 
   const clearCloseTimer = () => {
     if (closeTimeoutRef.current !== null) {
@@ -40,13 +66,22 @@ export function Header() {
   const openMega = (key: MegaKey) => {
     clearCloseTimer();
     setActiveMega(key);
+    if (key) setMoreOpen(false);
     setHeaderForceVisible(Boolean(key));
+  };
+
+  const openMore = () => {
+    clearCloseTimer();
+    setActiveMega(null);
+    setMoreOpen(true);
+    setHeaderForceVisible(true);
   };
 
   const scheduleCloseMega = () => {
     clearCloseTimer();
     closeTimeoutRef.current = window.setTimeout(() => {
       setActiveMega(null);
+      setMoreOpen(false);
       setHeaderForceVisible(false);
     }, 120);
   };
@@ -55,6 +90,7 @@ export function Header() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setActiveMega(null);
+        setMoreOpen(false);
         setMobileOpen(false);
         setHeaderForceVisible(false);
       }
@@ -71,167 +107,404 @@ export function Header() {
   return (
     <header
       onMouseLeave={scheduleCloseMega}
-      className="fixed top-3 sm:top-4 left-0 right-0 z-[70] px-3 sm:px-6 pointer-events-none"
+      className="fixed top-2.5 sm:top-3.5 left-0 right-0 z-[70] px-2.5 sm:px-4 lg:px-5 pointer-events-none"
       style={{
         transform:
-          headerVisible || activeMega || mobileOpen
+          headerVisible || activeMega || moreOpen || mobileOpen
             ? "translateY(0%)"
             : "translateY(calc(-100% - 24px))",
         transition: `transform ${MOTION.durations.headerToggle * 1000}ms ${MOTION.easeCss}`,
       }}
     >
-      {/* Floating Rounded Translucent Capsule Navbar */}
+      {/* Floating Rounded Translucent Two-Tier Capsule Navbar (94% of hero container width) */}
       <div
-        className={`pointer-events-auto mx-auto max-w-[1320px] rounded-full backdrop-blur-xl transition-colors duration-300 ${
+        className={`pointer-events-auto mx-auto w-[95%] sm:w-[94%] rounded-[22px] sm:rounded-[26px] backdrop-blur-xl transition-colors duration-300 ${
           isDark
             ? "header-dark bg-[#0A0C10]/88 text-white border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
-            : "bg-white/88 text-[#111C28] border border-white/80 shadow-[0_10px_34px_rgba(15,23,42,0.10)] ring-1 ring-black/6"
+            : "bg-white/90 text-[#111C28] border border-white/85 shadow-[0_10px_34px_rgba(15,23,42,0.10)] ring-1 ring-black/6"
         }`}
       >
-        <div className="px-4 sm:px-6 lg:px-7 h-[58px] sm:h-[62px] flex items-center justify-between gap-2 lg:grid lg:grid-cols-12">
-        {/* Left: Primary Navigation (Desktop) */}
+        {/* Top Row: Left Logo · Center Clean Search Bar · Right Wishlist, Account & Bag */}
+        <div className="px-3 sm:px-6 lg:px-8 h-[56px] sm:h-[62px] flex items-center justify-between gap-1.5 sm:gap-5 lg:gap-8">
+          {/* Left: Mobile Menu Trigger + FEATHERS Logo */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              aria-label={mobileOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((prev) => !prev)}
+              className="w-8 h-8 md:hidden -ml-0.5 rounded-full flex items-center justify-center hover:bg-current/5 transition-colors"
+            >
+              {mobileOpen ? (
+                <X size={19} strokeWidth={1.7} />
+              ) : (
+                <Menu size={19} strokeWidth={1.7} />
+              )}
+            </button>
+
+            <TransitionLink
+              href="/"
+              onClick={() => {
+                openMega(null);
+                setMobileOpen(false);
+              }}
+              className="font-bold uppercase tracking-[-0.04em] text-[22px] sm:text-[27px] leading-none whitespace-nowrap select-none transition-opacity hover:opacity-75"
+              style={{
+                fontFamily: "var(--font-inter-tight), Inter Tight, sans-serif",
+              }}
+            >
+              {SITE.name}
+            </TransitionLink>
+          </div>
+
+          {/* Center (Tablet & Desktop): Clean Premium Search Input */}
+          <form
+            onSubmit={handleSearchSubmit}
+            role="search"
+            aria-label="Search badminton gear"
+            className="hidden md:flex flex-1 max-w-[540px] lg:max-w-[600px] xl:max-w-[660px] items-center"
+          >
+            <div className="relative w-full">
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search rackets, court shoes, kit bags, shuttles..."
+                aria-label="Search badminton equipment"
+                className={`w-full h-10 rounded-full pl-5 ${
+                  searchTerm ? "pr-20" : "pr-12"
+                } text-[13.5px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
+                  isDark
+                    ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 hover:border-white/30 focus:bg-white/[0.1] focus:border-white/45 focus:ring-2 focus:ring-white/10"
+                    : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03),0_1px_2px_rgba(17,28,40,0.04)] hover:border-black/25 focus:bg-white focus:border-[#111C28]/45 focus:ring-2 focus:ring-black/[0.06]"
+                }`}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  aria-label="Clear search query"
+                  className={`absolute right-10 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                    isDark
+                      ? "text-white/65 hover:text-white hover:bg-white/10"
+                      : "text-black/50 hover:text-black hover:bg-black/8"
+                  }`}
+                >
+                  <X size={13} strokeWidth={1.8} />
+                </button>
+              )}
+              <button
+                type="submit"
+                aria-label="Submit search"
+                className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                  isDark
+                    ? "bg-white/15 text-white hover:bg-white hover:text-black"
+                    : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
+                }`}
+              >
+                <Search size={15} strokeWidth={1.85} />
+              </button>
+            </div>
+          </form>
+
+          {/* Right: Wishlist, Account & Shopping Bag Controls */}
+          <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0">
+            <TransitionLink
+              href="/wishlist"
+              aria-label={`Wishlist (${wishlistCount})`}
+              className={`h-9 sm:h-10 px-2 sm:px-3.5 inline-flex items-center gap-1 sm:gap-1.5 rounded-full border transition-colors ${
+                pathname.startsWith("/wishlist")
+                  ? isDark
+                    ? "bg-white text-black border-white"
+                    : "bg-black text-white border-black"
+                  : isDark
+                  ? "border-transparent text-white/85 hover:bg-white/[0.08] hover:border-white/20 hover:text-white"
+                  : "border-transparent text-[#111C28]/80 hover:bg-black/[0.04] hover:border-black/15 hover:text-black"
+              }`}
+            >
+              <Heart
+                size={17}
+                strokeWidth={1.65}
+                className="sm:w-[18px] sm:h-[18px]"
+                fill={wishlistCount > 0 ? "currentColor" : "none"}
+              />
+              <span className="tabular-nums text-[11.5px] sm:text-[12px] font-semibold leading-none">
+                {wishlistCount}
+              </span>
+            </TransitionLink>
+
+            <TransitionLink
+              href="/account"
+              aria-label="Account"
+              className={`w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center rounded-full border transition-colors ${
+                pathname.startsWith("/account")
+                  ? isDark
+                    ? "bg-white text-black border-white"
+                    : "bg-black text-white border-black"
+                  : isDark
+                  ? "border-transparent text-white/85 hover:bg-white/[0.08] hover:border-white/20 hover:text-white"
+                  : "border-transparent text-[#111C28]/80 hover:bg-black/[0.04] hover:border-black/15 hover:text-black"
+              }`}
+            >
+              <User size={17} strokeWidth={1.65} className="sm:w-[18px] sm:h-[18px]" />
+            </TransitionLink>
+
+            <Magnet strength={0.2}>
+              <TransitionLink
+                href="/cart"
+                aria-label={`Cart with ${cartCount} items`}
+                className={`h-9 sm:h-10 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 whitespace-nowrap shrink-0 text-[11px] sm:text-[12.5px] font-semibold uppercase tracking-[0.03em] sm:tracking-[0.04em] leading-none rounded-full border transition-colors ${
+                  isDark
+                    ? "bg-white text-black border-white hover:bg-black hover:text-white"
+                    : "bg-black text-white border-black hover:bg-white hover:text-black"
+                }`}
+              >
+                <ShoppingBag size={15} strokeWidth={1.7} className="sm:w-[17px] sm:h-[17px]" />
+                <span>Bag ({cartCount})</span>
+              </TransitionLink>
+            </Magnet>
+          </div>
+        </div>
+
+        {/* Mobile Compact Search Bar Row */}
+        <div
+          className={`md:hidden px-4 pb-3 pt-1.5 border-t ${
+            isDark ? "border-white/10" : "border-black/8"
+          }`}
+        >
+          <form
+            onSubmit={handleSearchSubmit}
+            role="search"
+            aria-label="Search badminton gear on mobile"
+            className="relative w-full"
+          >
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search rackets, shoes, bags..."
+              aria-label="Search badminton equipment"
+              className={`w-full h-9 rounded-full pl-4 ${
+                searchTerm ? "pr-16" : "pr-10"
+              } text-[13px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
+                isDark
+                  ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 focus:bg-white/[0.1] focus:border-white/45"
+                  : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03)] focus:bg-white focus:border-[#111C28]/45"
+              }`}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                aria-label="Clear search query"
+                className={`absolute right-9 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                  isDark
+                    ? "text-white/65 hover:text-white hover:bg-white/10"
+                    : "text-black/50 hover:text-black hover:bg-black/8"
+                }`}
+              >
+                <X size={12} strokeWidth={1.8} />
+              </button>
+            )}
+            <button
+              type="submit"
+              aria-label="Submit search"
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-6.5 h-6.5 rounded-full flex items-center justify-center transition-colors ${
+                isDark
+                  ? "bg-white/15 text-white hover:bg-white hover:text-black"
+                  : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
+              }`}
+            >
+              <Search size={14} strokeWidth={1.85} />
+            </button>
+          </form>
+        </div>
+
+        {/* Secondary Navigation Row: Centered Category Group + More Dropdown (Tablet & Desktop) */}
         <nav
           aria-label="Primary"
-          className="col-span-5 hidden lg:flex items-center gap-3 xl:gap-4"
+          className={`hidden md:flex items-center justify-center gap-1 lg:gap-4 xl:gap-8 px-3 sm:px-5 lg:px-8 h-[42px] border-t ${
+            isDark ? "border-white/10" : "border-black/8"
+          }`}
         >
           {NAV_ITEMS.map((item) => {
             const isMega = item.megaKey !== null;
             const isOpen = isMega && activeMega === item.megaKey;
-            const isActive =
-              pathname === item.href ||
-              Boolean(pathname?.startsWith(`${item.href}/`));
+            const hasQuery = item.href.includes("?");
+            const isActive = hasQuery
+              ? false
+              : pathname === item.href ||
+                Boolean(pathname?.startsWith(`${item.href}/`));
             return (
               <div
                 key={item.label}
-                onMouseEnter={() =>
-                  isMega ? openMega(item.megaKey) : openMega(null)
-                }
+                onMouseEnter={() => {
+                  setMoreOpen(false);
+                  if (isMega) {
+                    openMega(item.megaKey);
+                  } else {
+                    openMega(null);
+                  }
+                }}
               >
                 <TransitionLink
                   href={item.href}
                   aria-expanded={isMega ? isOpen : undefined}
-                  onFocus={() =>
-                    isMega ? openMega(item.megaKey) : openMega(null)
-                  }
-                  onClick={() => openMega(null)}
-                  className={`type-label link-underline py-2 whitespace-nowrap transition-opacity ${
-                    isActive
-                      ? "opacity-100 underline underline-offset-4"
-                      : "opacity-75 hover:opacity-100"
+                  onFocus={() => {
+                    setMoreOpen(false);
+                    if (isMega) {
+                      openMega(item.megaKey);
+                    } else {
+                      openMega(null);
+                    }
+                  }}
+                  onClick={() => {
+                    openMega(null);
+                    setMoreOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-0.5 xl:gap-1 px-1 lg:px-1.5 xl:px-2 py-1 rounded-full text-[10.5px] lg:text-[12px] xl:text-[13px] font-medium uppercase tracking-[0.02em] xl:tracking-[0.03em] leading-none whitespace-nowrap transition-colors duration-200 ${
+                    isOpen || isActive
+                      ? isDark
+                        ? "text-white bg-white/[0.12]"
+                        : "text-[#111C28] bg-black/[0.06]"
+                      : isDark
+                      ? "text-white/85 hover:text-white hover:bg-white/[0.08]"
+                      : "text-[#111C28]/88 hover:text-[#111C28] hover:bg-black/[0.045]"
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {isMega && (
+                    <ChevronDown
+                      size={13}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className={`opacity-70 transition-transform duration-200 ${
+                        isOpen ? "rotate-180 opacity-100" : ""
+                      }`}
+                    />
+                  )}
                 </TransitionLink>
               </div>
             );
           })}
-        </nav>
 
-        {/* Mobile menu trigger */}
-        <div className="flex lg:hidden items-center shrink-0">
-          <button
-            type="button"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center hover:bg-current/5 transition-colors"
+          {/* Secondary More Dropdown: Guides & Tournaments */}
+          <div
+            className="relative"
+            onMouseEnter={openMore}
+            onMouseLeave={scheduleCloseMega}
           >
-            {mobileOpen ? (
-              <X size={20} strokeWidth={1.5} />
-            ) : (
-              <Menu size={20} strokeWidth={1.5} />
-            )}
-          </button>
-        </div>
-
-        {/* Centre: Feathers Wordmark */}
-        <div className="lg:col-span-2 flex justify-center shrink-0">
-          <TransitionLink
-            href="/"
-            onClick={() => {
-              openMega(null);
-              setMobileOpen(false);
-            }}
-            className="font-bold uppercase tracking-[-0.045em] text-[19px] sm:text-[24px] leading-none whitespace-nowrap select-none transition-opacity hover:opacity-75"
-            style={{
-              fontFamily: "var(--font-inter-tight), Inter Tight, sans-serif",
-            }}
-          >
-            {SITE.name}
-          </TransitionLink>
-        </div>
-
-        {/* Right: Consistent Utility Icons + Bag CTA */}
-        <div className="lg:col-span-5 flex items-center justify-end gap-1.5 sm:gap-3 shrink-0">
-          <TransitionLink
-            href="/search"
-            aria-label="Search"
-            className={`w-9 h-9 hidden sm:inline-flex items-center justify-center rounded-full border transition-colors ${
-              pathname === "/search"
-                ? isDark
-                  ? "bg-white text-black border-white"
-                  : "bg-black text-white border-black"
-                : isDark
-                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
-                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
-            }`}
-          >
-            <Search size={16} strokeWidth={1.6} />
-          </TransitionLink>
-
-          <TransitionLink
-            href="/wishlist"
-            aria-label={`Wishlist (${wishlistCount})`}
-            className={`h-9 px-2.5 inline-flex items-center gap-1.5 rounded-full border type-label transition-colors ${
-              pathname.startsWith("/wishlist")
-                ? isDark
-                  ? "bg-white text-black border-white"
-                  : "bg-black text-white border-black"
-                : isDark
-                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
-                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
-            }`}
-          >
-            <Heart
-              size={15}
-              strokeWidth={1.6}
-              fill={wishlistCount > 0 ? "currentColor" : "none"}
-            />
-            <span className="tabular-nums text-[10px]">{wishlistCount}</span>
-          </TransitionLink>
-
-          <TransitionLink
-            href="/account"
-            aria-label="Account"
-            className={`w-9 h-9 hidden sm:inline-flex items-center justify-center rounded-full border transition-colors ${
-              pathname.startsWith("/account")
-                ? isDark
-                  ? "bg-white text-black border-white"
-                  : "bg-black text-white border-black"
-                : isDark
-                ? "border-transparent text-white/80 hover:border-white/30 hover:text-white"
-                : "border-transparent text-black/75 hover:border-black/25 hover:text-black"
-            }`}
-          >
-            <User size={16} strokeWidth={1.6} />
-          </TransitionLink>
-
-          <Magnet strength={0.2}>
-            <TransitionLink
-              href="/cart"
-              aria-label={`Cart with ${cartCount} items`}
-              className={`h-9 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 whitespace-nowrap shrink-0 type-label rounded-full border transition-colors ${
-                isDark
-                  ? "bg-white text-black border-white hover:bg-black hover:text-white"
-                  : "bg-black text-white border-black hover:bg-white hover:text-black"
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onFocus={openMore}
+              onClick={() => {
+                clearCloseTimer();
+                setActiveMega(null);
+                setMoreOpen((prev) => {
+                  const next = !prev;
+                  setHeaderForceVisible(next);
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-0.5 xl:gap-1 px-1 lg:px-1.5 xl:px-2 py-1 rounded-full text-[10.5px] lg:text-[12px] xl:text-[13px] font-medium uppercase tracking-[0.02em] xl:tracking-[0.03em] leading-none whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                moreOpen ||
+                MORE_NAV_ITEMS.some(
+                  (m) => pathname === m.href || pathname?.startsWith(`${m.href}/`)
+                )
+                  ? isDark
+                    ? "text-white bg-white/[0.12]"
+                    : "text-[#111C28] bg-black/[0.06]"
+                  : isDark
+                  ? "text-white/85 hover:text-white hover:bg-white/[0.08]"
+                  : "text-[#111C28]/88 hover:text-[#111C28] hover:bg-black/[0.045]"
               }`}
             >
-              <ShoppingBag size={14} strokeWidth={1.75} />
-              <span>Bag ({cartCount})</span>
-            </TransitionLink>
-          </Magnet>
-        </div>
-        </div>
+              <span>More</span>
+              <ChevronDown
+                size={13}
+                strokeWidth={2}
+                aria-hidden="true"
+                className={`opacity-70 transition-transform duration-200 ${
+                  moreOpen ? "rotate-180 opacity-100" : ""
+                }`}
+              />
+            </button>
+
+            <AnimatePresence>
+              {moreOpen && (
+                <motion.div
+                  role="menu"
+                  aria-label="More navigation links"
+                  onMouseEnter={clearCloseTimer}
+                  onMouseLeave={scheduleCloseMega}
+                  initial={
+                    reducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: -6, scale: 0.98 }
+                  }
+                  animate={
+                    reducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 1, y: 0, scale: 1 }
+                  }
+                  exit={
+                    reducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: -4, scale: 0.98 }
+                  }
+                  transition={{
+                    duration: reducedMotion ? 0.05 : 0.18,
+                    ease: MOTION.easeMotion,
+                  }}
+                  className={`absolute right-0 top-[calc(100%+10px)] min-w-[228px] rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-30 ${
+                    isDark
+                      ? "bg-[#0A0C10]/95 text-white border border-white/15"
+                      : "bg-white/95 text-[#111C28] border border-black/10 ring-1 ring-black/5"
+                  }`}
+                >
+                  {MORE_NAV_ITEMS.map((subItem) => {
+                    const subActive =
+                      pathname === subItem.href ||
+                      Boolean(pathname?.startsWith(`${subItem.href}/`));
+                    return (
+                      <TransitionLink
+                        key={subItem.label}
+                        href={subItem.href}
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          setHeaderForceVisible(false);
+                        }}
+                        className={`flex flex-col gap-0.5 rounded-xl px-3.5 py-2.5 transition-colors ${
+                          subActive
+                            ? isDark
+                              ? "bg-white/[0.12] text-white"
+                              : "bg-black/[0.06] text-[#111C28]"
+                            : isDark
+                            ? "text-white/90 hover:bg-white/[0.08] hover:text-white"
+                            : "text-[#111C28] hover:bg-black/[0.045]"
+                        }`}
+                      >
+                        <span className="text-[13px] font-medium uppercase tracking-[0.03em] leading-tight">
+                          {subItem.label}
+                        </span>
+                        <span
+                          className={`text-[11.5px] leading-snug ${
+                            isDark ? "text-white/60" : "text-[#111C28]/60"
+                          }`}
+                        >
+                          {subItem.description}
+                        </span>
+                      </TransitionLink>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </nav>
       </div>
 
       {/* Full-width Mega Menu Panel (400ms slide down) */}
@@ -260,7 +533,7 @@ export function Header() {
               duration: reducedMotion ? 0.05 : MOTION.durations.megaMenu,
               ease: MOTION.easeMotion,
             }}
-            className={`pointer-events-auto mx-auto max-w-[1320px] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
+            className={`pointer-events-auto mx-auto w-[95%] sm:w-[94%] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
               isDark ? "bg-black/95 text-white" : "bg-white/95 text-black backdrop-blur-xl"
             }`}
             style={{
@@ -357,17 +630,20 @@ export function Header() {
               duration: reducedMotion ? 0.05 : MOTION.durations.megaMenu,
               ease: MOTION.easeMotion,
             }}
-            className={`pointer-events-auto lg:hidden mx-auto max-w-[1320px] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
+            className={`pointer-events-auto md:hidden mx-auto w-[95%] sm:w-[94%] mt-2 rounded-3xl overflow-hidden shadow-2xl ${
               isDark ? "bg-black/95 text-white border border-white/18" : "bg-white/95 text-black border border-black/12 backdrop-blur-xl"
             }`}
           >
-            <nav aria-label="Mobile" className="site-container py-6 flex flex-col gap-3">
-              {NAV_ITEMS.map((item) => (
+            <nav
+              aria-label="Mobile"
+              className="site-container py-5 max-h-[calc(100svh-140px)] overflow-y-auto flex flex-col gap-2"
+            >
+              {[...NAV_ITEMS, ...MORE_NAV_ITEMS].map((item) => (
                 <TransitionLink
                   key={item.label}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className="type-heading text-[24px] py-2 border-b border-current/15 flex items-center justify-between"
+                  className="type-heading text-[21px] py-2 border-b border-current/15 flex items-center justify-between"
                 >
                   <span>{item.label}</span>
                   <span className="type-label opacity-50">→</span>

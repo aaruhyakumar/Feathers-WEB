@@ -58,14 +58,14 @@ export function HeroSlot() {
         tl.to(
           wording,
           {
-            y: isDesktop ? 165 : 235,
+            y: isDesktop ? 115 : 175,
             ease: "none",
           },
           0
         ).to(
           shuttle,
           {
-            y: isDesktop ? -175 : -135,
+            y: isDesktop ? -155 : -115,
             ease: "none",
           },
           0
@@ -120,14 +120,14 @@ export function HeroSlot() {
       id={HERO_CONFIG.id}
       data-theme="light"
       aria-label="Feathers Badminton Opening Hero"
-      className="relative w-full overflow-hidden bg-white text-[#152232] px-2.5 sm:px-4 lg:px-5 pt-2.5 sm:pt-3.5 pb-4 sm:pb-6"
+      className="relative w-full overflow-hidden bg-white text-[#152232] px-2.5 sm:px-4 lg:px-5 pt-2 sm:pt-2.5 pb-2.5 sm:pb-3.5"
     >
-      {/* Framed Immersive Rounded Atmospheric Canvas */}
+      {/* Framed Immersive Rounded Atmospheric Canvas — Sized to keep CTAs & next section intro above the fold */}
       <div
         ref={stageRef}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        className="relative w-full min-h-[600px] h-[calc(100svh-20px)] max-h-[760px] sm:h-[760px] sm:max-h-[820px] lg:h-[calc(100svh-28px)] lg:min-h-[680px] lg:max-h-[920px] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
+        className="relative w-full min-h-[530px] h-[clamp(530px,76svh,640px)] sm:h-[clamp(560px,74svh,700px)] lg:h-[clamp(580px,78svh,740px)] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
       >
         {/* ─── LAYER 1: PALE BLUE SKY, SNOWY PEAKS & CLOUD SEA ─── */}
         <div
@@ -170,27 +170,18 @@ export function HeroSlot() {
           }}
         />
 
-        {/* Top Spacer Clearing the Floating White Navigation Capsule */}
-        <div className="h-[76px] sm:h-[86px] shrink-0" aria-hidden="true" />
+        {/* Top Spacer Clearing the Floating Two-Row Navigation Capsule */}
+        <div className="h-[92px] sm:h-[96px] lg:h-[98px] shrink-0" aria-hidden="true" />
 
         {/* ─── LAYER 2 & 3: OVERSIZED "FEATHERS" DISPLAY WORDMARK + FLOATING 3D SHUTTLECOCK ─── */}
         <div className="relative flex-1 w-full min-w-0 flex flex-col items-center justify-center px-3 sm:px-6 min-h-0">
           {/* Center Stage Wrapper */}
           <div className="relative w-full min-w-0 max-w-[1360px] flex flex-col items-center justify-center">
-            {/* Scroll-Linked Split Layer: Eyebrow + "FEATHERS" Wording (Moves Up on Scroll Down) */}
+            {/* Scroll-Linked Split Layer: "FEATHERS" Wording (Moves Down on Scroll) */}
             <div
               ref={wordingScrollRef}
               className="relative z-20 w-full flex flex-col items-center justify-center will-change-transform"
             >
-              {/* Eyebrow Above Oversized Heading */}
-              <p
-                className={`relative text-center text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] sm:tracking-[0.28em] text-[#26384B]/85 mb-1 sm:mb-2 max-w-full px-2 ${
-                  reducedMotion ? "" : "hero-title-reveal"
-                }`}
-              >
-                THE NEXT GENERATION OF BADMINTON
-              </p>
-
               {/* Oversized Bold Charcoal-Navy Typography In Front of the Shuttlecock */}
               <div
                 aria-hidden="true"
@@ -203,7 +194,7 @@ export function HeroSlot() {
                   style={{
                     fontFamily:
                       'var(--font-inter-tight), "Inter Tight", sans-serif',
-                    fontSize: "clamp(46px, 14.2vw, 236px)",
+                    fontSize: "clamp(40px, 12.3vw, 204px)",
                     backgroundImage:
                       "linear-gradient(180deg, #1E2E3E 0%, #2C4054 58%, rgba(44,64,84,0.68) 100%)",
                     WebkitBackgroundClip: "text",
@@ -225,10 +216,10 @@ export function HeroSlot() {
               }}
             />
 
-            {/* CENTRAL FLOATING NATURAL FEATHER SHUTTLECOCK BEHIND "FEATHERS" (Moves Down on Scroll Down) */}
+            {/* CENTRAL FLOATING NATURAL FEATHER SHUTTLECOCK BEHIND "FEATHERS" (Moves Up on Scroll) */}
             <div
               ref={shuttleScrollRef}
-              className="relative sm:absolute inset-0 z-10 flex items-center justify-center pointer-events-none -mt-3 sm:mt-14 lg:mt-20 will-change-transform"
+              className="relative sm:absolute inset-0 z-10 flex items-center justify-center pointer-events-none -mt-2 sm:mt-3 lg:mt-4 will-change-transform"
             >
               <div
                 ref={shuttleTiltRef}
@@ -263,9 +254,9 @@ export function HeroSlot() {
                     height={744}
                     priority
                     fetchPriority="high"
-                    sizes="(max-width: 640px) 240px, (max-width: 1024px) 320px, 390px"
+                    sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 330px"
                     quality={88}
-                    className="h-[225px] sm:h-[300px] lg:h-[40vh] lg:max-h-[370px] w-auto object-contain"
+                    className="h-[185px] sm:h-[245px] lg:h-[clamp(225px,33svh,315px)] w-auto object-contain"
                     style={{
                       filter:
                         "contrast(1.03) drop-shadow(0 18px 26px rgba(17, 28, 40, 0.14)) drop-shadow(0 4px 10px rgba(17, 28, 40, 0.08))",
@@ -279,12 +270,12 @@ export function HeroSlot() {
 
         {/* ─── LAYER 4: BOTTOM-CENTER EDITORIAL COPY & DUAL CTAs ─── */}
         <div
-          className={`relative z-30 w-full min-w-0 max-w-[740px] mx-auto px-4 sm:px-6 pb-5 sm:pb-8 lg:pb-10 text-center space-y-2 sm:space-y-3 ${
+          className={`relative z-30 w-full min-w-0 max-w-[740px] mx-auto px-4 sm:px-6 pb-5 sm:pb-7 lg:pb-8 text-center space-y-2 sm:space-y-2.5 ${
             reducedMotion ? "" : "hero-title-reveal"
           }`}
         >
           <h1
-            className="text-[20px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.16] text-[#111C28]"
+            className="text-[19px] sm:text-[26px] lg:text-[29px] font-bold tracking-[-0.025em] leading-[1.15] text-[#111C28]"
             style={{
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
@@ -292,25 +283,24 @@ export function HeroSlot() {
             Precision in Every Rally. Power in Every Shot.
           </h1>
 
-          <p className="text-[12.5px] sm:text-[15px] text-[#33485C] max-w-[50ch] mx-auto leading-relaxed">
-            Discover performance-driven badminton equipment from the brands you
-            trust.
+          <p className="text-[12.5px] sm:text-[14.5px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
+            Premium badminton equipment for every level of play.
           </p>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5">
+          <div className="pt-1.5 sm:pt-2 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3">
             <TransitionLink
               href="/collections/racquets"
               className="w-full sm:w-auto h-11 px-7 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(17,28,40,0.22)] transition-all duration-300 hover:-translate-y-0.5"
             >
-              <span>EXPLORE COLLECTION</span>
+              <span>Shop Equipment</span>
               <ArrowRight size={14} strokeWidth={2} />
             </TransitionLink>
 
             <TransitionLink
-              href="/#find-your-gear"
+              href="/racket-finder"
               className="w-full sm:w-auto h-11 px-7 rounded-full border border-[#162332]/25 bg-white/85 hover:bg-white text-[#162332] hover:border-[#162332] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5"
             >
-              <span>DISCOVER OUR BRANDS</span>
+              <span>Find My Racket</span>
             </TransitionLink>
           </div>
         </div>

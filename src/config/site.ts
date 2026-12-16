@@ -166,10 +166,16 @@ export const NAV_ITEMS = [
   { label: "Racquets", href: "/collections/racquets", megaKey: "racquets" as const },
   { label: "Shoes", href: "/collections/shoes", megaKey: "shoes" as const },
   { label: "Bags", href: "/collections/bags", megaKey: "bags" as const },
+  { label: "Shuttlecocks", href: "/collections/accessories?group=Shuttles", megaKey: null },
   { label: "Apparel", href: "/collections/apparel", megaKey: null },
   { label: "Accessories", href: "/collections/accessories", megaKey: null },
-  { label: "Guides", href: "/guides", megaKey: null },
-  { label: "Tournaments", href: "/tournaments", megaKey: null },
+  { label: "Brands", href: "/search", megaKey: null },
+  { label: "Offers", href: "/court-kit-builder", megaKey: null },
+] as const;
+
+export const MORE_NAV_ITEMS = [
+  { label: "Guides", href: "/guides", description: "Equipment buying advice" },
+  { label: "Tournaments", href: "/tournaments", description: "Events & draws" },
 ] as const;
 
 export const MEGA_MENUS: Record<"racquets" | "shoes" | "bags", MegaMenuConfig> = {
