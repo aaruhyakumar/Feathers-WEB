@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { ArrowRight } from "lucide-react";
+import Image from "next/image";
 import { PRODUCTS, formatINR, getProductBySlug } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -19,10 +19,10 @@ export function RecentlyViewedSection({
   const { recentlyViewedSlugs } = useMotionContext();
 
   const items = useMemo(() => {
-    const filtered = recentlyViewedSlugs
-      .filter((s) => s !== excludeSlug)
-      .slice(0, limit);
-    return filtered
+    const unique = Array.from(
+      new Set(recentlyViewedSlugs.filter((s) => s !== excludeSlug))
+    ).slice(0, limit);
+    return unique
       .map(
         (slug) =>
           getProductBySlug(slug) ??
@@ -36,58 +36,72 @@ export function RecentlyViewedSection({
 
   return (
     <section
-      aria-label="Recently Viewed Products"
-      className="mt-10 pt-8 border-t border-black/10"
+      aria-label="Recently Viewed"
+      className="pt-8 border-t border-[#111C28]/10 space-y-4"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block mb-1">
-            RECENTLY VIEWED
-          </span>
-          <h2 className="text-[20px] sm:text-[24px] font-bold tracking-[-0.02em] text-black">
-            Pick Up Where You Left Off
-          </h2>
-        </div>
-        <TransitionLink
-          href="/collections/racquets"
-          className="text-[12px] font-semibold text-black inline-flex items-center gap-1 hover:opacity-65"
-        >
-          <span>Browse All Gear</span>
-          <ArrowRight size={13} />
-        </TransitionLink>
-      </div>
+      <h2
+        className="text-[20px] sm:text-[24px] font-bold tracking-[-0.02em] text-[#111C28]"
+        style={{
+          fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+        }}
+      >
+        Recently Viewed
+      </h2>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="flex gap-3.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible lg:pb-0">
         {items.map((item) => (
           <TransitionLink
             key={item.slug}
             href={`/products/${item.slug}`}
-            className="group border border-black/10 rounded-xl p-3 bg-white hover:border-black/30 hover:shadow-sm transition-all flex flex-col justify-between"
+            className="group w-[268px] sm:w-[292px] lg:w-full shrink-0 snap-start border border-[#111C28]/10 rounded-2xl p-3 bg-white hover:border-[#111C28]/25 hover:shadow-[0_8px_20px_rgba(17,28,40,0.06)] transition-all flex items-center gap-3.5"
           >
-            <div className="h-[115px] sm:h-[130px] rounded-lg bg-[#F5F6F8] flex items-center justify-center p-2.5 mb-2.5 overflow-hidden">
-              <AccessoryArtwork
-                product={item}
-                className="max-h-[82%] max-w-[80%] object-contain group-hover:scale-105 transition-transform duration-300"
-              />
+            {/* Left Image Container */}
+            <div className="relative w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] shrink-0 rounded-xl bg-[#F2F4F7] p-1.5 flex items-center justify-center overflow-hidden">
+              {item.front ? (
+                <Image
+                  src={item.front}
+                  alt={`${item.brand} ${item.name} (${item.specs.weight}, ${item.specs.balance})`}
+                  fill
+                  sizes="96px"
+                  quality={82}
+                  loading="lazy"
+                  className="object-contain p-1 group-hover:scale-[1.06] transition-transform duration-300"
+                />
+              ) : (
+                <AccessoryArtwork
+                  product={item}
+                  className="w-full h-full max-h-[84%] max-w-[84%] text-[#111C28]/80 group-hover:scale-[1.06] transition-transform duration-300"
+                />
+              )}
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-black/45 block truncate">
-                {item.brand} · {item.series}
-              </span>
-              <h3 className="font-semibold text-[13px] sm:text-[14px] text-black leading-snug group-hover:underline underline-offset-2 line-clamp-2">
-                {item.name}
-              </h3>
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[13px] font-bold text-black tabular-nums">
+            {/* Right Information Column */}
+            <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5">
+              <div className="space-y-0.5">
+                <span className="text-[11px] font-medium text-[#475569] block truncate">
+                  {item.brand} · {item.series}
+                </span>
+                <h3 className="font-semibold text-[13.5px] sm:text-[14px] text-[#111C28] leading-[1.3] group-hover:underline underline-offset-2 line-clamp-2 min-h-[2.6em]">
+                  {item.name}
+                </h3>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[14.5px] font-bold text-[#111C28] tabular-nums leading-none">
                   {formatINR(item.price)}
                 </span>
                 <span
-                  className={`text-[10px] font-medium ${
-                    item.inStock ? "text-emerald-700" : "text-black/45"
+                  className={`inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
+                    item.inStock ? "text-emerald-700" : "text-[#64748B]"
                   }`}
                 >
-                  {item.inStock ? "In Stock" : "Out of Stock"}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      item.inStock ? "bg-emerald-600" : "bg-[#94A3B8]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {item.inStock ? "In stock" : "Out of stock"}
                 </span>
               </div>
             </div>

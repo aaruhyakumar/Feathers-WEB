@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { CollectionClient } from "@/components/CollectionClient";
+import { CollectionBuyingAssistance } from "@/components/CollectionBuyingAssistance";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { TransitionLink } from "@/components/TransitionLink";
 import { formatINR, getProductsByCategory } from "@/data/products";
@@ -37,31 +38,49 @@ export async function generateMetadata({
 function StaticCollectionShell({ slug }: { slug: string }) {
   const cat = normalizeCategorySlug(slug);
   const heading = cat ? CATEGORY_SEO[cat].displayHeading : slug;
-  const desc = cat
-    ? CATEGORY_SEO[cat].description
-    : "Browse Feathers Badminton equipment curated by specification.";
+  const desc =
+    cat === "racquets"
+      ? "Discover the right racket for your playing style, skill level and budget."
+      : cat
+      ? CATEGORY_SEO[cat].description
+      : "Browse Feathers Badminton equipment curated by specification.";
   const items = cat ? getProductsByCategory(cat) : [];
 
   return (
-    <div className="site-container space-y-6">
-      <div className="border-b border-black/10 pb-5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
-          FEATHERS COLLECTION · AVAILABILITY
-        </span>
+    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-[56px] sm:pt-[52px] md:pt-[44px] lg:pt-[48px] space-y-6">
+      <div className="border-b border-[#111C28]/10 pb-6">
+        {cat === "racquets" ? (
+          <nav
+            aria-label="Breadcrumb"
+            className="text-[12px] text-[#475569] mb-2 flex items-center gap-1.5"
+          >
+            <span>Home</span>
+            <span aria-hidden="true">/</span>
+            <span className="text-[#111C28] font-medium">Rackets</span>
+          </nav>
+        ) : (
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
+            FEATHERS COLLECTION · AVAILABILITY
+          </span>
+        )}
         <h1
-          className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
+          className={
+            cat === "racquets"
+              ? "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.08] text-[#111C28]"
+              : "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
+          }
           style={{
             fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
           }}
         >
           {heading}
         </h1>
-        <p className="text-[13px] sm:text-[14px] text-black/65 mt-2 max-w-2xl">
+        <p className="text-[13.5px] sm:text-[14.5px] text-[#475569] mt-2 max-w-2xl leading-relaxed">
           {desc}
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
         {items.map((product) => (
           <article
             key={product.slug}
@@ -108,224 +127,6 @@ function StaticCollectionShell({ slug }: { slug: string }) {
   );
 }
 
-interface CategoryGuideBlock {
-  heading: string;
-  intro: string;
-  links: Array<{ label: string; href: string }>;
-  topics: Array<{ title: string; body: string }>;
-}
-
-const CATEGORY_BUYING_GUIDES: Record<string, CategoryGuideBlock> = {
-  racquets: {
-    heading: "Badminton Racket Buying Guide — Weight, Balance & Budget",
-    intro:
-      "Compare performance badminton rackets in India across verified 3U (88g), 4U (83g), and 5U (78g) frame weights paired with Head Heavy, Even Balance, and Head Light geometry.",
-    links: [
-      { label: "4U Badminton Rackets", href: "/collections/racquets?weight=4U" },
-      { label: "3U Badminton Rackets", href: "/collections/racquets?weight=3U" },
-      { label: "5U Lightweight Rackets", href: "/collections/racquets?weight=5U" },
-      {
-        label: "Head Heavy Smash Rackets",
-        href: "/collections/racquets?balance=Head+Heavy",
-      },
-      {
-        label: "Head Light Speed Rackets",
-        href: "/collections/racquets?balance=Head+Light",
-      },
-      {
-        label: "Even Balance Control Rackets",
-        href: "/collections/racquets?balance=Even+Balance",
-      },
-      {
-        label: "Rackets Under ₹15,000",
-        href: "/collections/racquets?maxPrice=15000",
-      },
-      { label: "Smart Racket Finder", href: "/racket-finder" },
-      { label: "Racket Buying Guide", href: "/guides/how-to-choose-a-badminton-racket" },
-      { label: "3U vs 4U Weight Guide", href: "/guides/3u-vs-4u-badminton-rackets" },
-    ],
-    topics: [
-      {
-        title: "3U vs 4U vs 5U Badminton Racket Weight",
-        body: "3U (88g) frames such as Duora Z-Strike and heavy variants carry extra mass for driven clears, 4U (83g) balances swing speed with smash momentum across Pro and Advanced models, and 5U (78g) offers rapid net recovery.",
-      },
-      {
-        title: "Head Heavy vs Head Light vs Even Balance",
-        body: "Head Heavy rackets pack momentum into steep rear-court smashes, Head Light models quicken flat doubles drives and defensive blocks, and Even Balance frames support adaptable all-court control.",
-      },
-      {
-        title: "Badminton Rackets Under ₹15,000 & ₹20,000",
-        body: "Intermediate and Advanced options like Nanoflare 700 Pro (₹14,790) and Arcsaber 7 Pro (₹14,990) anchor our sub-₹15,000 lineup, while flagship Pro models extend up to ₹18,990.",
-      },
-    ],
-  },
-  shoes: {
-    heading: "Badminton Court Shoes Guide — Non-Marking Grip & Fit",
-    intro:
-      "Every court shoe at Feathers features non-marking indoor rubber soles mapped across UK 7 to UK 11 sizes and verified CM foot lengths for lunge stability.",
-    links: [
-      {
-        label: "Shoes Under ₹10,000",
-        href: "/collections/shoes?maxPrice=10000",
-      },
-      { label: "Featherweight Shoes", href: "/collections/shoes?style=speed" },
-      { label: "Max Cushion Shoes", href: "/collections/shoes?style=cushion" },
-      { label: "Match Apparel & Socks", href: "/collections/apparel" },
-      { label: "Badminton Shoe Buying Guide", href: "/guides/how-to-choose-badminton-shoes" },
-    ],
-    topics: [
-      {
-        title: "Why Non-Marking Indoor Badminton Shoes Matter",
-        body: "Indoor wood and synthetic PVC courts require non-marking compounds and lateral forefoot bracing to prevent ankle roll during multi-directional lunges and jump-smash landings.",
-      },
-      {
-        title: "UK Sizing & Centimetre (CM) Foot Length Fit",
-        body: "Use our interactive Find My Size tool on each shoe page to match your measured CM foot length (25.5 cm–29.5 cm across UK 7–UK 11) with Power Cushion models from 240g to 330g.",
-      },
-      {
-        title: "Shoes Under ₹10,000 vs Pro Models",
-        body: "Power Cushion Strider Flow (₹7,490) and Cascade Drive (₹8,990) deliver responsive club cushioning under ₹10,000, while flagship BOA and dual-density models run up to ₹14,990.",
-      },
-    ],
-  },
-  bags: {
-    heading: "Badminton Kit Bag Capacity & Compartment Guide",
-    intro:
-      "Choose between compact 4-racket match duffels, 6-racket thermo-lined tournament bags, and rigid 9-racket hard-shell carriers built for travel.",
-    links: [
-      { label: "4-Racket Duffel Bags", href: "/collections/bags?capacity=4" },
-      { label: "6-Racket Kit Bags", href: "/collections/bags?capacity=6" },
-      { label: "9-Racket Tour Bags", href: "/collections/bags?capacity=9" },
-      { label: "Thermo Guard Lining", href: "/collections/bags?feature=thermo" },
-      { label: "Build Your Court Kit", href: "/court-kit-builder" },
-      { label: "Kit Bag Buying Guide", href: "/guides/how-to-choose-a-badminton-kit-bag" },
-    ],
-    topics: [
-      {
-        title: "Choosing Between 4, 6 & 9-Racket Bags",
-        body: "4-racket duffels pack streamlined club sessions, 6-racket bags separate frames from match apparel, and 9-racket 3-compartment tour bags add thermo protection and dedicated shoe tunnels.",
-      },
-      {
-        title: "Thermo-Lined & Molded Shell Protection",
-        body: "Thermal foil lining helps shield strung frames against travel heat swings, while molded hard-shell panels guard racket frames in busy academy kits.",
-      },
-    ],
-  },
-  apparel: {
-    heading: "Technical Badminton Apparel & Court Socks Guide",
-    intro:
-      "Stay dry through three-game rallies with lightweight VeryCool match crew tees and 3D-ergo arch-supporting badminton socks engineered for indoor courts.",
-    links: [
-      { label: "Court Shoes", href: "/collections/shoes" },
-      { label: "Badminton Kit Bags", href: "/collections/bags" },
-      { label: "Sweat Bands & Towels", href: "/collections/accessories?group=Bands" },
-      {
-        label: "Beginner Court Checklist Guide",
-        href: "/guides/badminton-equipment-checklist-for-beginners",
-      },
-    ],
-    topics: [
-      {
-        title: "Moisture-Wicking 135 GSM Match Jersey",
-        body: "4-way stretch knit fabric with VeryCool Dry cooling keeps shoulders unrestricted during overhead clears and rapid net lunges.",
-      },
-      {
-        title: "Cushioned 3D-Ergo Badminton Socks",
-        body: "Targeted arch lock and heel cushioning pair directly with indoor court shoes across 25–28 cm and 28–30 cm foot ranges.",
-      },
-    ],
-  },
-  accessories: {
-    heading: "Shuttlecocks, Badminton Strings & Overgrip Essentials",
-    intro:
-      "Stock up on BWF-approved Aerosensa feather shuttlecock tubes, 0.63mm–0.68mm strings, wet-tack Super Grap overgrips, sweat bands, towels, and insulated court bottles.",
-    links: [
-      {
-        label: "Feather Shuttlecocks",
-        href: "/collections/accessories?group=Shuttles",
-      },
-      { label: "Badminton Strings", href: "/collections/accessories?group=Strings" },
-      { label: "Overgrips & Rolls", href: "/collections/accessories?group=Grips" },
-      { label: "Wristbands & Towels", href: "/collections/accessories?group=Bands" },
-      { label: "Court Water Bottles", href: "/collections/accessories?group=Bottles" },
-      { label: "Build Court Kit", href: "/court-kit-builder" },
-      { label: "String Tension Guide", href: "/guides/badminton-racket-string-tension-guide" },
-    ],
-    topics: [
-      {
-        title: "Tournament & Club Feather Shuttlecocks",
-        body: "Choose BWF-approved Aerosensa 50 Speed 77/78 tubes for crisp championship flight stability, or Aerosensa 30 Speed 77 tubes for dependable club match play.",
-      },
-      {
-        title: "BG80 Power vs Exbolt 63 Badminton Strings",
-        body: "BG80 (0.68mm) delivers hard-hitting Vectran control for heavy smashers, while thinner Exbolt 63 (0.63mm) emphasizes sharp sound and rapid snap repulsion.",
-      },
-      {
-        title: "Super Grap Overgrips & Court Hydration Gear",
-        body: "Keep racket handles tacky across humid sessions with AC102EX 3-packs or 30-grip team rolls, supported by absorbent terry wristbands, 100% cotton court towels, and double-wall bottles.",
-      },
-    ],
-  },
-};
-
-function CategoryBuyingGuide({ slug }: { slug: string }) {
-  const cat = normalizeCategorySlug(slug);
-  const guide = cat ? CATEGORY_BUYING_GUIDES[cat] : null;
-  if (!guide) return null;
-
-  return (
-    <section
-      aria-label={guide.heading}
-      className="site-container mt-14 pt-10 border-t border-black/10 space-y-6"
-    >
-      <div className="space-y-2 max-w-3xl">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block">
-          FEATHERS BUYING GUIDE &amp; QUICK FILTERS
-        </span>
-        <h2
-          className="text-[20px] sm:text-[24px] font-bold tracking-[-0.02em] text-black"
-          style={{
-            fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
-          }}
-        >
-          {guide.heading}
-        </h2>
-        <p className="text-[13px] sm:text-[14px] text-black/65 leading-relaxed">
-          {guide.intro}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {guide.links.map((item) => (
-          <TransitionLink
-            key={item.href + item.label}
-            href={item.href}
-            className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-black/15 bg-[#F8F9FA] text-[12px] font-medium text-black hover:border-black hover:bg-black hover:text-white transition-colors"
-          >
-            {item.label}
-          </TransitionLink>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-        {guide.topics.map((topic) => (
-          <div
-            key={topic.title}
-            className="rounded-xl border border-black/10 bg-[#FAFAFA] p-4 sm:p-5 space-y-1.5"
-          >
-            <h3 className="text-[14px] font-semibold text-black">
-              {topic.title}
-            </h3>
-            <p className="text-[12.5px] text-black/65 leading-relaxed">
-              {topic.body}
-            </p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 async function CollectionContent({
   params,
 }: {
@@ -353,7 +154,7 @@ async function CollectionContent({
       <Suspense fallback={<StaticCollectionShell slug={slug} />}>
         <CollectionClient slug={slug} />
       </Suspense>
-      <CategoryBuyingGuide slug={slug} />
+      <CollectionBuyingAssistance slug={slug} />
     </>
   );
 }
@@ -366,7 +167,7 @@ export default function CollectionPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[96px] pb-16"
+      className="min-h-screen bg-white text-black pt-[96px] pb-10 lg:pb-12"
     >
       <Suspense
         fallback={

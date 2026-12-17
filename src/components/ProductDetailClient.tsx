@@ -1,27 +1,36 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
   ChevronRight,
   Footprints,
-  Heart,
+  GitCompareArrows,
+  Layers,
+  Loader2,
   Minus,
+  Package,
   Plus,
   Ruler,
-  ShieldCheck,
+  Scale,
+  ShoppingBag,
   Star,
   Truck,
-  ZoomIn,
-  ZoomOut,
+  Weight,
+  Zap,
 } from "lucide-react";
 import { PRODUCTS, Product, formatINR } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
-import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { TransitionLink } from "@/components/TransitionLink";
-import { CompactProductCard } from "@/components/CompactProductCard";
+import { ProductGallery } from "@/components/ProductGallery";
+import { CollectionProductCard } from "@/components/CollectionProductCard";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import { CollectionCompareModal } from "@/components/CollectionCompareModal";
 import {
@@ -37,121 +46,84 @@ import {
   CustomStringingSelection,
   StringingConfigurator,
 } from "@/components/StringingConfigurator";
+import {
+  LiveProductMeta,
+  normalizeTechnicalTerm,
+  ProductDetailsTabs,
+} from "@/components/ProductDetailsTabs";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import type { ProductReviewSummary } from "@/lib/reviews";
-import { SITE } from "@/config/site";
-
-interface LiveVariant {
-  id: string;
-  sku: string;
-  title: string;
-  colourName: string;
-  colourHex: string;
-  sizeLabel: string;
-  pricePaise: number;
-  availableOnline: number;
-  inStock: boolean;
-}
-
-interface LiveProductMeta {
-  description?: string | null;
-  compareAtPricePaise?: number | null;
-  hsnCode?: string | null;
-  gstRateBps?: number | null;
-  images?: string[];
-  variants?: LiveVariant[];
-}
+import { AnimatePresence, motion } from "motion/react";
 
 const STATIC_POOL: FilterableProduct[] = PRODUCTS.map(
   mapStaticProductToFilterable
 );
 
-function buildSpecRows(product: Product, liveMeta: LiveProductMeta | null) {
-  const rows: Array<{ label: string; value: string }> = [
-    { label: "Brand", value: product.brand },
-    { label: "Series", value: product.series },
-  ];
-
+function getBreadcrumbCategory(product: Product): {
+  label: string;
+  href: string;
+} {
   if (product.category === "racquets") {
-    if (product.specs.weight) rows.push({ label: "Weight", value: product.specs.weight });
-    if (product.specs.balance) rows.push({ label: "Balance Point", value: product.specs.balance });
-    if (product.specs.flex) rows.push({ label: "Shaft Flexibility", value: product.specs.flex });
-    if (product.specs.playStyle) rows.push({ label: "Playing Style", value: product.specs.playStyle });
-    if (product.specs.level) rows.push({ label: "Player Level", value: product.specs.level });
-    if (product.specs.maxTensionLbs) {
-      rows.push({
-        label: "Max String Tension",
-        value: `Up to ${product.specs.maxTensionLbs} lbs`,
-      });
-    }
-    if (product.specs.recommendedTension) {
-      rows.push({
-        label: "Recommended Tension",
-        value: product.specs.recommendedTension,
-      });
-    }
-    const gripSizes = product.sizes.map((s) => s.label).join(", ");
-    if (gripSizes) rows.push({ label: "Weight / Grip Options", value: gripSizes });
-  } else if (product.category === "shoes") {
-    if (product.specs.weight) rows.push({ label: "Shoe Weight", value: product.specs.weight });
-    if (product.specs.balance) rows.push({ label: "Court Profile", value: product.specs.balance });
-    if (product.specs.flex) rows.push({ label: "Midsole / Chassis", value: product.specs.flex });
-    if (product.specs.level) rows.push({ label: "Player Level", value: product.specs.level });
-    const sizeRange = product.sizes.map((s) => s.label).join(", ");
-    if (sizeRange) rows.push({ label: "Available Sizes", value: sizeRange });
-  } else if (product.category === "bags") {
-    if (product.specs.weight) rows.push({ label: "Dimensions / Build", value: product.specs.weight });
-    if (product.specs.balance) rows.push({ label: "Compartments", value: product.specs.balance });
-    if (product.specs.flex) rows.push({ label: "Construction", value: product.specs.flex });
-    const cap = product.sizes.map((s) => s.label).join(", ");
-    if (cap) rows.push({ label: "Capacity", value: cap });
-  } else {
-    if (product.specs.weight) rows.push({ label: "Specification", value: product.specs.weight });
-    if (product.specs.balance) rows.push({ label: "Profile", value: product.specs.balance });
-    if (product.specs.flex) rows.push({ label: "Material / Spec", value: product.specs.flex });
-    if (product.specs.accessoryGroup) {
-      rows.push({ label: "Equipment Type", value: product.specs.accessoryGroup });
-    }
+    return { label: "Rackets", href: "/collections/racquets" };
   }
-
-  if (liveMeta?.hsnCode) rows.push({ label: "HSN Code", value: liveMeta.hsnCode });
-  if (typeof liveMeta?.gstRateBps === "number") {
-    rows.push({
-      label: "GST Rate",
-      value: `${(liveMeta.gstRateBps / 100).toFixed(0)}% Included`,
-    });
+  if (product.category === "shoes") {
+    return { label: "Shoes", href: "/collections/shoes" };
   }
+  if (product.category === "bags") {
+    return { label: "Bags", href: "/collections/bags" };
+  }
+  if (product.category === "apparel") {
+    return { label: "Apparel", href: "/collections/apparel" };
+  }
+  if (
+    product.category === "accessories" &&
+    product.specs.accessoryGroup === "Shuttles"
+  ) {
+    return {
+      label: "Shuttlecocks",
+      href: "/collections/accessories?group=Shuttles",
+    };
+  }
+  return { label: "Accessories", href: "/collections/accessories" };
+}
 
-  return rows;
+function getConciseIntro(fullDescription: string): string {
+  const clean = fullDescription.trim();
+  if (!clean) return "";
+  const match = clean.match(/^[^.!?]+[.!?]/);
+  return match ? match[0].trim() : clean;
 }
 
 export function ProductDetailClient({ product }: { product: Product }) {
   const router = useRouter();
-  const { addToBag, wishlistSlugs, toggleWishlist, recordProductView } =
-    useMotionContext();
+  const {
+    addToBag,
+    wishlistSlugs,
+    toggleWishlist,
+    recordProductView,
+    reducedMotion,
+  } = useMotionContext();
   const isWishlisted = wishlistSlugs.includes(product.slug);
 
   const [liveMeta, setLiveMeta] = useState<LiveProductMeta | null>(null);
   const [selectedColour, setSelectedColour] = useState(
     product.colours[0]?.name ?? "Standard"
   );
-  const [selectedSize, setSelectedSize] = useState(
+  const [selectedSize, setSelectedSize] = useState<string>(
     product.sizes.find((s) => s.inStock)?.label ??
       product.sizes[0]?.label ??
       "Standard"
   );
   const [activeImgIdx, setActiveImgIdx] = useState(0);
-  const [zoomActive, setZoomActive] = useState(false);
-  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
+  const [galleryFullscreenOpen, setGalleryFullscreenOpen] = useState(false);
 
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const [fitFinderOpen, setFitFinderOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
-  const [openAccordion, setOpenAccordion] = useState<
-    "description" | "specs" | "features" | "shipping" | null
-  >("description");
-
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
@@ -177,13 +149,36 @@ export function ProductDetailClient({ product }: { product: Product }) {
     []
   );
 
-  // PIN code serviceability check
+  // PIN-code delivery serviceability check
   const [pincode, setPincode] = useState("");
   const [pinStatus, setPinStatus] = useState<{
     type: "ok" | "error";
     text: string;
+    shippingText?: string;
+    codText?: string;
   } | null>(null);
   const [pinChecking, setPinChecking] = useState(false);
+
+  // Sticky mobile CTA visibility tracking
+  const primaryActionsRef = useRef<HTMLDivElement>(null);
+  const [showStickyMobileBar, setShowStickyMobileBar] = useState(false);
+
+  useEffect(() => {
+    const el = primaryActionsRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        // Show sticky bar once primary Add to Bag / Buy Now clears the compact sticky header
+        const rect = entry.boundingClientRect;
+        setShowStickyMobileBar(rect.bottom < 72);
+      },
+      { threshold: [0, 0.25, 0.5, 0.75, 1] }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     recordProductView(product.slug);
@@ -207,21 +202,21 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const liveVariants = liveMeta?.variants ?? null;
 
   const activeVariant = useMemo(() => {
-    if (!liveVariants || liveVariants.length === 0) return null;
+    if (!liveVariants || liveVariants.length === 0 || !selectedSize) {
+      return null;
+    }
     return (
       liveVariants.find(
         (v) =>
           v.colourName === selectedColour && v.sizeLabel === selectedSize
-      ) ??
-      liveVariants.find((v) => v.sizeLabel === selectedSize) ??
-      liveVariants[0]
+      ) ?? null
     );
   }, [liveVariants, selectedColour, selectedSize]);
 
   const activeColourObj =
     product.colours.find((c) => c.name === selectedColour) ?? product.colours[0];
 
-  // Genuine deduplicated gallery images only (no synthetic duplicates)
+  // Genuine deduplicated gallery images only (colour-specific prioritized when selected)
   const galleryImages = useMemo(() => {
     const candidates = [
       activeColourObj?.front,
@@ -233,9 +228,6 @@ export function ProductDetailClient({ product }: { product: Product }) {
     ].filter((src): src is string => Boolean(src && src.trim().length > 0));
     return Array.from(new Set(candidates));
   }, [activeColourObj, liveMeta?.images, product.back, product.front, product.gallery]);
-
-  const safeImgIdx = activeImgIdx < galleryImages.length ? activeImgIdx : 0;
-  const activeImage = galleryImages[safeImgIdx] ?? activeColourObj?.front ?? product.front;
 
   const priceInr = activeVariant
     ? Math.round(activeVariant.pricePaise / 100)
@@ -249,35 +241,59 @@ export function ProductDetailClient({ product }: { product: Product }) {
       ? Math.round(liveMeta.compareAtPricePaise / 100)
       : null;
 
-  const discountPct = compareAtInr
-    ? Math.round(((compareAtInr - priceInr) / compareAtInr) * 100)
-    : null;
+  const savingsInr =
+    compareAtInr && compareAtInr > priceInr ? compareAtInr - priceInr : null;
 
-  const sizeOptions: ProductSizeOptionState[] = useMemo(
-    () =>
-      product.sizes.map((s) => {
-        const matchedVar = liveVariants?.find(
-          (v) => v.colourName === selectedColour && v.sizeLabel === s.label
-        );
-        return {
-          label: s.label,
-          inStock: matchedVar ? matchedVar.availableOnline > 0 : s.inStock,
-          availableOnline: matchedVar?.availableOnline ?? null,
-        };
-      }),
-    [product.sizes, liveVariants, selectedColour]
-  );
+  const discountPct =
+    savingsInr && compareAtInr
+      ? Math.round((savingsInr / compareAtInr) * 100)
+      : null;
+
+  const sizeOptions: Array<
+    ProductSizeOptionState & { existsInColour: boolean }
+  > = useMemo(() => {
+    const hasColourVariants =
+      Boolean(
+        liveVariants?.some((v) => v.colourName === selectedColour)
+      );
+    return product.sizes.map((s) => {
+      const matchedVar = liveVariants?.find(
+        (v) => v.colourName === selectedColour && v.sizeLabel === s.label
+      );
+      const existsInColour =
+        !liveVariants || !hasColourVariants ? true : Boolean(matchedVar);
+      return {
+        label: s.label,
+        existsInColour,
+        inStock: existsInColour
+          ? matchedVar
+            ? matchedVar.availableOnline > 0
+            : s.inStock
+          : false,
+        availableOnline: matchedVar?.availableOnline ?? null,
+      };
+    });
+  }, [product.sizes, liveVariants, selectedColour]);
 
   const selectedSizeState = sizeOptions.find((s) => s.label === selectedSize);
   const availableStock = activeVariant ? activeVariant.availableOnline : null;
+  const maxAllowedQty = availableStock !== null ? Math.max(1, availableStock) : 20;
+
   const customBlocked =
     product.category === "racquets" &&
     stringingSelection.mode === "custom" &&
     !stringingSelection.canPurchaseCustom;
-  const canPurchase =
-    !customBlocked &&
-    (selectedSizeState ? selectedSizeState.inStock : true) &&
+
+  const sizeRequiredMissing =
+    product.sizes.length > 0 && (!selectedSize || !selectedSizeState?.existsInColour);
+
+  const inStockForSelection =
+    !sizeRequiredMissing &&
+    (selectedSizeState ? selectedSizeState.inStock : product.inStock) &&
     (availableStock === null ? product.inStock : availableStock > 0);
+
+  const canPurchase = !customBlocked && inStockForSelection;
+
   const effectivePriceInr =
     product.category === "racquets" &&
     stringingSelection.mode === "custom" &&
@@ -288,27 +304,67 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const handleColourChange = (colourName: string) => {
     setSelectedColour(colourName);
     setActiveImgIdx(0);
-    setZoomActive(false);
+    setActionError(null);
+
+    if (liveVariants && selectedSize) {
+      const hasForColour = liveVariants.some((v) => v.colourName === colourName);
+      if (hasForColour) {
+        const match = liveVariants.find(
+          (v) => v.colourName === colourName && v.sizeLabel === selectedSize
+        );
+        if (!match || match.availableOnline <= 0) {
+          // Do not silently assign an arbitrary unavailable variant
+          setSelectedSize("");
+        } else {
+          setQuantity((q) => Math.min(q, match.availableOnline));
+        }
+      }
+    }
   };
 
-  const handleGalleryMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!zoomActive) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-    setZoomOrigin({ x, y });
+  const handleSizeSelect = (label: string) => {
+    setSelectedSize(label);
+    setActionError(null);
+    const nextMatch = liveVariants?.find(
+      (v) => v.colourName === selectedColour && v.sizeLabel === label
+    );
+    if (nextMatch && nextMatch.availableOnline > 0) {
+      setQuantity((q) => Math.min(q, nextMatch.availableOnline));
+    }
   };
 
   const handleAdd = (goToCart = false) => {
-    if (!canPurchase) return;
+    if (sizeRequiredMissing) {
+      setActionError("Please select an available variant option before continuing.");
+      return;
+    }
+    if (customBlocked) {
+      setActionError(
+        "Custom pre-stringing is unavailable online. Switch to Standard racket to continue."
+      );
+      return;
+    }
+    if (!inStockForSelection) {
+      setActionError("The selected configuration is currently out of stock.");
+      return;
+    }
+    if (availableStock !== null && quantity > availableStock) {
+      setQuantity(availableStock);
+      setActionError(`Only ${availableStock} unit(s) available for this variant.`);
+      return;
+    }
+
+    setActionError(null);
+    if (goToCart) setBuyingNow(true);
+
     addToBag({
       slug: product.slug,
       sku: activeVariant?.sku,
       name: product.name,
       brand: product.brand,
       price: effectivePriceInr,
-      image: activeImage || "",
-      size: selectedSize,
+      image: galleryImages[0] || product.front || "",
+      size: selectedSize || "Standard",
       colour: selectedColour,
       quantity,
       ...(product.category === "racquets" &&
@@ -331,12 +387,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
           }
         : {}),
     });
+
     if (goToCart) {
       router.push("/cart");
       return;
     }
     setAdded(true);
-    window.setTimeout(() => setAdded(false), 2000);
+    window.setTimeout(() => setAdded(false), 2400);
   };
 
   const handlePinCheck = async (e: React.FormEvent) => {
@@ -356,15 +413,28 @@ export function ProductDetailClient({ product }: { product: Product }) {
       );
       if (res.ok) {
         const json = await res.json();
+        const freeThresholdInr = Math.round(
+          (json.freeShippingThresholdPaise ?? 499900) / 100
+        );
+        const stdShippingInr = Math.round(
+          (json.defaultShippingPaise ?? 14900) / 100
+        );
+        const orderSubtotal = effectivePriceInr * quantity;
+        const qualifiesFree = orderSubtotal >= freeThresholdInr;
+        const shippingText = qualifiesFree
+          ? `Free shipping (order qualifies above ${formatINR(freeThresholdInr)})`
+          : `Shipping ${formatINR(stdShippingInr)} (free above ${formatINR(freeThresholdInr)})`;
+        const codText = json.codEligibleForPincode
+          ? `Cash on Delivery available up to ${formatINR(
+              Math.round((json.codMaxOrderPaise ?? 1500000) / 100)
+            )}`
+          : "Prepaid UPI, cards & net banking only for this PIN code";
+
         setPinStatus({
           type: "ok",
-          text: `Estimated delivery in ${json.estimatedDays} business days · ${
-            json.codEligibleForPincode
-              ? `Cash on Delivery available up to ${formatINR(
-                  Math.round(json.codMaxOrderPaise / 100)
-                )}`
-              : "Prepaid UPI, Cards & Net Banking only"
-          }`,
+          text: `Estimated delivery in ${json.estimatedDays} business days`,
+          shippingText,
+          codText,
         });
       } else {
         setPinStatus({
@@ -375,63 +445,94 @@ export function ProductDetailClient({ product }: { product: Product }) {
     } catch {
       setPinStatus({
         type: "error",
-        text: "Unable to check PIN code right now.",
+        text: "Unable to check delivery availability right now.",
       });
     } finally {
       setPinChecking(false);
     }
   };
 
-  const specRows = useMemo(
-    () => buildSpecRows(product, liveMeta),
-    [liveMeta, product]
-  );
-
-  // Quick-scan 3 summary specs right in the purchase column
-  const quickSpecs = useMemo(() => {
+  // Essential specs positioned cleanly ABOVE variant selection
+  const essentialSpecs = useMemo(() => {
+    const items: Array<{ label: string; value: string; icon: "weight" | "balance" | "flex" | "shoe" | "bag" }> = [];
     if (product.category === "racquets") {
-      return [
-        { label: "Weight", value: product.specs.weight },
-        { label: "Balance", value: product.specs.balance },
-        { label: "Flex", value: product.specs.flex },
-      ];
+      if (product.specs.weight) {
+        items.push({ label: "Weight", value: product.specs.weight, icon: "weight" });
+      }
+      if (product.specs.balance) {
+        items.push({
+          label: "Balance",
+          value: normalizeTechnicalTerm(product.specs.balance),
+          icon: "balance",
+        });
+      }
+      if (product.specs.flex) {
+        items.push({
+          label: "Flexibility",
+          value: normalizeTechnicalTerm(product.specs.flex),
+          icon: "flex",
+        });
+      }
+    } else if (product.category === "shoes") {
+      if (product.specs.weight) {
+        items.push({ label: "Weight", value: product.specs.weight, icon: "weight" });
+      }
+      if (product.specs.balance) {
+        items.push({ label: "Court profile", value: product.specs.balance, icon: "shoe" });
+      }
+      if (product.specs.flex) {
+        items.push({ label: "Chassis", value: product.specs.flex, icon: "flex" });
+      }
+    } else if (product.category === "bags") {
+      const cap = selectedSize || product.sizes[0]?.label;
+      if (cap) items.push({ label: "Capacity", value: cap, icon: "bag" });
+      if (product.specs.balance) {
+        items.push({ label: "Compartments", value: product.specs.balance, icon: "flex" });
+      }
+      if (product.specs.weight) {
+        items.push({ label: "Weight", value: product.specs.weight, icon: "weight" });
+      }
+    } else if (
+      product.category === "accessories" &&
+      product.specs.accessoryGroup === "Shuttles"
+    ) {
+      const material = selectedColour.includes("/")
+        ? selectedColour.split("/")[0].trim()
+        : product.specs.flex;
+      if (material) items.push({ label: "Material", value: material, icon: "flex" });
+      if (selectedSize) items.push({ label: "Speed", value: selectedSize, icon: "balance" });
+      if (product.specs.weight) items.push({ label: "Pack", value: product.specs.weight, icon: "bag" });
+    } else {
+      if (product.specs.weight) {
+        items.push({ label: "Spec", value: product.specs.weight, icon: "weight" });
+      }
+      if (product.specs.balance) {
+        items.push({ label: "Profile", value: product.specs.balance, icon: "balance" });
+      }
+      if (product.specs.flex) {
+        items.push({ label: "Build", value: product.specs.flex, icon: "flex" });
+      }
     }
-    if (product.category === "shoes") {
-      return [
-        { label: "Weight", value: product.specs.weight },
-        { label: "Court Grip", value: product.specs.balance },
-        { label: "Cushioning", value: product.specs.flex },
-      ];
-    }
-    return [
-      { label: "Specification", value: product.specs.weight },
-      { label: "Profile", value: product.specs.balance },
-      { label: "Build", value: product.specs.flex },
-    ];
-  }, [product]);
+    return items.slice(0, 3);
+  }, [product, selectedColour, selectedSize]);
 
-  // Real related products: same category peers + complementary equipment
+  // Same-category alternative recommendations only (up to 4 cards per row, zero unrelated mixing)
   const relatedProducts = useMemo(() => {
-    const sameCategory = STATIC_POOL.filter(
+    const sameCat = STATIC_POOL.filter(
       (p) => p.category === product.category && p.slug !== product.slug
     );
-    const complementary =
-      product.category === "racquets"
-        ? STATIC_POOL.filter(
-            (p) =>
-              p.slug !== product.slug &&
-              (p.specs.accessoryGroup === "Strings" ||
-                p.specs.accessoryGroup === "Grips" ||
-                p.category === "bags")
-          )
-        : STATIC_POOL.filter(
-            (p) => p.slug !== product.slug && p.category !== product.category
-          );
-    return [...sameCategory.slice(0, 3), ...complementary.slice(0, 3)].slice(
-      0,
-      5
-    );
-  }, [product.category, product.slug]);
+    if (product.category === "racquets") {
+      return [...sameCat]
+        .sort((a, b) => {
+          const score = (p: FilterableProduct) =>
+            (p.specs.playStyle === product.specs.playStyle ? 2 : 0) +
+            (p.specs.balance === product.specs.balance ? 1 : 0);
+          return score(b) - score(a);
+        })
+        .slice(0, 4);
+    }
+    return sameCat.slice(0, 4);
+  }, [product.category, product.slug, product.specs.balance, product.specs.playStyle]);
 
   const compareItems = useMemo(
     () =>
@@ -452,205 +553,101 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const productDescription =
     product.description ||
     liveMeta?.description?.trim() ||
-    `${product.brand} ${product.series} ${product.name} (${product.specs.weight} · ${product.specs.balance} · ${product.specs.flex}), engineered for ${product.specs.level.toLowerCase()} badminton play.`;
+    `${product.brand} ${product.series} ${product.name} (${product.specs.weight} · ${product.specs.balance} · ${product.specs.flex}), suited for ${product.specs.level.toLowerCase()} play.`;
+
+  const conciseIntro = useMemo(
+    () => getConciseIntro(productDescription),
+    [productDescription]
+  );
+
+  const breadcrumbCat = getBreadcrumbCategory(product);
+
+  const anyModalOpen =
+    galleryFullscreenOpen ||
+    Boolean(quickViewProduct) ||
+    compareOpen ||
+    fitFinderOpen ||
+    sizeGuideOpen;
+
+  const sizeLabelHeading =
+    product.category === "shoes"
+      ? "Shoe size (UK)"
+      : product.category === "racquets"
+      ? "Weight & grip size"
+      : product.category === "bags"
+      ? "Capacity"
+      : product.category === "accessories" &&
+        product.specs.accessoryGroup === "Shuttles"
+      ? "Speed"
+      : "Size";
 
   return (
-    <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 space-y-8 sm:space-y-10">
-      {/* Compact Breadcrumb Row */}
+    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-[56px] sm:pt-[52px] md:pt-[44px] lg:pt-[48px] space-y-10 sm:space-y-12 pb-16 md:pb-0">
+      {/* 1. Minimal Breadcrumb Navigation */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-[11px] font-medium text-black/50"
+        className="flex items-center gap-1.5 text-[12px] text-[#475569]"
       >
-        <TransitionLink href="/" className="hover:text-black transition-colors">
+        <TransitionLink
+          href="/"
+          className="hover:text-[#111C28] transition-colors"
+        >
           Home
         </TransitionLink>
-        <ChevronRight size={12} />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0" />
         <TransitionLink
-          href={`/collections/${product.category}`}
-          className="capitalize hover:text-black transition-colors"
+          href={breadcrumbCat.href}
+          className="hover:text-[#111C28] transition-colors"
         >
-          {product.category}
+          {breadcrumbCat.label}
         </TransitionLink>
-        <ChevronRight size={12} />
-        <span className="text-black truncate">{product.name}</span>
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0" />
+        <span className="text-[#111C28] font-medium truncate">
+          {product.name}
+        </span>
       </nav>
 
-      {/* ─── MAIN 2-COLUMN PDP WORKSPACE (Exact 55% Gallery / 45% Purchase Panel) ─── */}
-      <div className="grid grid-cols-1 md:grid-cols-[55fr_45fr] gap-6 lg:gap-10 items-start">
-        {/* LEFT COLUMN (55%): Sticky Clean Product Gallery Stage */}
-        <div className="w-full md:sticky md:top-[92px] flex flex-col gap-3">
-          <div
-            onMouseMove={handleGalleryMouseMove}
-            onMouseLeave={() => setZoomActive(false)}
-            className="relative rounded-2xl border border-black/10 bg-[#F5F6F8] p-4 sm:p-6 flex flex-col justify-between overflow-hidden"
-          >
-            {/* Top Gallery Bar: Brand/Series + Wishlist */}
-            <div className="relative z-10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-black/55">
-                  {product.brand} · {product.series}
-                </span>
-                {activeVariant && (
-                  <span className="text-[10px] font-mono text-black/45">
-                    SKU {activeVariant.sku}
-                  </span>
-                )}
-              </div>
+      {/* 2. Two-Column Product Gallery (~54%) & Purchase Panel (~46%) */}
+      <div className="grid grid-cols-1 md:grid-cols-[54fr_46fr] gap-6 lg:gap-10 xl:gap-12 items-start">
+        {/* Left Column: Clean Gallery */}
+        <ProductGallery
+          product={product}
+          images={galleryImages}
+          activeIndex={activeImgIdx}
+          selectedColour={selectedColour}
+          isWishlisted={isWishlisted}
+          onSelectIndex={setActiveImgIdx}
+          onToggleWishlist={() => toggleWishlist(product.slug)}
+          onFullscreenChange={setGalleryFullscreenOpen}
+        />
 
-              <button
-                type="button"
-                aria-label={
-                  isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"
-                }
-                aria-pressed={isWishlisted}
-                onClick={() => toggleWishlist(product.slug)}
-                className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
-                  isWishlisted
-                    ? "bg-black text-white border-black"
-                    : "bg-white border-black/12 text-black/75 hover:border-black hover:text-black"
-                }`}
-              >
-                <Heart
-                  size={15}
-                  fill={isWishlisted ? "currentColor" : "none"}
-                />
-              </button>
-            </div>
-
-            {/* Center Product Image with Explicit Responsive Height & Magnifier Zoom */}
-            <div
-              onClick={() => setZoomActive((z) => !z)}
-              className={`relative h-[280px] sm:h-[360px] md:h-[400px] lg:h-[440px] w-full my-3 flex items-center justify-center overflow-hidden ${
-                zoomActive ? "cursor-zoom-out" : "cursor-zoom-in"
-              }`}
-            >
-              <div
-                className="w-full h-full flex items-center justify-center transition-transform duration-200 ease-out"
-                style={{
-                  transform: zoomActive ? "scale(1.65)" : "scale(1)",
-                  transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
-                }}
-              >
-                <AccessoryArtwork
-                  product={product}
-                  activeFront={activeImage}
-                  priority
-                  alt={`${product.brand} ${product.name} (${selectedColour}) — ${product.specs.weight} ${product.specs.balance}`}
-                  className="h-[92%] w-auto max-w-[92%] transition-opacity duration-200"
-                />
-              </div>
-            </div>
-
-            {/* Bottom Gallery Bar: Verified Badges + Dot Indicator + Zoom Button */}
-            <div className="relative z-10 flex items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
-                {product.badges.map((b) => (
-                  <span
-                    key={b}
-                    className="text-[10px] font-semibold uppercase tracking-[0.08em] border border-black/15 bg-white/90 text-black/75 px-2.5 py-1 rounded-full"
-                  >
-                    {b}
-                  </span>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {galleryImages.length > 1 && (
-                  <div className="flex items-center gap-1.5 px-2">
-                    {galleryImages.map((imgSrc, idx) => (
-                      <button
-                        key={imgSrc}
-                        type="button"
-                        aria-label={`View image ${idx + 1}`}
-                        onClick={() => {
-                          setActiveImgIdx(idx);
-                          setZoomActive(false);
-                        }}
-                        className={`h-1.5 rounded-full transition-all ${
-                          idx === safeImgIdx
-                            ? "w-5 bg-black"
-                            : "w-1.5 bg-black/25 hover:bg-black/50"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setZoomActive((z) => !z)}
-                  aria-label={zoomActive ? "Zoom out" : "Zoom in product image"}
-                  className="w-8 h-8 rounded-full border border-black/12 bg-white text-black/75 hover:border-black hover:text-black flex items-center justify-center transition-colors"
-                >
-                  {zoomActive ? <ZoomOut size={14} /> : <ZoomIn size={14} />}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Real Multi-Image Thumbnails (only rendered if >1 unique product images exist) */}
-          {galleryImages.length > 1 && (
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-              {galleryImages.map((imgSrc, idx) => {
-                const selected = idx === safeImgIdx;
-                return (
-                  <button
-                    key={imgSrc}
-                    type="button"
-                    onClick={() => {
-                      setActiveImgIdx(idx);
-                      setZoomActive(false);
-                    }}
-                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-xl border p-2 bg-[#F5F6F8] flex items-center justify-center shrink-0 transition-all ${
-                      selected
-                        ? "border-black ring-1 ring-black"
-                        : "border-black/10 opacity-75 hover:opacity-100 hover:border-black/35"
-                    }`}
-                  >
-                    <Image
-                      src={imgSrc}
-                      alt={`${product.brand} ${product.name} (${selectedColour}) angle ${idx + 1}`}
-                      width={80}
-                      height={80}
-                      sizes="80px"
-                      quality={75}
-                      loading="lazy"
-                      className="max-h-full max-w-full w-auto h-auto object-contain"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* RIGHT COLUMN (45%): Compact Professional E-Commerce Purchase Panel */}
-        <div className="w-full flex flex-col gap-3.5">
-          {/* 1-5: Category/Brand, Title, Price, Discount & GST */}
-          <div className="space-y-1.5 pb-3.5 border-b border-black/10">
+        {/* Right Column: Purchase Panel */}
+        <div className="w-full flex flex-col gap-5">
+          {/* Identity, Availability, Pricing & Concise Intro */}
+          <div className="space-y-2.5 pb-5 border-b border-[#111C28]/10">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-black/55">
-                {product.brand} · {product.category}
+              <span className="text-[12.5px] font-medium text-[#475569]">
+                {product.brand} · {product.series}
               </span>
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                  canPurchase
+                className={`inline-flex items-center gap-1.5 text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full ${
+                  inStockForSelection
                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    : "bg-red-50 text-red-700 border border-red-200"
+                    : "bg-[#F2F4F7] text-[#475569] border border-[#111C28]/10"
                 }`}
               >
-                {availableStock !== null
-                  ? availableStock > 0
-                    ? `${availableStock} in stock`
-                    : "Out of stock"
-                  : product.inStock
-                  ? "In stock"
-                  : "Out of stock"}
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    inStockForSelection ? "bg-emerald-600" : "bg-[#94A3B8]"
+                  }`}
+                  aria-hidden="true"
+                />
+                {inStockForSelection ? "In stock" : "Out of stock"}
               </span>
             </div>
 
             <h1
-              className="text-[24px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.14] text-black"
+              className="text-[26px] sm:text-[32px] lg:text-[36px] font-bold tracking-[-0.028em] leading-[1.1] text-[#111C28]"
               style={{
                 fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
               }}
@@ -663,243 +660,298 @@ export function ProductDetailClient({ product }: { product: Product }) {
               reviewSummary.averageRating !== null && (
                 <a
                   href="#customer-reviews"
-                  className="inline-flex items-center gap-1.5 text-[12px] font-medium text-black/75 hover:text-black transition-colors pt-0.5"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569] hover:text-[#111C28] transition-colors"
                 >
-                  <Star size={13} className="fill-black text-black" />
-                  <span className="font-semibold tabular-nums text-black">
+                  <Star size={14} className="fill-[#111C28] text-[#111C28]" />
+                  <span className="font-semibold tabular-nums text-[#111C28]">
                     {reviewSummary.averageRating.toFixed(1)}
                   </span>
-                  <span className="text-black/45">
+                  <span>
                     ({reviewSummary.totalReviews} review
                     {reviewSummary.totalReviews === 1 ? "" : "s"})
                   </span>
                 </a>
               )}
 
-            <div className="flex items-baseline flex-wrap gap-2 pt-0.5">
-              <span className="text-[22px] sm:text-[25px] font-bold tracking-[-0.02em] text-black tabular-nums">
-                {formatINR(priceInr)}
-              </span>
-              {compareAtInr && (
-                <span className="text-[15px] text-black/45 line-through tabular-nums">
-                  {formatINR(compareAtInr)}
+            {/* Pricing Hierarchy */}
+            <div className="pt-1 space-y-1">
+              <div className="flex items-baseline flex-wrap gap-2.5">
+                <span className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] text-[#111C28] tabular-nums leading-none">
+                  {formatINR(effectivePriceInr)}
                 </span>
-              )}
-              {discountPct && discountPct > 0 && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black text-white">
-                  Save {discountPct}%
-                </span>
-              )}
+                {compareAtInr && (
+                  <span className="text-[15px] text-[#64748B] line-through tabular-nums leading-none">
+                    {formatINR(compareAtInr)}
+                  </span>
+                )}
+                {savingsInr && savingsInr > 0 && (
+                  <span className="inline-flex items-center text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-[#162332]/8 text-[#162332] border border-[#162332]/15 tabular-nums">
+                    Save {formatINR(savingsInr)}
+                    {discountPct ? ` (${discountPct}% OFF)` : ""}
+                  </span>
+                )}
+              </div>
+              <p className="text-[12px] text-[#64748B]">
+                Inclusive of all taxes
+              </p>
             </div>
 
-            <p className="text-[11px] text-black/50">
-              Inclusive of GST
-              {liveMeta?.hsnCode ? ` · HSN ${liveMeta.hsnCode}` : ""}
-            </p>
-
-            <p className="text-[13px] text-black/75 leading-relaxed pt-1.5">
-              {productDescription}
-            </p>
+            {conciseIntro && (
+              <p className="text-[14px] text-[#475569] leading-[1.6] pt-1">
+                {conciseIntro}
+              </p>
+            )}
           </div>
 
-          {/* 6: Colour Selection */}
-          {product.colours.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold text-black">
+          {/* Essential Specifications Strip (Placed ABOVE Variant Selection) */}
+          {essentialSpecs.length > 0 && (
+            <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-[#111C28]/10 bg-[#F7F8FA] p-3.5">
+              {essentialSpecs.map((item) => (
+                <div key={item.label} className="min-w-0 space-y-0.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#475569]">
+                    {item.icon === "weight" && <Weight size={12} aria-hidden="true" />}
+                    {item.icon === "balance" && <Scale size={12} aria-hidden="true" />}
+                    {item.icon === "flex" && <Zap size={12} aria-hidden="true" />}
+                    {item.icon === "shoe" && <Layers size={12} aria-hidden="true" />}
+                    {item.icon === "bag" && <Package size={12} aria-hidden="true" />}
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="text-[13px] font-semibold text-[#111C28] block truncate">
+                    {item.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Variant Selection */}
+          <div className="space-y-4">
+            {product.colours.length > 0 && (
+              <div className="space-y-2">
+                <span className="text-[13px] font-semibold text-[#111C28] block">
                   Colour:{" "}
-                  <span className="font-normal text-black/65">
+                  <span className="font-normal text-[#475569]">
                     {selectedColour}
                   </span>
                 </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {product.colours.map((c) => {
+                    const selected = c.name === selectedColour;
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        aria-label={`Select colour ${c.name}`}
+                        aria-pressed={selected}
+                        onClick={() => handleColourChange(c.name)}
+                        className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-full border text-[12.5px] font-medium transition-colors cursor-pointer ${
+                          selected
+                            ? "border-[#162332] bg-[#162332] text-white"
+                            : "border-[#111C28]/18 bg-white text-[#111C28] hover:border-[#111C28]"
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        <span>{c.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                {product.colours.map((c) => {
-                  const selected = c.name === selectedColour;
-                  return (
-                    <button
-                      key={c.name}
-                      type="button"
-                      aria-label={`Select colour ${c.name}`}
-                      aria-pressed={selected}
-                      onClick={() => handleColourChange(c.name)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[12px] font-medium transition-all ${
-                        selected
-                          ? "border-black bg-black text-white"
-                          : "border-black/15 bg-white text-black/80 hover:border-black"
-                      }`}
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
-                        style={{ backgroundColor: c.hex }}
-                      />
-                      <span>{c.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* 7 & 8: Size / Specification Selector */}
-          {product.sizes.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-black">
-                  {product.category === "shoes"
-                    ? "Shoe Size (UK)"
-                    : product.category === "racquets"
-                    ? "Weight / Grip Size"
-                    : "Size / Variant"}
-                </span>
+            {product.sizes.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-[#111C28]">
+                    {sizeLabelHeading}
+                    {selectedSize ? (
+                      <span className="font-normal text-[#475569]">
+                        {" "}
+                        · {selectedSize}
+                      </span>
+                    ) : null}
+                  </span>
 
-                {product.category === "shoes" && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFitFinderOpen(true)}
-                      className="text-[11px] font-semibold text-black underline underline-offset-4 hover:opacity-70 inline-flex items-center gap-1"
-                    >
-                      <Footprints size={12} />
-                      <span>Find My Size</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSizeGuideOpen(true)}
-                      className="text-[11px] font-medium text-black/65 hover:text-black inline-flex items-center gap-1"
-                    >
-                      <Ruler size={12} />
-                      <span>Size Chart</span>
-                    </button>
-                  </div>
+                  {product.category === "shoes" && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setFitFinderOpen(true)}
+                        className="text-[12px] font-semibold text-[#111C28] underline underline-offset-4 hover:opacity-75 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Footprints size={13} />
+                        <span>Find my size</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSizeGuideOpen(true)}
+                        className="text-[12px] font-medium text-[#475569] hover:text-[#111C28] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Ruler size={13} />
+                        <span>Size chart</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {sizeOptions.map((s) => {
+                    const footCm =
+                      product.category === "shoes"
+                        ? SHOE_UK_TO_CM[s.label]
+                        : undefined;
+                    const active = selectedSize === s.label;
+                    const disabled = !s.existsInColour || !s.inStock;
+                    const statusHint = !s.existsInColour
+                      ? "Unavailable in selected colour"
+                      : !s.inStock
+                      ? "Out of stock"
+                      : "In stock";
+                    return (
+                      <button
+                        key={s.label}
+                        type="button"
+                        title={statusHint}
+                        aria-label={`${s.label}${footCm ? ` (${footCm})` : ""} — ${statusHint}`}
+                        aria-pressed={active}
+                        disabled={disabled}
+                        onClick={() => handleSizeSelect(s.label)}
+                        className={`h-10 px-3.5 rounded-xl border text-[12.5px] font-medium transition-colors ${
+                          !s.existsInColour
+                            ? "border-dashed border-[#111C28]/15 bg-[#F7F8FA] text-[#94A3B8] cursor-not-allowed"
+                            : !s.inStock
+                            ? "border-[#111C28]/10 bg-[#F2F4F7] text-[#94A3B8] line-through cursor-not-allowed"
+                            : active
+                            ? "bg-[#162332] text-white border-[#162332] font-semibold cursor-pointer"
+                            : "bg-white text-[#111C28] border-[#111C28]/20 hover:border-[#111C28] cursor-pointer"
+                        }`}
+                      >
+                        {s.label}
+                        {footCm ? ` · ${footCm}` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {sizeRequiredMissing && (
+                  <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    Select an available option above for {selectedColour}.
+                  </p>
                 )}
               </div>
+            )}
+          </div>
 
-              <div className="flex flex-wrap gap-2">
-                {sizeOptions.map((s) => {
-                  const footCm =
-                    product.category === "shoes"
-                      ? SHOE_UK_TO_CM[s.label]
-                      : undefined;
-                  const active = selectedSize === s.label;
-                  return (
-                    <button
-                      key={s.label}
-                      type="button"
-                      disabled={!s.inStock}
-                      onClick={() => setSelectedSize(s.label)}
-                      className={`h-9 px-3.5 rounded-lg border text-[12px] font-medium transition-colors ${
-                        !s.inStock
-                          ? "border-black/10 bg-[#F5F6F8] text-black/35 line-through cursor-not-allowed"
-                          : active
-                          ? "bg-black text-white border-black font-semibold"
-                          : "bg-white text-black border-black/20 hover:border-black"
-                      }`}
-                    >
-                      {s.label}
-                      {footCm ? ` · ${footCm}` : ""}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* 9: Custom Stringing Configurator */}
+          {/* Custom Stringing Configurator (Rackets only) */}
           {product.category === "racquets" && (
             <StringingConfigurator
+              key={product.slug}
               product={product}
               racketPriceInr={priceInr}
               selectedColour={selectedColour}
-              selectedSize={selectedSize}
+              selectedSize={selectedSize || "Select option"}
               onChange={handleStringingChange}
             />
           )}
 
-          {/* 10: Quantity + Primary ADD TO BAG + BUY NOW + Wishlist */}
-          <div className="space-y-2.5 pt-1">
+          {/* Purchase Actions (Single Wishlist kept in Gallery) */}
+          <div ref={primaryActionsRef} className="space-y-2.5 pt-1">
             <div className="flex items-center gap-2.5">
-              <div className="h-11 inline-flex items-center border border-black/20 rounded-xl bg-white px-2.5 gap-3 shrink-0">
+              {/* Quantity Control */}
+              <div className="h-11 inline-flex items-center border border-[#111C28]/20 rounded-xl bg-white px-2.5 gap-2.5 shrink-0">
                 <button
                   type="button"
                   aria-label="Decrease quantity"
+                  disabled={quantity <= 1 || !canPurchase}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="p-1 text-black/75 hover:text-black"
+                  className="p-1 text-[#111C28]/75 hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <Minus size={14} strokeWidth={1.75} />
+                  <Minus size={14} strokeWidth={1.85} />
                 </button>
-                <span className="text-[13px] font-semibold tabular-nums w-5 text-center">
+                <span className="text-[13.5px] font-semibold tabular-nums w-5 text-center text-[#111C28]">
                   {quantity}
                 </span>
                 <button
                   type="button"
                   aria-label="Increase quantity"
+                  disabled={quantity >= maxAllowedQty || !canPurchase}
                   onClick={() =>
-                    setQuantity((q) =>
-                      availableStock ? Math.min(availableStock, q + 1) : q + 1
-                    )
+                    setQuantity((q) => Math.min(maxAllowedQty, q + 1))
                   }
-                  className="p-1 text-black/75 hover:text-black"
+                  className="p-1 text-[#111C28]/75 hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <Plus size={14} strokeWidth={1.75} />
+                  <Plus size={14} strokeWidth={1.85} />
                 </button>
               </div>
 
+              {/* Primary Add to Bag */}
               <button
                 type="button"
-                disabled={!canPurchase}
+                disabled={!canPurchase || buyingNow}
                 onClick={() => handleAdd(false)}
-                className="flex-1 h-11 rounded-xl bg-black text-white hover:bg-black/88 disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-semibold uppercase tracking-[0.1em] inline-flex items-center justify-center gap-2 transition-colors"
+                className={`flex-1 h-11 px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                  added
+                    ? "bg-emerald-700 text-white"
+                    : canPurchase
+                    ? "bg-[#162332] text-white hover:bg-[#0B131C] cursor-pointer"
+                    : "bg-[#E2E8F0] text-[#475569] cursor-not-allowed"
+                }`}
               >
                 {added ? (
                   <>
-                    <Check size={15} />
+                    <Check size={16} strokeWidth={2.2} />
                     <span>Added to Bag</span>
                   </>
                 ) : customBlocked ? (
-                  <span>Select Standard Racket Above</span>
-                ) : !canPurchase ? (
-                  <span>Out of Stock</span>
+                  <span>Select Standard racket above</span>
+                ) : sizeRequiredMissing ? (
+                  <span>Select variant above</span>
+                ) : !inStockForSelection ? (
+                  <span>Out of stock</span>
                 ) : (
-                  <span>Add to Bag</span>
+                  <>
+                    <ShoppingBag size={16} strokeWidth={1.9} />
+                    <span>Add to Bag</span>
+                  </>
                 )}
               </button>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                disabled={!canPurchase}
-                onClick={() => handleAdd(true)}
-                className="flex-1 h-11 rounded-xl border border-black/25 bg-white text-black hover:border-black hover:bg-[#F8F9FA] disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors"
-              >
-                Buy Now
-              </button>
+            {/* Secondary Buy Now */}
+            <button
+              type="button"
+              disabled={!canPurchase || buyingNow}
+              onClick={() => handleAdd(true)}
+              className="w-full h-11 px-5 rounded-xl border border-[#111C28]/25 bg-white text-[#111C28] hover:border-[#111C28] hover:bg-[#F7F8FA] disabled:opacity-45 disabled:cursor-not-allowed text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {buyingNow ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Proceeding to bag...</span>
+                </>
+              ) : (
+                <span>Buy Now</span>
+              )}
+            </button>
 
-              <button
-                type="button"
-                aria-label={isWishlisted ? "Remove from Wishlist" : "Save"}
-                onClick={() => toggleWishlist(product.slug)}
-                className={`h-11 px-4 rounded-xl border inline-flex items-center gap-1.5 text-[12px] font-semibold transition-colors ${
-                  isWishlisted
-                    ? "bg-black text-white border-black"
-                    : "bg-white text-black border-black/20 hover:border-black"
-                }`}
+            {actionError && (
+              <p
+                role="alert"
+                className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2"
               >
-                <Heart
-                  size={14}
-                  fill={isWishlisted ? "currentColor" : "none"}
-                />
-                <span>{isWishlisted ? "Saved" : "Save"}</span>
-              </button>
-            </div>
+                {actionError}
+              </p>
+            )}
 
             {added && (
-              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 flex items-center justify-between text-[12px] text-emerald-800">
-                <span>Added {product.name} to your shopping bag.</span>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 flex items-center justify-between text-[12.5px] text-emerald-800">
+                <span>Added {product.name} to your bag.</span>
                 <TransitionLink
                   href="/cart"
-                  className="font-semibold underline underline-offset-2"
+                  className="font-semibold underline underline-offset-2 shrink-0"
                 >
                   View Bag →
                 </TransitionLink>
@@ -907,31 +959,17 @@ export function ProductDetailClient({ product }: { product: Product }) {
             )}
           </div>
 
-          {/* Compact Key Specifications Strip */}
-          <div className="grid grid-cols-3 gap-3 rounded-xl border border-black/10 bg-[#F8F9FA] p-3.5">
-            {quickSpecs.map((item) => (
-              <div key={item.label} className="min-w-0">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-black/45 block">
-                  {item.label}
-                </span>
-                <span className="text-[12px] font-semibold text-black block truncate mt-0.5">
-                  {item.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* PIN-code Delivery Serviceability Checker */}
+          {/* Delivery Availability Checker */}
           <form
             onSubmit={handlePinCheck}
-            className="rounded-xl border border-black/10 bg-white p-3.5 space-y-2"
+            className="rounded-xl border border-[#111C28]/10 bg-white p-4 space-y-2.5"
           >
             <label
               htmlFor="pdp-pincode"
-              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/75 flex items-center gap-1.5"
+              className="text-[13px] font-semibold text-[#111C28] flex items-center gap-2"
             >
-              <Truck size={14} />
-              <span>Check Delivery &amp; COD Availability</span>
+              <Truck size={15} className="text-[#162332]" />
+              <span>Check delivery availability</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -940,252 +978,98 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 inputMode="numeric"
                 maxLength={6}
                 value={pincode}
-                onChange={(e) => setPincode(e.target.value)}
+                onChange={(e) => {
+                  setPincode(e.target.value);
+                  if (pinStatus) setPinStatus(null);
+                }}
                 placeholder="Enter 6-digit PIN (e.g. 560038)"
-                className="flex-1 h-10 border border-black/20 rounded-lg px-3 text-[13px] bg-white focus:outline-none focus:border-black"
+                className="flex-1 h-10 border border-[#111C28]/20 rounded-xl px-3.5 text-[13px] text-[#111C28] bg-white focus:outline-none focus:border-[#162332]"
               />
               <button
                 type="submit"
                 disabled={pinChecking}
-                className="h-10 px-5 rounded-lg bg-black text-white hover:bg-black/85 disabled:opacity-50 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors shrink-0"
+                className="h-10 px-5 rounded-xl bg-[#162332] text-white hover:bg-[#0B131C] disabled:opacity-50 text-[12.5px] font-semibold transition-colors shrink-0 cursor-pointer"
               >
-                {pinChecking ? "..." : "Check"}
+                {pinChecking ? "Checking..." : "Check"}
               </button>
             </div>
             {pinStatus && (
-              <p
-                className={`text-[12px] leading-snug pt-0.5 ${
+              <div
+                aria-live="polite"
+                className={`text-[12.5px] leading-relaxed pt-0.5 space-y-0.5 ${
                   pinStatus.type === "error"
-                    ? "text-red-600"
-                    : "text-emerald-700"
+                    ? "text-red-700"
+                    : "text-[#111C28]"
                 }`}
               >
-                {pinStatus.text}
-              </p>
+                <p
+                  className={
+                    pinStatus.type === "ok" ? "font-semibold text-emerald-700" : ""
+                  }
+                >
+                  {pinStatus.text}
+                </p>
+                {pinStatus.shippingText && (
+                  <p className="text-[12px] text-[#475569]">
+                    {pinStatus.shippingText}
+                  </p>
+                )}
+                {pinStatus.codText && (
+                  <p className="text-[12px] text-[#475569]">
+                    {pinStatus.codText}
+                  </p>
+                )}
+              </div>
             )}
           </form>
         </div>
       </div>
 
-      {/* ─── ORGANIZED DETAILS ACCORDION (Description, Technical Specs, Features, Shipping & Returns) ─── */}
-      <section
-        aria-label="Detailed Product Information"
-        className="rounded-2xl border border-black/10 bg-[#FAFAFA] divide-y divide-black/10 px-5 sm:px-8"
-      >
-        <h2 className="sr-only">
-          {product.brand} {product.name} Description, Technical Specifications &amp; Shipping
-        </h2>
-        {/* Description */}
-        <div className="py-4 sm:py-5">
-          <button
-            type="button"
-            aria-expanded={openAccordion === "description"}
-            onClick={() =>
-              setOpenAccordion((prev) =>
-                prev === "description" ? null : "description"
-              )
-            }
-            className="w-full flex items-center justify-between text-left"
-          >
-            <span className="text-[13px] font-bold uppercase tracking-[0.1em] text-black">
-              Description
-            </span>
-            {openAccordion === "description" ? (
-              <Minus size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-          </button>
-          {openAccordion === "description" && (
-            <div className="pt-3 text-[14px] leading-relaxed text-black/75 max-w-3xl">
-              {productDescription}
-            </div>
-          )}
-        </div>
+      {/* 3 & 4. Product Details Tabs (Specifications [Default], Description, Key features) + Shipping & Returns */}
+      <ProductDetailsTabs
+        product={product}
+        liveMeta={liveMeta}
+        selectedColour={selectedColour}
+        selectedSize={selectedSize}
+        selectedSku={activeVariant?.sku ?? null}
+        description={productDescription}
+      />
 
-        {/* Technical Specifications */}
-        <div className="py-4 sm:py-5">
-          <button
-            type="button"
-            aria-expanded={openAccordion === "specs"}
-            onClick={() =>
-              setOpenAccordion((prev) => (prev === "specs" ? null : "specs"))
-            }
-            className="w-full flex items-center justify-between text-left"
-          >
-            <span className="text-[13px] font-bold uppercase tracking-[0.1em] text-black">
-              Technical Specifications
-            </span>
-            {openAccordion === "specs" ? (
-              <Minus size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-          </button>
-          {openAccordion === "specs" && (
-            <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
-              {specRows.map((row) => (
-                <div
-                  key={row.label}
-                  className="flex items-baseline justify-between gap-4 border-b border-black/8 pb-2"
-                >
-                  <span className="text-[12px] text-black/55">{row.label}</span>
-                  <span className="text-[12px] font-semibold text-black text-right">
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Features & Benefits */}
-        <div className="py-4 sm:py-5">
-          <button
-            type="button"
-            aria-expanded={openAccordion === "features"}
-            onClick={() =>
-              setOpenAccordion((prev) =>
-                prev === "features" ? null : "features"
-              )
-            }
-            className="w-full flex items-center justify-between text-left"
-          >
-            <span className="text-[13px] font-bold uppercase tracking-[0.1em] text-black">
-              Features &amp; Court Highlights
-            </span>
-            {openAccordion === "features" ? (
-              <Minus size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-          </button>
-          {openAccordion === "features" && (
-            <ul className="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[13px] text-black/75">
-              {product.badges.map((badge) => (
-                <li key={badge} className="flex items-center gap-2">
-                  <ShieldCheck size={14} className="text-black shrink-0" />
-                  <span>{badge}</span>
-                </li>
-              ))}
-              <li className="flex items-center gap-2">
-                <ShieldCheck size={14} className="text-black shrink-0" />
-                <span>
-                  Authentic {product.brand} {product.series} hardware sourced
-                  for {product.specs.level.toLowerCase()} play
-                </span>
-              </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck size={14} className="text-black shrink-0" />
-                <span>
-                  Calibrated specification: {product.specs.weight} ·{" "}
-                  {product.specs.balance}
-                </span>
-              </li>
-            </ul>
-          )}
-        </div>
-
-        {/* Shipping & Return Policies (strictly verified store rules) */}
-        <div className="py-4 sm:py-5">
-          <button
-            type="button"
-            aria-expanded={openAccordion === "shipping"}
-            onClick={() =>
-              setOpenAccordion((prev) =>
-                prev === "shipping" ? null : "shipping"
-              )
-            }
-            className="w-full flex items-center justify-between text-left"
-          >
-            <span className="text-[13px] font-bold uppercase tracking-[0.1em] text-black">
-              Shipping &amp; Returns
-            </span>
-            {openAccordion === "shipping" ? (
-              <Minus size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-          </button>
-          {openAccordion === "shipping" && (
-            <div className="pt-3 space-y-2.5 text-[13px] text-black/75 leading-relaxed max-w-3xl">
-              <p>
-                Orders confirmed before 2:00 PM IST dispatch the same business
-                day. Orders above ₹
-                {SITE.freeShippingThreshold.toLocaleString("en-IN")} qualify for
-                free insured delivery (2–3 business days metro; 4–6 days rest of
-                India).
-              </p>
-              <p>
-                Unused gear with original factory packaging may be returned within
-                7 days via the{" "}
-                <TransitionLink
-                  href="/account"
-                  className="font-semibold text-black underline underline-offset-2"
-                >
-                  Orders portal
-                </TransitionLink>
-                . View full{" "}
-                <TransitionLink
-                  href="/policies/shipping"
-                  className="font-semibold text-black underline underline-offset-2"
-                >
-                  Shipping
-                </TransitionLink>{" "}
-                and{" "}
-                <TransitionLink
-                  href="/policies/returns"
-                  className="font-semibold text-black underline underline-offset-2"
-                >
-                  Returns
-                </TransitionLink>{" "}
-                policies.
-              </p>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* ─── CUSTOMER REVIEWS & RATINGS ─── */}
+      {/* 5. Customer Reviews */}
       <ProductReviewsSection
         productSlug={product.slug}
         productName={product.name}
         onSummaryChange={setReviewSummary}
       />
 
-      {/* ─── YOU ALSO LIKE (Compact Related Products Grid) ─── */}
+      {/* 6. Recommended Products (Reusing CollectionProductCard, 4 per desktop row) */}
       {relatedProducts.length > 0 && (
         <section
-          aria-label="You Also Like"
-          className="pt-4 border-t border-black/10 space-y-5"
+          aria-labelledby="recommended-products-heading"
+          className="pt-8 border-t border-[#111C28]/10 space-y-5"
         >
           <div className="flex items-end justify-between gap-4">
-            <div>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block mb-1">
-                COMPLEMENTARY &amp; SIMILAR GEAR
-              </span>
-              <h2
-                className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-black"
-                style={{
-                  fontFamily:
-                    'var(--font-inter-tight), "Inter Tight", sans-serif',
-                }}
-              >
-                You Also Like
-              </h2>
-            </div>
+            <h2
+              id="recommended-products-heading"
+              className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#111C28]"
+              style={{
+                fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+              }}
+            >
+              You May Also Like
+            </h2>
 
             <TransitionLink
-              href={`/collections/${product.category}`}
-              className="text-[12px] font-semibold text-black hover:opacity-70 transition-opacity"
+              href={breadcrumbCat.href}
+              className="text-[12.5px] font-semibold text-[#111C28] hover:underline underline-offset-4 transition-colors"
             >
-              View All {product.category} →
+              View all {breadcrumbCat.label.toLowerCase()} →
             </TransitionLink>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
             {relatedProducts.map((rel) => (
-              <CompactProductCard
+              <CollectionProductCard
                 key={rel.slug}
                 product={rel}
                 isWishlisted={wishlistSlugs.includes(rel.slug)}
@@ -1199,130 +1083,98 @@ export function ProductDetailClient({ product }: { product: Product }) {
         </section>
       )}
 
-      {/* Recently Viewed History */}
+      {/* 7. Recently Viewed */}
       <RecentlyViewedSection excludeSlug={product.slug} />
 
-      {/* Contextual Category, Sibling Gear & Buying Guide Internal Links */}
-      <nav
-        aria-label="Explore related badminton equipment and guides"
-        className="pt-4 border-t border-black/10 flex flex-wrap items-center gap-2 text-[12px]"
-      >
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 mr-1">
-          Explore More:
-        </span>
-        <TransitionLink
-          href={`/collections/${product.category}`}
-          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+      {/* Compact Sticky Mobile Purchase Bar (Shown only after scrolling past CTA, hidden when modals are open) */}
+      {showStickyMobileBar && !anyModalOpen && (
+        <div
+          aria-label="Quick mobile purchase bar"
+          className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur border-t border-[#111C28]/12 px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(17,28,40,0.06)]"
         >
-          All {product.category === "racquets" ? "Badminton Rackets" : product.category === "shoes" ? "Court Shoes" : product.category === "bags" ? "Kit Bags" : product.category === "apparel" ? "Badminton Apparel" : "Court Accessories"}
-        </TransitionLink>
-        {product.category === "racquets" && (
-          <>
-            <TransitionLink
-              href="/guides/how-to-choose-a-badminton-racket"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Racket Buying Guide
-            </TransitionLink>
-            <TransitionLink
-              href="/guides/3u-vs-4u-badminton-rackets"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              3U vs 4U Weight Guide
-            </TransitionLink>
-            <TransitionLink
-              href="/collections/accessories?group=Strings"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Badminton Strings
-            </TransitionLink>
-          </>
-        )}
-        {product.category === "shoes" && (
-          <>
-            <TransitionLink
-              href="/guides/how-to-choose-badminton-shoes"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Badminton Shoe Buying Guide
-            </TransitionLink>
-            <TransitionLink
-              href="/collections/apparel"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Court Socks &amp; Apparel
-            </TransitionLink>
-          </>
-        )}
-        {product.category === "bags" && (
-          <>
-            <TransitionLink
-              href="/guides/how-to-choose-a-badminton-kit-bag"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Kit Bag Buying Guide
-            </TransitionLink>
-            <TransitionLink
-              href="/collections/racquets"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Badminton Rackets
-            </TransitionLink>
-          </>
-        )}
-        {product.category === "apparel" && (
-          <>
-            <TransitionLink
-              href="/guides/badminton-equipment-checklist-for-beginners"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Beginner Equipment Checklist
-            </TransitionLink>
-            <TransitionLink
-              href="/collections/shoes"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Court Shoes
-            </TransitionLink>
-          </>
-        )}
-        {product.category === "accessories" && (
-          <>
-            <TransitionLink
-              href="/guides/badminton-racket-string-tension-guide"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              String Tension Guide
-            </TransitionLink>
-            <TransitionLink
-              href="/collections/racquets"
-              className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-            >
-              Badminton Rackets
-            </TransitionLink>
-          </>
-        )}
-        {product.category !== "accessories" && (
-          <TransitionLink
-            href="/collections/accessories?group=Shuttles"
-            className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold text-[#111C28] truncate">
+              {product.name}
+            </p>
+            <p className="text-[14px] font-bold text-[#111C28] tabular-nums">
+              {formatINR(effectivePriceInr)}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!canPurchase || buyingNow}
+            onClick={() => handleAdd(false)}
+            className={`h-10 px-4 rounded-xl text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors ${
+              added
+                ? "bg-emerald-700 text-white"
+                : canPurchase
+                ? "bg-[#162332] text-white"
+                : "bg-[#E2E8F0] text-[#475569]"
+            }`}
           >
-            Feather Shuttlecocks
-          </TransitionLink>
+            {added ? (
+              <>
+                <Check size={14} />
+                <span>Added</span>
+              </>
+            ) : !inStockForSelection ? (
+              <span>Out of stock</span>
+            ) : (
+              <>
+                <ShoppingBag size={14} />
+                <span>Add to Bag</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Sticky Compare Bar (for Recommendations Comparison) */}
+      <AnimatePresence>
+        {compareItems.length > 0 && !anyModalOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: reducedMotion ? 0.05 : 0.25 }}
+            className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-24px)] max-w-[780px] rounded-full bg-[#162332] text-white border border-white/20 px-4 sm:px-6 py-3 shadow-2xl flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-[12px] font-semibold shrink-0 inline-flex items-center gap-1.5">
+                <GitCompareArrows size={14} />
+                <span>Compare ({compareItems.length}/4)</span>
+              </span>
+              <div className="hidden sm:flex items-center gap-2 truncate">
+                {compareItems.map((it) => (
+                  <span
+                    key={it.slug}
+                    className="px-2.5 py-1 rounded-full bg-white/12 text-[11px] truncate max-w-[140px]"
+                  >
+                    {it.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCompareSlugs([])}
+                className="px-3 py-1.5 rounded-full border border-white/25 text-[11.5px] font-medium hover:border-white cursor-pointer"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareOpen(true)}
+                className="px-4 py-1.5 rounded-full bg-white text-[#162332] text-[11.5px] font-semibold hover:bg-white/90 cursor-pointer"
+              >
+                Compare now
+              </button>
+            </div>
+          </motion.div>
         )}
-        <TransitionLink
-          href="/racket-finder"
-          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-        >
-          Smart Racket Finder
-        </TransitionLink>
-        <TransitionLink
-          href="/court-kit-builder"
-          className="px-3 py-1 rounded-full border border-black/15 text-black/80 hover:border-black hover:text-black transition-colors"
-        >
-          Build Court Kit
-        </TransitionLink>
-      </nav>
+      </AnimatePresence>
 
       {/* Shoe Fit Modals */}
       {product.category === "shoes" && (
@@ -1331,10 +1183,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
             open={fitFinderOpen}
             product={product}
             activeColourName={selectedColour}
-            activeImage={activeImage || ""}
+            activeImage={galleryImages[0] || product.front || ""}
             sizeOptions={sizeOptions}
             onClose={() => setFitFinderOpen(false)}
-            onSelectSize={(sizeLabel) => setSelectedSize(sizeLabel)}
+            onSelectSize={handleSizeSelect}
           />
           <ShoeSizeGuideModal
             open={sizeGuideOpen}

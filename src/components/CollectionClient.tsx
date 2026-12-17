@@ -21,7 +21,7 @@ import { PRODUCTS, Product, formatINR } from "@/data/products";
 import { CATEGORY_SEO, normalizeCategorySlug } from "@/lib/seo";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
-import { CompactProductCard } from "@/components/CompactProductCard";
+import { CollectionProductCard } from "@/components/CollectionProductCard";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import { CollectionCompareModal } from "@/components/CollectionCompareModal";
 import {
@@ -50,6 +50,7 @@ type FilterGroupKey =
   | "flexes"
   | "levels"
   | "playStyles"
+  | "gripSizes"
   | "sizes"
   | "cms"
   | "colours"
@@ -62,14 +63,23 @@ interface FilterChip {
   label: string;
 }
 
+function formatTechnicalLabel(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (key === "head heavy") return "Head-heavy";
+  if (key === "head light") return "Head-light";
+  if (key === "even balance") return "Even balance";
+  if (key === "extra stiff") return "Extra stiff";
+  return raw;
+}
+
 const CATEGORY_COPY: Record<
   string,
   { eyebrow: string; subtitle: string }
 > = {
   racquets: {
-    eyebrow: "BUY BADMINTON RACKETS ONLINE · INDIA",
+    eyebrow: "",
     subtitle:
-      "Compare 3U, 4U, and 5U badminton rackets by Head Heavy, Even Balance, or Head Light frame balance, shaft flex, and playing style.",
+      "Discover the right racket for your playing style, skill level and budget.",
   },
   shoes: {
     eyebrow: "BADMINTON COURT SHOES · INDIA",
@@ -92,6 +102,243 @@ const CATEGORY_COPY: Record<
       "Breathable quick-dry badminton crew tees and cushioned 3D-ergo court socks built for high-humidity match rallies.",
   },
 };
+
+interface PriceRangeControlProps {
+  boundMin: number;
+  boundMax: number;
+  activeMin?: number;
+  activeMax?: number;
+  onCommit: (minPrice: number | undefined, maxPrice: number | undefined) => void;
+  debounceOnSlider?: boolean;
+}
+
+function PriceRangeControl({
+  boundMin,
+  boundMax,
+  activeMin,
+  activeMax,
+  onCommit,
+  debounceOnSlider = true,
+}: PriceRangeControlProps) {
+  const safeMin = Math.max(0, boundMin);
+  const safeMax = Math.max(safeMin + 100, boundMax);
+  const resolvedMin = activeMin !== undefined ? Math.max(safeMin, Math.min(activeMin, safeMax)) : safeMin;
+  const resolvedMax = activeMax !== undefined ? Math.min(safeMax, Math.max(activeMax, safeMin)) : safeMax;
+
+  const [sliderMin, setSliderMin] = useState(resolvedMin);
+  const [sliderMax, setSliderMax] = useState(resolvedMax);
+  const [minText, setMinText] = useState(activeMin !== undefined ? String(activeMin) : "");
+  const [maxText, setMaxText] = useState(activeMax !== undefined ? String(activeMax) : "");
+  const [validationError, setValidationError] = useState("");
+  const debounceTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCommit = (nextMin: number, nextMax: number, immediate = false) => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const cleanMin = nextMin > safeMin ? nextMin : undefined;
+    const cleanMax = nextMax < safeMax ? nextMax : undefined;
+    if (!debounceOnSlider || immediate) {
+      onCommit(cleanMin, cleanMax);
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      onCommit(cleanMin, cleanMax);
+    }, 240);
+  };
+
+  const applyTypedRange = () => {
+    const rawMin = minText.trim() ? Number(minText) : undefined;
+    const rawMax = maxText.trim() ? Number(maxText) : undefined;
+    if (
+      (rawMin !== undefined && (!Number.isFinite(rawMin) || rawMin < 0)) ||
+      (rawMax !== undefined && (!Number.isFinite(rawMax) || rawMax < 0))
+    ) {
+      setValidationError("Enter valid positive amounts.");
+      return;
+    }
+    if (rawMin !== undefined && rawMax !== undefined && rawMin > rawMax) {
+      setValidationError("Minimum price cannot exceed maximum price.");
+      return;
+    }
+    setValidationError("");
+    const clampedMin = rawMin !== undefined ? Math.max(safeMin, Math.min(rawMin, safeMax)) : undefined;
+    const clampedMax = rawMax !== undefined ? Math.min(safeMax, Math.max(rawMax, safeMin)) : undefined;
+    setSliderMin(clampedMin ?? safeMin);
+    setSliderMax(clampedMax ?? safeMax);
+    setMinText(clampedMin !== undefined && clampedMin > safeMin ? String(clampedMin) : "");
+    setMaxText(clampedMax !== undefined && clampedMax < safeMax ? String(clampedMax) : "");
+    onCommit(
+      clampedMin !== undefined && clampedMin > safeMin ? clampedMin : undefined,
+      clampedMax !== undefined && clampedMax < safeMax ? clampedMax : undefined
+    );
+  };
+
+  const span = Math.max(1, safeMax - safeMin);
+  const leftPct = Math.max(0, Math.min(100, ((sliderMin - safeMin) / span) * 100));
+  const rightPct = Math.max(leftPct, Math.min(100, ((sliderMax - safeMin) / span) * 100));
+  const stepSize =
+    span <= 5000
+      ? 10
+      : Math.max(50, Math.round(span / 40 / 50) * 50 || 100);
+
+  return (
+    <div className="border-b border-black/10 py-2.5">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[12.5px] font-semibold text-[#111C28]">
+          Price (₹)
+        </span>
+        <span className="text-[11px] text-[#475569] tabular-nums">
+          {formatINR(sliderMin)}–{formatINR(sliderMax)}
+        </span>
+      </div>
+
+      {/* Dual-Handle Slider */}
+      <div className="relative h-6 flex items-center my-1.5 select-none">
+        <div className="w-full h-1 bg-black/15 rounded-full relative">
+          <div
+            className="absolute top-0 bottom-0 bg-black rounded-full"
+            style={{ left: `${leftPct}%`, right: `${100 - rightPct}%` }}
+          />
+        </div>
+        <input
+          type="range"
+          min={safeMin}
+          max={safeMax}
+          step={stepSize}
+          value={sliderMin}
+          aria-label="Minimum price slider"
+          onChange={(e) => {
+            const v = Math.min(Number(e.target.value), sliderMax);
+            setSliderMin(v);
+            setMinText(v > safeMin ? String(v) : "");
+            setValidationError("");
+            scheduleCommit(v, sliderMax, false);
+          }}
+          onPointerUp={() => scheduleCommit(sliderMin, sliderMax, true)}
+          onKeyUp={() => scheduleCommit(sliderMin, sliderMax, true)}
+          className="feathers-dual-range absolute inset-0 w-full appearance-none bg-transparent pointer-events-none"
+        />
+        <input
+          type="range"
+          min={safeMin}
+          max={safeMax}
+          step={stepSize}
+          value={sliderMax}
+          aria-label="Maximum price slider"
+          onChange={(e) => {
+            const v = Math.max(Number(e.target.value), sliderMin);
+            setSliderMax(v);
+            setMaxText(v < safeMax ? String(v) : "");
+            setValidationError("");
+            scheduleCommit(sliderMin, v, false);
+          }}
+          onPointerUp={() => scheduleCommit(sliderMin, sliderMax, true)}
+          onKeyUp={() => scheduleCommit(sliderMin, sliderMax, true)}
+          className="feathers-dual-range absolute inset-0 w-full appearance-none bg-transparent pointer-events-none"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          aria-label="Minimum price"
+          placeholder={String(safeMin)}
+          value={minText}
+          onChange={(e) => {
+            setMinText(e.target.value);
+            setValidationError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              applyTypedRange();
+            }
+          }}
+          onBlur={() => {
+            if (minText.trim() || maxText.trim()) applyTypedRange();
+          }}
+          className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
+        />
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          aria-label="Maximum price"
+          placeholder={String(safeMax)}
+          value={maxText}
+          onChange={(e) => {
+            setMaxText(e.target.value);
+            setValidationError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              applyTypedRange();
+            }
+          }}
+          onBlur={() => {
+            if (minText.trim() || maxText.trim()) applyTypedRange();
+          }}
+          className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
+        />
+      </div>
+
+      {validationError && (
+        <p className="text-[11px] text-red-600 mt-1.5 leading-snug" role="alert">
+          {validationError}
+        </p>
+      )}
+
+      {debounceOnSlider && (
+        <button
+          type="button"
+          onClick={applyTypedRange}
+          className="mt-2 w-full h-8 rounded-lg border border-[#111C28]/20 bg-white text-[12px] font-semibold text-[#111C28] hover:bg-[#162332] hover:text-white hover:border-[#162332] transition-colors cursor-pointer"
+        >
+          Apply
+        </button>
+      )}
+
+      <style jsx>{`
+        .feathers-dual-range::-webkit-slider-thumb {
+          pointer-events: auto;
+          -webkit-appearance: none;
+          appearance: none;
+          width: 14px;
+          height: 14px;
+          border-radius: 9999px;
+          background: #000000;
+          border: 2px solid #ffffff;
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+          cursor: pointer;
+        }
+        .feathers-dual-range::-moz-range-thumb {
+          pointer-events: auto;
+          width: 14px;
+          height: 14px;
+          border-radius: 9999px;
+          background: #000000;
+          border: 2px solid #ffffff;
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+          cursor: pointer;
+        }
+      `}</style>
+    </div>
+  );
+}
 
 function sortEntries(
   record: Record<string, number>,
@@ -133,7 +380,7 @@ function FilterSection({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85"
+        className="w-full flex items-center justify-between text-left text-[12.5px] font-semibold text-[#111C28]"
       >
         <span>
           {title}
@@ -169,17 +416,17 @@ function FilterSection({
                     aria-hidden="true"
                     className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition-colors ${
                       active
-                        ? "bg-black border-black text-white"
+                        ? "bg-[#162332] border-[#162332] text-white"
                         : "bg-white border-black/30 group-hover:border-black text-transparent"
                     }`}
                   >
                     <Check size={10} strokeWidth={2.5} />
                   </span>
-                  <span className="truncate text-[12px] font-medium text-black/85">
-                    {val}
+                  <span className="truncate text-[12.5px] font-medium text-[#111C28]/85">
+                    {formatTechnicalLabel(val)}
                   </span>
                 </span>
-                <span className="text-[11px] text-black/45 tabular-nums shrink-0">
+                <span className="text-[11px] text-[#475569] tabular-nums shrink-0">
                   {count}
                 </span>
               </label>
@@ -201,6 +448,8 @@ export function CollectionClient({ slug }: { slug: string }) {
   const storageKey = `feathers_collection_filters_${category}`;
   const searchParamsString = searchParams.toString();
   const hydratedRef = useRef(false);
+  const hadUrlParamsRef = useRef(Boolean(searchParamsString));
+  const [liveCatalog, setLiveCatalog] = useState<FilterableProduct[] | null>(null);
 
   const [filterState, setFilterState] = useState<CollectionFilterState>(() => {
     const parsed = parseCollectionFilterParams(
@@ -215,6 +464,7 @@ export function CollectionClient({ slug }: { slug: string }) {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
     if (searchParamsString) return;
+    let rafId = 0;
     try {
       const saved = window.sessionStorage.getItem(storageKey);
       if (saved) {
@@ -222,55 +472,64 @@ export function CollectionClient({ slug }: { slug: string }) {
           new URLSearchParams(saved),
           category
         );
-        setFilterState(restored);
         const qs = serializeCollectionFilterParams(restored, false).toString();
-        if (qs) {
-          router.replace(`${pathname}?${qs}`, { scroll: false });
-        }
+        rafId = window.requestAnimationFrame(() => {
+          setFilterState(restored);
+          if (qs) {
+            hadUrlParamsRef.current = true;
+            router.replace(`${pathname}?${qs}`, { scroll: false });
+          }
+        });
       }
     } catch {
       // Ignore storage failures
     }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [category, pathname, router, searchParamsString, storageKey]);
 
-  // Keep filterState synchronized if user clicks a mega-menu link while already on /collections/[slug]
+  // Synchronize filterState on external URL changes including browser Back/Forward to empty params
   useEffect(() => {
-    if (!searchParamsString) return;
+    if (!searchParamsString && !hadUrlParamsRef.current) return;
+    if (searchParamsString) {
+      hadUrlParamsRef.current = true;
+    } else {
+      hadUrlParamsRef.current = false;
+    }
+
     const parsed = parseCollectionFilterParams(
       new URLSearchParams(searchParamsString),
       category
     );
-    setFilterState(parsed);
-  }, [category, searchParamsString]);
+    const rafId = window.requestAnimationFrame(() => setFilterState(parsed));
+    try {
+      if (searchParamsString) {
+        window.sessionStorage.setItem(storageKey, searchParamsString);
+      } else {
+        window.sessionStorage.removeItem(storageKey);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return () => window.cancelAnimationFrame(rafId);
+  }, [category, searchParamsString, storageKey]);
 
   const initialStatic = useMemo(
-    () => filterAndSortProducts(STATIC_POOL, filterState),
-    [filterState]
+    () =>
+      filterAndSortProducts(
+        liveCatalog ?? STATIC_POOL,
+        filterState
+      ),
+    [filterState, liveCatalog]
   );
 
   const [products, setProducts] = useState<FilterableProduct[]>(
     initialStatic.products
   );
   const [facets, setFacets] = useState<CollectionFacets>(initialStatic.facets);
-  const [loading, setLoading] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [apiNotice, setApiNotice] = useState(false);
-
-  // Price input state synced to filterState
-  const [minPriceDraft, setMinPriceDraft] = useState(
-    filterState.minPrice !== undefined ? String(filterState.minPrice) : ""
-  );
-  const [maxPriceDraft, setMaxPriceDraft] = useState(
-    filterState.maxPrice !== undefined ? String(filterState.maxPrice) : ""
-  );
-
-  useEffect(() => {
-    setMinPriceDraft(
-      filterState.minPrice !== undefined ? String(filterState.minPrice) : ""
-    );
-    setMaxPriceDraft(
-      filterState.maxPrice !== undefined ? String(filterState.maxPrice) : ""
-    );
-  }, [filterState.minPrice, filterState.maxPrice]);
 
   // Mobile drawer + Quick View + Compare state
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -283,15 +542,23 @@ export function CollectionClient({ slug }: { slug: string }) {
   const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
+    let rafId = 0;
     try {
       const raw = window.localStorage.getItem(COMPARE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as string[];
-        if (Array.isArray(parsed)) setCompareSlugs(parsed.slice(0, 4));
+        if (Array.isArray(parsed)) {
+          rafId = window.requestAnimationFrame(() =>
+            setCompareSlugs(parsed.slice(0, 4))
+          );
+        }
       }
     } catch {
       // Ignore invalid localStorage payload
     }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -305,8 +572,29 @@ export function CollectionClient({ slug }: { slug: string }) {
     }
   }, [compareSlugs]);
 
+  // Lock background page scroll and support Escape key when mobile filter drawer is open
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileFiltersOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileFiltersOpen]);
+
   const applyFilterState = useCallback(
     (next: CollectionFilterState) => {
+      const optimistic = filterAndSortProducts(
+        liveCatalog ?? STATIC_POOL,
+        next
+      );
+      setProducts(optimistic.products);
+      setFacets(optimistic.facets);
       setFilterState(next);
       const qs = serializeCollectionFilterParams(next, false).toString();
       try {
@@ -315,43 +603,58 @@ export function CollectionClient({ slug }: { slug: string }) {
       } catch {
         // Ignore storage failures
       }
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [pathname, router, storageKey]
+    [liveCatalog, pathname, router, storageKey]
   );
 
-  // Fetch filtered results from /api/products (with clean static fallback if API unavailable)
+  // Sync filtered & sorted results from /api/products without wiping the existing grid
   useEffect(() => {
-    let active = true;
-    setLoading(true);
+    const controller = new AbortController();
+    let settled = false;
     const apiParams = serializeCollectionFilterParams(filterState, true);
     const fallback = filterAndSortProducts(STATIC_POOL, filterState);
 
-    fetch(`/api/products?${apiParams.toString()}`)
+    const loadingTimer = window.setTimeout(() => {
+      if (!settled && !controller.signal.aborted) {
+        setIsUpdating(true);
+      }
+    }, 120);
+
+    fetch(`/api/products?${apiParams.toString()}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
+        settled = true;
+        window.clearTimeout(loadingTimer);
         if (json && Array.isArray(json.products) && json.facets) {
           setProducts(json.products);
           setFacets(json.facets);
           setApiNotice(false);
+          if (json.products.length === json.facets.totalMatched) {
+            setLiveCatalog((prev) => prev ?? json.products);
+          }
         } else {
           setProducts(fallback.products);
           setFacets(fallback.facets);
           setApiNotice(true);
         }
-        setLoading(false);
+        setIsUpdating(false);
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === "AbortError") return;
+        settled = true;
+        window.clearTimeout(loadingTimer);
         setProducts(fallback.products);
         setFacets(fallback.facets);
         setApiNotice(true);
-        setLoading(false);
+        setIsUpdating(false);
       });
 
     return () => {
-      active = false;
+      settled = true;
+      window.clearTimeout(loadingTimer);
+      controller.abort();
     };
   }, [filterState]);
 
@@ -385,7 +688,11 @@ export function CollectionClient({ slug }: { slug: string }) {
       list: string[]
     ) => {
       list.forEach((value) =>
-        chips.push({ key, value, label: `${prefix}: ${value}` })
+        chips.push({
+          key,
+          value,
+          label: `${prefix}: ${formatTechnicalLabel(value)}`,
+        })
       );
     };
 
@@ -396,9 +703,10 @@ export function CollectionClient({ slug }: { slug: string }) {
     pushList("flexes", "Flex", filterState.flexes);
     pushList("levels", "Level", filterState.levels);
     pushList("playStyles", "Style", filterState.playStyles);
-    pushList("groups", category === "bags" ? "Bag Type" : "Type", filterState.groups);
+    pushList("gripSizes", "Grip", filterState.gripSizes);
+    pushList("groups", category === "bags" ? "Bag type" : "Type", filterState.groups);
     pushList("sizes", category === "bags" ? "Capacity" : "Size", filterState.sizes);
-    pushList("cms", "Foot Length", filterState.cms);
+    pushList("cms", "Foot length", filterState.cms);
     pushList("colours", "Colour", filterState.colours);
     pushList("features", "Feature", filterState.features);
 
@@ -417,7 +725,7 @@ export function CollectionClient({ slug }: { slug: string }) {
       chips.push({ key: "price", label: `Price: ${minStr} – ${maxStr}` });
     }
     if (filterState.inStockOnly) {
-      chips.push({ key: "inStockOnly", label: "In Stock Only" });
+      chips.push({ key: "inStockOnly", label: "In stock only" });
     }
     return chips;
   }, [category, facets.priceRange.max, facets.priceRange.min, filterState]);
@@ -458,22 +766,6 @@ export function CollectionClient({ slug }: { slug: string }) {
       .filter((p): p is FilterableProduct => Boolean(p));
   }, [compareSlugs, products]);
 
-  const applyPriceDraft = (targetState: CollectionFilterState, onApply: (s: CollectionFilterState) => void) => {
-    const minVal = minPriceDraft.trim() ? Number(minPriceDraft) : undefined;
-    const maxVal = maxPriceDraft.trim() ? Number(maxPriceDraft) : undefined;
-    onApply({
-      ...targetState,
-      minPrice:
-        minVal !== undefined && !Number.isNaN(minVal) && minVal > 0
-          ? minVal
-          : undefined,
-      maxPrice:
-        maxVal !== undefined && !Number.isNaN(maxVal) && maxVal > 0
-          ? maxVal
-          : undefined,
-    });
-  };
-
   const renderFilterSections = (
     targetState: CollectionFilterState,
     onChangeState: (next: CollectionFilterState) => void,
@@ -503,14 +795,14 @@ export function CollectionClient({ slug }: { slug: string }) {
                 aria-hidden="true"
                 className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center transition-colors ${
                   targetState.inStockOnly
-                    ? "bg-black border-black text-white"
+                    ? "bg-[#162332] border-[#162332] text-white"
                     : "bg-white border-black/30 text-transparent"
                 }`}
               >
                 <Check size={10} strokeWidth={2.5} />
               </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85">
-                In Stock Only
+              <span className="text-[12.5px] font-semibold text-[#111C28]">
+                In stock only
               </span>
             </span>
             <span className="text-[11px] text-black/45 tabular-nums">
@@ -527,86 +819,30 @@ export function CollectionClient({ slug }: { slug: string }) {
           onToggle={(v) => toggle("brands", v)}
         />
 
-        {/* Price Range */}
-        <div className="border-b border-black/10 py-2.5">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/85">
-              Price (INR)
-            </span>
-            <span className="text-[10px] text-black/50 tabular-nums">
-              {formatINR(facets.priceRange.min)}–{formatINR(facets.priceRange.max)}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              aria-label="Minimum price"
-              placeholder={String(facets.priceRange.min || 0)}
-              value={
-                isMobile
-                  ? targetState.minPrice !== undefined
-                    ? String(targetState.minPrice)
-                    : ""
-                  : minPriceDraft
-              }
-              onChange={(e) => {
-                if (isMobile) {
-                  const v = e.target.value ? Number(e.target.value) : undefined;
-                  onChangeState({
-                    ...targetState,
-                    minPrice: v && v > 0 ? v : undefined,
-                  });
-                } else {
-                  setMinPriceDraft(e.target.value);
-                }
-              }}
-              className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
-            />
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              aria-label="Maximum price"
-              placeholder={String(facets.priceRange.max || "")}
-              value={
-                isMobile
-                  ? targetState.maxPrice !== undefined
-                    ? String(targetState.maxPrice)
-                    : ""
-                  : maxPriceDraft
-              }
-              onChange={(e) => {
-                if (isMobile) {
-                  const v = e.target.value ? Number(e.target.value) : undefined;
-                  onChangeState({
-                    ...targetState,
-                    maxPrice: v && v > 0 ? v : undefined,
-                  });
-                } else {
-                  setMaxPriceDraft(e.target.value);
-                }
-              }}
-              className="w-full border border-black/20 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-black"
-            />
-          </div>
-          {!isMobile && (
-            <button
-              type="button"
-              onClick={() => applyPriceDraft(targetState, onChangeState)}
-              className="mt-2 w-full h-8 rounded-lg border border-black/20 bg-white text-[11px] font-semibold uppercase tracking-[0.08em] hover:bg-black hover:text-white hover:border-black transition-colors"
-            >
-              Apply Price
-            </button>
-          )}
-        </div>
+        {/* Price Range (Dual-Handle Slider across all categories with varying prices) */}
+        {facets.priceRange.max > facets.priceRange.min && (
+          <PriceRangeControl
+            key={`${targetState.minPrice ?? ""}-${targetState.maxPrice ?? ""}-${facets.priceRange.min}-${facets.priceRange.max}`}
+            boundMin={facets.priceRange.min}
+            boundMax={facets.priceRange.max}
+            activeMin={targetState.minPrice}
+            activeMax={targetState.maxPrice}
+            debounceOnSlider={!isMobile}
+            onCommit={(nextMin, nextMax) =>
+              onChangeState({
+                ...targetState,
+                minPrice: nextMin,
+                maxPrice: nextMax,
+              })
+            }
+          />
+        )}
 
         {/* Category-Specific Badminton Filters */}
         {category === "racquets" && (
           <>
             <FilterSection
-              title="Weight"
+              title="Racket weight"
               options={sortEntries(facets.weights, [
                 "2U",
                 "3U",
@@ -618,7 +854,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("weights", v)}
             />
             <FilterSection
-              title="Balance"
+              title="Balance type"
               options={sortEntries(facets.balances, [
                 "Head Heavy",
                 "Even Balance",
@@ -628,7 +864,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("balances", v)}
             />
             <FilterSection
-              title="Flexibility"
+              title="Shaft flexibility"
               options={sortEntries(facets.flexes, [
                 "Flexible",
                 "Medium",
@@ -639,7 +875,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("flexes", v)}
             />
             <FilterSection
-              title="Player Level"
+              title="Playing level"
               options={sortEntries(facets.levels, [
                 "Beginner",
                 "Intermediate",
@@ -650,7 +886,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("levels", v)}
             />
             <FilterSection
-              title="Playing Style"
+              title="Playing style"
               options={sortEntries(facets.playStyles, [
                 "Attacking",
                 "Speed",
@@ -659,6 +895,12 @@ export function CollectionClient({ slug }: { slug: string }) {
               ])}
               selected={targetState.playStyles}
               onToggle={(v) => toggle("playStyles", v)}
+            />
+            <FilterSection
+              title="Grip size"
+              options={sortEntries(facets.gripSizes, ["G4", "G5", "G6"])}
+              selected={targetState.gripSizes}
+              onToggle={(v) => toggle("gripSizes", v)}
             />
             <FilterSection
               title="Series"
@@ -673,7 +915,7 @@ export function CollectionClient({ slug }: { slug: string }) {
         {category === "shoes" && (
           <>
             <FilterSection
-              title="Shoe Size"
+              title="Shoe size"
               options={sortEntries(facets.sizes, [
                 "UK 6",
                 "UK 7",
@@ -686,13 +928,13 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("sizes", v)}
             />
             <FilterSection
-              title="Foot Length (cm)"
+              title="Foot length (cm)"
               options={sortEntries(facets.cms)}
               selected={targetState.cms}
               onToggle={(v) => toggle("cms", v)}
             />
             <FilterSection
-              title="Court Grip & Cushioning"
+              title="Court grip & cushioning"
               options={sortEntries(facets.features)}
               selected={targetState.features}
               onToggle={(v) => toggle("features", v)}
@@ -705,7 +947,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               defaultOpen={false}
             />
             <FilterSection
-              title="Player Level"
+              title="Playing level"
               options={sortEntries(facets.levels, [
                 "Intermediate",
                 "Advanced",
@@ -721,13 +963,13 @@ export function CollectionClient({ slug }: { slug: string }) {
         {category === "bags" && (
           <>
             <FilterSection
-              title="Bag Type"
+              title="Bag type"
               options={sortEntries(facets.groups)}
               selected={targetState.groups}
               onToggle={(v) => toggle("groups", v)}
             />
             <FilterSection
-              title="Racket Capacity"
+              title="Racket capacity"
               options={sortEntries(facets.sizes, [
                 "4-Racquet",
                 "6-Racquet",
@@ -737,7 +979,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("sizes", v)}
             />
             <FilterSection
-              title="Compartments & Build"
+              title="Compartments & build"
               options={sortEntries(facets.features)}
               selected={targetState.features}
               onToggle={(v) => toggle("features", v)}
@@ -746,18 +988,37 @@ export function CollectionClient({ slug }: { slug: string }) {
         )}
 
         {category === "accessories" && (
-          <FilterSection
-            title="Product Type"
-            options={sortEntries(facets.groups, [
-              "Shuttles",
-              "Grips",
-              "Strings",
-              "Bands",
-              "Bottles",
-            ])}
-            selected={targetState.groups}
-            onToggle={(v) => toggle("groups", v)}
-          />
+          <>
+            <FilterSection
+              title="Product type"
+              options={sortEntries(facets.groups, [
+                "Shuttles",
+                "Grips",
+                "Strings",
+                "Bands",
+                "Bottles",
+              ])}
+              selected={targetState.groups}
+              onToggle={(v) => toggle("groups", v)}
+            />
+            <FilterSection
+              title="Size & speed"
+              options={sortEntries(facets.sizes)}
+              selected={targetState.sizes}
+              onToggle={(v) => toggle("sizes", v)}
+            />
+            <FilterSection
+              title="Playing level"
+              options={sortEntries(facets.levels, [
+                "Intermediate",
+                "Advanced",
+                "Pro",
+              ])}
+              selected={targetState.levels}
+              onToggle={(v) => toggle("levels", v)}
+              defaultOpen={false}
+            />
+          </>
         )}
 
         {category === "apparel" && (
@@ -775,7 +1036,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("colours", v)}
             />
             <FilterSection
-              title="Player Level"
+              title="Playing level"
               options={sortEntries(facets.levels)}
               selected={targetState.levels}
               onToggle={(v) => toggle("levels", v)}
@@ -792,15 +1053,37 @@ export function CollectionClient({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="site-container">
+    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-[56px] sm:pt-[52px] md:pt-[44px] lg:pt-[48px]">
       {/* Compact Collection Header */}
-      <div className="border-b border-black/10 pb-5 mb-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="border-b border-[#111C28]/10 pb-6 mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
-            {copy.eyebrow}
-          </span>
+          {category === "racquets" ? (
+            <nav
+              aria-label="Breadcrumb"
+              className="text-[12px] text-[#475569] mb-2 flex items-center gap-1.5"
+            >
+              <TransitionLink
+                href="/"
+                className="hover:text-[#111C28] transition-colors"
+              >
+                Home
+              </TransitionLink>
+              <span aria-hidden="true">/</span>
+              <span className="text-[#111C28] font-medium">Rackets</span>
+            </nav>
+          ) : (
+            copy.eyebrow && (
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
+                {copy.eyebrow}
+              </span>
+            )
+          )}
           <h1
-            className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
+            className={
+              category === "racquets"
+                ? "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.08] text-[#111C28]"
+                : "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
+            }
             style={{
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
@@ -810,47 +1093,65 @@ export function CollectionClient({ slug }: { slug: string }) {
               return cat ? CATEGORY_SEO[cat].displayHeading : slug;
             })()}
           </h1>
-          <p className="text-[13px] sm:text-[14px] text-black/65 mt-2">
+          <p className="text-[13.5px] sm:text-[14.5px] text-[#475569] mt-2 leading-relaxed">
             {copy.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {category === "racquets" && (
-            <TransitionLink
-              href="/racket-finder"
-              className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
-            >
-              Find Your Racket
-            </TransitionLink>
+          {category === "racquets" ? (
+            <>
+              <TransitionLink
+                href="/racket-finder"
+                className="h-10 px-5 rounded-full bg-[#162332] hover:bg-[#0B131C] text-white text-[13px] font-semibold inline-flex items-center transition-colors"
+              >
+                Find My Racket
+              </TransitionLink>
+              {compareItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(true)}
+                  className="h-10 px-4 rounded-full border border-[#111C28]/25 bg-white text-[#111C28] hover:border-[#111C28] text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <GitCompareArrows size={13} />
+                  <span>Compare ({compareItems.length})</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <TransitionLink
+                href="/court-kit-builder"
+                className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
+              >
+                Court Kit Builder
+              </TransitionLink>
+              {compareItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(true)}
+                  className="h-9 px-4 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <GitCompareArrows size={13} />
+                  <span>Compare ({compareItems.length})</span>
+                </button>
+              )}
+              <TransitionLink
+                href="/search"
+                className="h-9 px-5 rounded-full bg-black text-white hover:bg-black/85 text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
+              >
+                Search All
+              </TransitionLink>
+            </>
           )}
-          <TransitionLink
-            href="/court-kit-builder"
-            className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
-          >
-            Court Kit Builder
-          </TransitionLink>
-          {compareItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setCompareOpen(true)}
-              className="h-9 px-4 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center gap-1.5 transition-colors"
-            >
-              <GitCompareArrows size={13} />
-              <span>Compare ({compareItems.length})</span>
-            </button>
-          )}
-          <TransitionLink
-            href="/search"
-            className="h-9 px-5 rounded-full bg-black text-white hover:bg-black/85 text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
-          >
-            Search All
-          </TransitionLink>
         </div>
       </div>
 
       {/* Top Toolbar: Count + Mobile Filter Trigger + Active Chips + Sort */}
-      <div className="flex flex-col gap-3 pb-4 mb-5 border-b border-black/10">
+      <div
+        id="collection-results"
+        className="scroll-mt-[84px] flex flex-col gap-3 pb-4 mb-5 border-b border-black/10"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -859,7 +1160,7 @@ export function CollectionClient({ slug }: { slug: string }) {
                 setMobileDraft(filterState);
                 setMobileFiltersOpen(true);
               }}
-              className="lg:hidden inline-flex items-center gap-2 border border-black rounded-full px-4 py-2 type-label bg-white hover:bg-black hover:text-white transition-colors"
+              className="lg:hidden inline-flex items-center gap-2 border border-[#111C28]/25 rounded-full px-4 py-2 text-[12.5px] font-semibold text-[#111C28] bg-white hover:bg-[#162332] hover:text-white hover:border-[#162332] transition-colors"
             >
               <SlidersHorizontal size={14} />
               <span>
@@ -868,24 +1169,33 @@ export function CollectionClient({ slug }: { slug: string }) {
               </span>
             </button>
 
-            <span className="font-mono text-xs uppercase tracking-[0.12em] text-black/70">
-              {loading
-                ? "Updating inventory..."
-                : `Showing ${products.length} of ${facets.totalMatched} ${
-                    products.length === 1 ? "Product" : "Products"
-                  }`}
+            <span className="text-[13px] font-medium text-[#475569] tabular-nums">
+              {(() => {
+                const singular =
+                  category === "racquets" ? "racket" : "product";
+                const plural =
+                  category === "racquets" ? "rackets" : "products";
+                const noun = products.length === 1 ? singular : plural;
+                return products.length < facets.totalMatched
+                  ? `${products.length} of ${facets.totalMatched} ${plural}`
+                  : `${products.length} ${noun}`;
+              })()}
+              {isUpdating ? " · Updating..." : ""}
             </span>
 
             {apiNotice && (
-              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-black/45 hidden sm:inline">
-                · Catalog Sync Mode
+              <span className="text-[11px] text-[#64748B] hidden sm:inline">
+                · Catalog sync mode
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <label htmlFor="collection-sort" className="type-label text-black/60 hidden sm:inline">
-              Sort
+          <div className="flex items-center gap-2.5">
+            <label
+              htmlFor="collection-sort"
+              className="text-[13px] font-medium text-[#475569] hidden sm:inline"
+            >
+              Sort by:
             </label>
             <select
               id="collection-sort"
@@ -897,14 +1207,17 @@ export function CollectionClient({ slug }: { slug: string }) {
                   sort: e.target.value as SortOption,
                 })
               }
-              className="border border-black rounded-full px-4 py-2 type-label bg-white cursor-pointer"
+              className="border border-[#111C28]/25 rounded-full px-4 py-2 text-[13px] font-medium text-[#111C28] bg-white cursor-pointer"
             >
               <option value="featured">Featured</option>
-              <option value="newest">New Arrivals</option>
               <option value="price_asc">Price: Low to High</option>
               <option value="price_desc">Price: High to Low</option>
+              <option value="newest">Newest Arrivals</option>
+              {facets.hasDiscounts && (
+                <option value="discount_desc">Biggest Discount</option>
+              )}
               {facets.hasRatings && (
-                <option value="rating_desc">Best Rated</option>
+                <option value="rating_desc">Highest Rated</option>
               )}
             </select>
           </div>
@@ -919,7 +1232,7 @@ export function CollectionClient({ slug }: { slug: string }) {
                 type="button"
                 onClick={() => removeChip(chip)}
                 aria-label={`Remove filter ${chip.label}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-black bg-black text-white font-mono text-[11px] hover:bg-black/80 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#162332] bg-[#162332] text-white text-[12px] font-medium hover:bg-[#0B131C] transition-colors cursor-pointer"
               >
                 <span>{chip.label}</span>
                 <X size={12} />
@@ -929,9 +1242,9 @@ export function CollectionClient({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="px-3 py-1.5 rounded-full border border-black/30 hover:border-black type-label text-black transition-colors"
+              className="px-3 py-1.5 rounded-full border border-[#111C28]/25 hover:border-[#111C28] text-[12px] font-medium text-[#111C28] transition-colors cursor-pointer"
             >
-              Clear All
+              Clear all
             </button>
           </div>
         )}
@@ -941,19 +1254,19 @@ export function CollectionClient({ slug }: { slug: string }) {
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         <aside
           aria-label="Collection filters"
-          className="hidden lg:block w-[235px] shrink-0 sticky top-[88px] border border-black/10 rounded-xl p-4 bg-[#F8F9FA]"
+          className="hidden lg:block w-[235px] shrink-0 sticky top-[80px] max-h-[calc(100vh-100px)] overflow-y-auto thin-scrollbar border border-black/10 rounded-xl p-4 bg-[#F8F9FA]"
         >
           <div className="flex items-center justify-between pb-2.5 border-b border-black/12">
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-black">
-              Filter Gear
+            <span className="text-[13px] font-semibold text-[#111C28]">
+              Filters
             </span>
             {activeChips.length > 0 && (
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="text-[11px] font-semibold uppercase tracking-[0.06em] underline underline-offset-4 text-black/75 hover:text-black"
+                className="text-[12px] font-medium underline underline-offset-4 text-[#475569] hover:text-[#111C28] cursor-pointer"
               >
-                Clear All
+                Clear all
               </button>
             )}
           </div>
@@ -961,18 +1274,9 @@ export function CollectionClient({ slug }: { slug: string }) {
           {renderFilterSections(filterState, applyFilterState, false)}
         </aside>
 
-        {/* Product Grid: 5 wide / 4 desktop / 3 tablet / 2 mobile */}
+        {/* Product Grid */}
         <div className="flex-1 w-full min-w-0">
-          {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="border border-black/10 rounded-xl h-[310px] animate-pulse bg-black/[0.03]"
-                />
-              ))}
-            </div>
-          ) : products.length === 0 ? (
+          {products.length === 0 ? (
             <div className="border border-black/15 rounded-xl p-10 sm:p-14 text-center flex flex-col items-center gap-4 bg-[#F8F9FA]">
               <span className="type-label text-black/55">0 MATCHING RESULTS</span>
               <h2 className="type-heading text-[24px] sm:text-[30px]">
@@ -998,22 +1302,22 @@ export function CollectionClient({ slug }: { slug: string }) {
                   : "Badminton Gear")}{" "}
                 Lineup ({products.length})
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
-              {products.map((product) => (
-                <CompactProductCard
-                  key={product.slug}
-                  product={product}
-                  isWishlisted={wishlistSlugs.includes(product.slug)}
-                  isCompared={compareSlugs.includes(product.slug)}
-                  onToggleWishlist={toggleWishlist}
-                  onToggleCompare={toggleCompare}
-                  onQuickView={(fallback) =>
-                    fallback
-                      ? setQuickViewProduct(fallback)
-                      : router.push(`/products/${product.slug}`)
-                  }
-                />
-              ))}
+              <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+                {products.map((product) => (
+                  <CollectionProductCard
+                    key={product.slug}
+                    product={product}
+                    isWishlisted={wishlistSlugs.includes(product.slug)}
+                    isCompared={compareSlugs.includes(product.slug)}
+                    onToggleWishlist={toggleWishlist}
+                    onToggleCompare={toggleCompare}
+                    onQuickView={(fallback) =>
+                      fallback
+                        ? setQuickViewProduct(fallback)
+                        : router.push(`/products/${product.slug}`)
+                    }
+                  />
+                ))}
               </div>
             </>
           )}
@@ -1095,10 +1399,10 @@ export function CollectionClient({ slug }: { slug: string }) {
             >
               <div className="px-6 py-5 border-b border-black flex items-center justify-between">
                 <div>
-                  <span className="type-label text-black/55 block">
-                    {slug.toUpperCase()}
+                  <span className="text-[12px] font-medium text-[#475569] block capitalize">
+                    {category === "racquets" ? "Rackets" : slug}
                   </span>
-                  <h3 className="type-heading text-[22px]">Filters</h3>
+                  <h3 className="text-[20px] font-bold text-[#111C28]">Filters</h3>
                 </div>
                 <button
                   type="button"
@@ -1124,9 +1428,9 @@ export function CollectionClient({ slug }: { slug: string }) {
                     applyFilterState(empty);
                     setMobileFiltersOpen(false);
                   }}
-                  className="px-5 py-3 rounded-full border border-black type-label"
+                  className="px-5 py-3 rounded-full border border-[#111C28]/25 text-[12.5px] font-semibold text-[#111C28]"
                 >
-                  Clear All
+                  Clear all
                 </button>
                 <button
                   type="button"
@@ -1134,10 +1438,15 @@ export function CollectionClient({ slug }: { slug: string }) {
                     applyFilterState(mobileDraft);
                     setMobileFiltersOpen(false);
                   }}
-                  className="flex-1 btn-solid-black py-3 px-6 type-label"
+                  className="flex-1 bg-[#162332] hover:bg-[#0B131C] text-white rounded-full py-3 px-6 text-[12.5px] font-semibold transition-colors"
                 >
-                  Apply Filters (
-                  {filterAndSortProducts(STATIC_POOL, mobileDraft).products.length}
+                  Show results (
+                  {
+                    filterAndSortProducts(
+                      liveCatalog ?? STATIC_POOL,
+                      mobileDraft
+                    ).products.length
+                  }
                   )
                 </button>
               </div>

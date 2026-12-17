@@ -281,6 +281,29 @@ body {
   overflow: hidden;
 }
 
+/* Unobtrusive thin scrollbar for sticky filter sidebar */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(17, 28, 40, 0.2) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 28, 40, 0.18);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 28, 40, 0.34);
+}
+
 /* ==========================================================================
    Studio Lighting, Depth & Product Shadows
    ========================================================================== */
