@@ -95,17 +95,17 @@ export function BagsAndApparel() {
       id="bags-and-apparel"
       ref={sectionRef}
       data-theme="light"
-      className="w-full bg-white text-black section-band border-t border-black/10"
+      className="w-full bg-[var(--brand-surface-white)] text-[var(--brand-ink)] section-band border-t border-[var(--brand-border-light)]"
     >
       <div className="site-container">
         {/* Section Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 section-head pb-5 border-b border-black/10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 section-head pb-5 border-b border-[var(--brand-border-light)]">
           <SplitBlurText
             text="BEYOND THE RACKET."
             as="h2"
-            className="type-heading text-[#111C28] uppercase"
+            className="section-title text-[var(--brand-ink)] uppercase"
           />
-          <p className="type-body text-black/65 max-w-md">
+          <p className="section-subtitle max-w-md">
             Everything you need, on and off the court.
           </p>
         </div>
@@ -116,7 +116,7 @@ export function BagsAndApparel() {
             <article
               key={card.id}
               data-s5-card
-              className="group flex flex-col justify-between h-full rounded-[24px] border border-black/10 bg-[#F7F8FA] text-[#111C28] p-5 sm:p-6 transition-colors duration-300 hover:border-black/25 hover:bg-[#F2F4F7]"
+              className="group flex flex-col justify-between h-full rounded-[24px] border border-[var(--brand-border-light)] bg-[var(--brand-surface-subtle)] text-[var(--brand-ink)] p-5 sm:p-6 transition-colors duration-300 hover:border-black/25 hover:bg-[var(--brand-surface-muted)]"
             >
               {/* Prominent Product Stage */}
               <TransitionLink
@@ -138,7 +138,7 @@ export function BagsAndApparel() {
               {/* Card Info, Subcategory Links & Action */}
               <div className="pt-4 mt-4 border-t border-black/10 flex flex-col flex-1 justify-between gap-4">
                 <div className="space-y-1.5">
-                  <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#111C28]">
+                  <h3 className="card-title text-[var(--brand-ink)]">
                     <TransitionLink
                       href={card.href}
                       className="hover:opacity-80 transition-opacity"
@@ -146,7 +146,7 @@ export function BagsAndApparel() {
                       {card.title}
                     </TransitionLink>
                   </h3>
-                  <p className="text-sm leading-relaxed text-black/65">
+                  <p className="text-sm leading-relaxed text-[var(--brand-ink-muted)]">
                     {card.description}
                   </p>
                 </div>
@@ -167,7 +167,7 @@ export function BagsAndApparel() {
 
                   <TransitionLink
                     href={card.href}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#162332] text-white px-5 text-xs font-semibold uppercase tracking-[0.08em] transition-colors duration-300 hover:bg-[#1E2E42] self-start sm:self-auto whitespace-nowrap"
+                    className="btn-brand-primary btn-brand-sm shrink-0 self-start sm:self-auto"
                   >
                     <span>{card.ctaLabel}</span>
                     <ArrowRight

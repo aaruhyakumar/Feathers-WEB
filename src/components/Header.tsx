@@ -442,8 +442,10 @@ export function Header() {
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                  isDark ? "text-white/55" : "text-[#111C28]/55"
+                className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${
+                  isDark
+                    ? "text-[var(--brand-dark-text-subtle)]"
+                    : "text-[var(--brand-ink-muted)]"
                 }`}
               >
                 {featured.series}
@@ -463,8 +465,10 @@ export function Header() {
             <div className="flex items-end justify-between gap-2">
               <div className="min-w-0">
                 <p
-                  className={`text-[10px] font-semibold uppercase tracking-[0.08em] ${
-                    isDark ? "text-white/55" : "text-[#111C28]/55"
+                  className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${
+                    isDark
+                      ? "text-[var(--brand-dark-text-subtle)]"
+                      : "text-[var(--brand-ink-muted)]"
                   }`}
                 >
                   {featured.brand}
@@ -495,13 +499,13 @@ export function Header() {
       ref={headerRef}
       data-sticky-compact={isCompact ? "true" : "false"}
       onMouseLeave={scheduleCloseMega}
-      className={`fixed left-0 right-0 z-[70] px-2.5 sm:px-4 lg:px-5 pointer-events-none ${stickyMotionClass} ${
+      className={`fixed left-0 right-0 z-[70] px-2 min-[375px]:px-2.5 sm:px-4 lg:px-5 pointer-events-none ${stickyMotionClass} ${
         isCompact ? "top-2 sm:top-2.5" : "top-2.5 sm:top-3.5"
       }`}
     >
       {/* Floating Rounded Translucent Capsule Navbar (Two-row at top -> Compact Single-row Sticky on scroll) */}
       <div
-        className={`pointer-events-auto mx-auto w-[95%] sm:w-[94%] backdrop-blur-xl ${stickyMotionClass} ${
+        className={`pointer-events-auto mx-auto w-[97%] min-[375px]:w-[95%] sm:w-[94%] backdrop-blur-xl ${stickyMotionClass} ${
           isCompact
             ? "rounded-[20px] sm:rounded-[22px]"
             : "rounded-[22px] sm:rounded-[26px]"
@@ -515,22 +519,23 @@ export function Header() {
       >
         {/* Top Row: Left Logo (+ Compact Menu Trigger when scrolled) · Center Search · Right Controls */}
         <div
-          className={`px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-6 ${stickyMotionClass} ${
-            isCompact ? "h-[50px] md:h-[54px]" : "h-[56px] sm:h-[62px]"
+          className={`px-2 min-[375px]:px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-1 sm:gap-4 lg:gap-6 ${stickyMotionClass} ${
+            isCompact ? "h-[52px] md:h-[54px]" : "h-[56px] sm:h-[62px]"
           }`}
         >
           {/* Left: Mobile Menu Trigger + Desktop Compact Menu Trigger + FEATHERS Logo */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-0.5 min-[375px]:gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
             <button
               type="button"
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation-drawer"
               onClick={() => {
                 setActiveSearchVariant(null);
                 setMobileStickySearchOpen(false);
                 setMobileOpen((prev) => !prev);
               }}
-              className="w-8 h-8 md:hidden -ml-0.5 rounded-full flex items-center justify-center hover:bg-current/5 transition-colors"
+              className="w-10 min-[375px]:w-11 h-11 md:hidden -ml-1 rounded-full flex items-center justify-center hover:bg-current/5 transition-colors shrink-0"
             >
               {mobileOpen ? (
                 <X size={19} strokeWidth={1.7} />
@@ -561,7 +566,7 @@ export function Header() {
                     focusFirstInsidePanel(compactPanelRef.current);
                   }
                 }}
-                className={`hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 lg:px-3 rounded-full border text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors cursor-pointer ${
+                className={`hidden md:inline-flex items-center gap-1.5 h-10 lg:h-9 px-3 rounded-full border text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors cursor-pointer ${
                   compactMenuOpen
                     ? isDark
                       ? "bg-white text-black border-white"
@@ -585,8 +590,8 @@ export function Header() {
               onClick={() => closeAllMenus()}
               className={`font-bold uppercase tracking-[-0.04em] leading-none whitespace-nowrap select-none hover:opacity-75 ${stickyMotionClass} ${
                 isCompact
-                  ? "text-[19px] sm:text-[22px] lg:text-[23px]"
-                  : "text-[22px] sm:text-[27px]"
+                  ? "text-[15px] min-[375px]:text-[17px] min-[400px]:text-[19px] sm:text-[22px] lg:text-[23px]"
+                  : "text-[17px] min-[375px]:text-[19px] min-[400px]:text-[21px] sm:text-[27px]"
               }`}
               style={{
                 fontFamily: "var(--font-inter-tight), Inter Tight, sans-serif",
@@ -610,7 +615,7 @@ export function Header() {
           </div>
 
           {/* Right: Mobile Compact Search Toggle + Wishlist, Account & Shopping Bag Controls */}
-          <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0">
+          <div className="flex items-center justify-end gap-0.5 min-[375px]:gap-1 sm:gap-2.5 shrink-0">
             {isCompact && (
               <button
                 type="button"
@@ -638,7 +643,7 @@ export function Header() {
                     return next;
                   });
                 }}
-                className={`w-8 h-8 md:hidden inline-flex items-center justify-center rounded-full border transition-colors ${
+                className={`w-9 min-[375px]:w-10 min-[390px]:w-11 h-11 md:hidden inline-flex items-center justify-center rounded-full border transition-colors ${
                   mobileStickySearchOpen || activeSearchVariant === "mobile"
                     ? isDark
                       ? "bg-white text-black border-white"
@@ -654,8 +659,7 @@ export function Header() {
 
             <TransitionLink
               href="/wishlist"
-              aria-label={`Wishlist (${wishlistCount})`}
-              className={`h-9 sm:h-10 px-2 sm:px-3.5 inline-flex items-center gap-1 sm:gap-1.5 rounded-full border transition-colors ${
+              className={`h-11 lg:h-10 min-w-[38px] min-[390px]:min-w-[44px] px-1 min-[390px]:px-2 sm:px-3.5 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 sm:gap-1.5 rounded-full border transition-colors ${
                 pathname.startsWith("/wishlist")
                   ? isDark
                     ? "bg-white text-black border-white"
@@ -665,13 +669,15 @@ export function Header() {
                   : "border-transparent text-[#111C28]/80 hover:bg-black/[0.04] hover:border-black/15 hover:text-black"
               }`}
             >
+              <span className="sr-only">Wishlist </span>
               <Heart
-                size={17}
+                size={16}
                 strokeWidth={1.65}
+                aria-hidden="true"
                 className="sm:w-[18px] sm:h-[18px]"
                 fill={wishlistCount > 0 ? "currentColor" : "none"}
               />
-              <span className="tabular-nums text-[11.5px] sm:text-[12px] font-semibold leading-none">
+              <span className="tabular-nums text-[11px] sm:text-[12px] font-semibold leading-none">
                 {wishlistCount}
               </span>
             </TransitionLink>
@@ -679,7 +685,7 @@ export function Header() {
             <TransitionLink
               href="/account"
               aria-label="Account"
-              className={`w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center rounded-full border transition-colors ${
+              className={`w-9 min-[375px]:w-10 min-[390px]:w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-full border transition-colors ${
                 pathname.startsWith("/account")
                   ? isDark
                     ? "bg-white text-black border-white"
@@ -689,21 +695,32 @@ export function Header() {
                   : "border-transparent text-[#111C28]/80 hover:bg-black/[0.04] hover:border-black/15 hover:text-black"
               }`}
             >
-              <User size={17} strokeWidth={1.65} className="sm:w-[18px] sm:h-[18px]" />
+              <User size={16} strokeWidth={1.65} className="sm:w-[18px] sm:h-[18px]" />
             </TransitionLink>
 
             <Magnet strength={0.2}>
               <TransitionLink
                 href="/cart"
-                aria-label={`Cart with ${cartCount} items`}
-                className={`h-9 sm:h-10 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 whitespace-nowrap shrink-0 text-[11px] sm:text-[12.5px] font-semibold uppercase tracking-[0.03em] sm:tracking-[0.04em] leading-none rounded-full border transition-colors ${
+                aria-label={`Bag (${cartCount})`}
+                className={`h-11 lg:h-10 inline-flex items-center gap-1 min-[390px]:gap-1.5 sm:gap-2 px-2 min-[390px]:px-3 sm:px-5 whitespace-nowrap shrink-0 text-[11px] sm:text-[12.5px] font-semibold uppercase tracking-[0.02em] sm:tracking-[0.04em] leading-none rounded-full border transition-colors ${
                   isDark
                     ? "bg-white text-black border-white hover:bg-black hover:text-white"
                     : "bg-black text-white border-black hover:bg-white hover:text-black"
                 }`}
               >
-                <ShoppingBag size={15} strokeWidth={1.7} className="sm:w-[17px] sm:h-[17px]" />
-                <span>Bag ({cartCount})</span>
+                <ShoppingBag size={14} strokeWidth={1.7} aria-hidden="true" className="min-[390px]:w-[15px] min-[390px]:h-[15px] sm:w-[17px] sm:h-[17px]" />
+                <span>
+                  <span
+                    className={
+                      isCompact
+                        ? "hidden min-[400px]:inline"
+                        : "hidden min-[375px]:inline"
+                    }
+                  >
+                    Bag{" "}
+                  </span>
+                  ({cartCount})
+                </span>
               </TransitionLink>
             </Magnet>
           </div>
@@ -1129,6 +1146,7 @@ export function Header() {
             }`}
           >
             <nav
+              id="mobile-navigation-drawer"
               aria-label="Mobile"
               className="px-4 py-4 max-h-[calc(100svh-145px)] overflow-y-auto flex flex-col gap-1"
             >
@@ -1145,7 +1163,7 @@ export function Header() {
                       key={item.label}
                       href={item.href}
                       onClick={() => closeAllMenus()}
-                      className={`py-2.5 px-1 border-b text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between ${
+                      className={`py-2.5 px-1 min-h-[44px] border-b text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between ${
                         isDark ? "border-white/12" : "border-black/10"
                       }`}
                     >
@@ -1174,7 +1192,7 @@ export function Header() {
                           prev === megaConfig.key ? null : megaConfig.key
                         )
                       }
-                      className="w-full py-2.5 px-1 text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between text-left cursor-pointer"
+                      className="w-full py-2.5 px-1 min-h-[44px] text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between text-left cursor-pointer"
                     >
                       <span>{item.label}</span>
                       <ChevronDown
@@ -1193,7 +1211,7 @@ export function Header() {
                           <TransitionLink
                             href={megaConfig.href}
                             onClick={() => closeAllMenus()}
-                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] border ${
+                            className={`inline-flex items-center gap-1 rounded-full px-3.5 min-h-[44px] text-[11px] font-semibold uppercase tracking-[0.04em] border ${
                               isDark
                                 ? "border-white/25 text-white"
                                 : "border-black/20 text-[#111C28]"
@@ -1206,7 +1224,7 @@ export function Header() {
                             <TransitionLink
                               href={megaConfig.shortcut.href}
                               onClick={() => closeAllMenus()}
-                              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] ${
+                              className={`inline-flex items-center gap-1 rounded-full px-3.5 min-h-[44px] text-[11px] font-semibold uppercase tracking-[0.04em] ${
                                 isDark
                                   ? "bg-white text-black"
                                   : "bg-[#111C28] text-white"
@@ -1235,7 +1253,7 @@ export function Header() {
                                     key={link.label}
                                     href={link.href}
                                     onClick={() => closeAllMenus()}
-                                    className={`rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                                    className={`rounded-full px-3 py-2 min-h-[38px] inline-flex items-center text-[12px] font-medium transition-colors ${
                                       isDark
                                         ? "bg-white/[0.08] text-white/90"
                                         : "bg-[#F3F5F8] text-[#111C28]"
@@ -1268,7 +1286,7 @@ export function Header() {
                       prev === "more" ? null : "more"
                     )
                   }
-                  className="w-full py-2.5 px-1 text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between text-left cursor-pointer"
+                  className="w-full py-2.5 px-1 min-h-[44px] text-[16px] font-semibold tracking-[-0.01em] flex items-center justify-between text-left cursor-pointer"
                 >
                   <span>More</span>
                   <ChevronDown

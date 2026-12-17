@@ -112,24 +112,24 @@ export function CourtKitEntry() {
     <section
       id="court-kit-builder-entry"
       data-theme="light"
-      className="relative w-full bg-[#F4F5F7] text-[#111C28] border-t border-black/10 section-band"
+      className="relative w-full bg-[var(--brand-surface-muted)] text-[var(--brand-ink)] border-t border-[var(--brand-border-light)] section-band"
     >
       <div className="site-container">
-        <div className="rounded-[24px] sm:rounded-[32px] border border-black/10 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_12px_36px_rgba(17,28,40,0.04)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <div className="rounded-[24px] sm:rounded-[30px] border border-[var(--brand-border-light)] bg-white p-4 min-[375px]:p-6 sm:p-8 lg:p-10 shadow-[0_12px_36px_rgba(17,28,40,0.04)] grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-center">
           {/* Left: Heading, Selectable Kit Modes, Highlights & CTA */}
           <div className="lg:col-span-6 flex flex-col gap-5">
             <div>
-              <h2 className="type-heading text-[#111C28] uppercase">
+              <h2 className="section-title text-[var(--brand-ink)] uppercase">
                 BUILD YOUR OWN KIT.
               </h2>
-              <p className="type-body text-black/65 mt-2">
+              <p className="section-subtitle mt-2">
                 Everything you need to get court-ready, in one place.
               </p>
             </div>
 
             {/* Selectable Starting Modes */}
             <div>
-              <span className="text-xs font-semibold text-black/60 block mb-2.5">
+              <span className="text-xs font-semibold text-[var(--brand-ink-muted)] block mb-2.5">
                 Choose a starting point
               </span>
               <div
@@ -146,7 +146,7 @@ export function CourtKitEntry() {
                       role="radio"
                       aria-checked={active}
                       onClick={() => setSelectedMode(option.id)}
-                      className={`px-3.5 py-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2 ${
+                      className={`min-h-[44px] px-3.5 py-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2 ${
                         active
                           ? "border-[#162332] bg-[#162332] text-white shadow-sm"
                           : "border-black/12 bg-[#F7F8FA] text-[#111C28] hover:border-black/30 hover:bg-[#EFEFF2]"
@@ -168,7 +168,7 @@ export function CourtKitEntry() {
                   );
                 })}
               </div>
-              <p className="text-xs text-black/65 mt-2.5 min-h-[1.25rem]">
+              <p className="text-xs text-[var(--brand-ink-muted)] mt-2.5 min-h-[1.25rem]">
                 {activeOption.summary}
               </p>
             </div>
@@ -180,13 +180,13 @@ export function CourtKitEntry() {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-2xl bg-[#F7F8FA] border border-black/8 p-3.5 flex flex-col gap-1.5 h-full"
+                    className="rounded-2xl bg-[var(--brand-surface-subtle)] border border-[var(--brand-border-light)] p-3.5 flex flex-col gap-1.5 h-full"
                   >
-                    <Icon size={15} className="text-[#162332]" />
-                    <span className="text-xs font-semibold text-[#111C28]">
+                    <Icon size={15} className="text-[var(--brand-ink-strong)]" />
+                    <span className="text-xs font-semibold text-[var(--brand-ink)]">
                       {item.title}
                     </span>
-                    <span className="text-[11px] leading-snug text-black/60">
+                    <span className="text-[11.5px] leading-snug text-[var(--brand-ink-muted)]">
                       {item.text}
                     </span>
                   </div>
@@ -198,10 +198,10 @@ export function CourtKitEntry() {
             <div className="pt-1">
               <TransitionLink
                 href={`/court-kit-builder?mode=${selectedMode}`}
-                className="inline-flex h-11 items-center gap-2.5 rounded-full bg-[#162332] text-white px-7 text-xs font-semibold uppercase tracking-[0.08em] hover:bg-[#1E2E42] transition-colors"
+                className="btn-brand-primary"
               >
                 <span>Build Your Kit</span>
-                <ArrowRight size={15} />
+                <ArrowRight size={14} strokeWidth={2} />
               </TransitionLink>
             </div>
           </div>
@@ -230,8 +230,9 @@ export function CourtKitEntry() {
                         alt={piece.alt}
                         width={200}
                         height={200}
-                        sizes="140px"
-                        quality={82}
+                        sizes="130px"
+                        quality={80}
+                        loading="lazy"
                         className="max-h-[86%] max-w-[90%] w-auto h-auto object-contain product-shadow-light transition-transform duration-300"
                       />
                     </div>

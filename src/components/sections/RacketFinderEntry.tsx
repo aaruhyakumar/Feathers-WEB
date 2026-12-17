@@ -71,25 +71,25 @@ export function RacketFinderEntry() {
     <section
       id="smart-racket-finder"
       data-theme="light"
-      className="relative w-full bg-white text-[#111C28] pt-[var(--homepage-pair-y)] section-band-bottom"
+      className="relative w-full bg-[var(--brand-surface-white)] text-[var(--brand-ink)] pt-[var(--homepage-pair-y)] section-band-bottom"
     >
       <div className="site-container">
-        <div className="rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden border border-black/8 bg-[#FAFBFD] shadow-[0_18px_50px_rgba(17,28,40,0.05)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        <div className="rounded-[24px] sm:rounded-[30px] overflow-hidden border border-[var(--brand-border-light)] bg-[#FAFBFD] shadow-[0_18px_50px_rgba(17,28,40,0.05)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Side: Clean Off-White Editorial Panel */}
-          <div className="lg:col-span-6 p-6 sm:p-8 lg:p-10 xl:p-12 flex flex-col justify-between gap-6 sm:gap-7">
-            <div className="space-y-3.5">
-              <div className="inline-flex items-center gap-2 text-[#2C4054]/70">
+          <div className="lg:col-span-6 p-5 min-[375px]:p-6 sm:p-8 lg:p-10 xl:p-12 flex flex-col justify-between gap-5 sm:gap-7">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 text-[var(--brand-ink-muted)]">
                 <SlidersHorizontal size={14} strokeWidth={1.75} />
-                <span className="type-label">SMART RACKET FINDER</span>
+                <span className="section-eyebrow">SMART RACKET FINDER</span>
               </div>
 
               <SplitBlurText
                 text="YOUR GAME. YOUR RACKET."
                 as="h2"
-                className="type-heading text-[#111C28]"
+                className="section-title text-[var(--brand-ink)] uppercase"
               />
 
-              <p className="text-[14.5px] sm:text-[17px] text-[#33485C] max-w-[44ch] leading-snug sm:leading-relaxed">
+              <p className="section-subtitle max-w-[44ch]">
                 Find the perfect racket based on your playing style, experience
                 and budget.
               </p>
@@ -130,7 +130,7 @@ export function RacketFinderEntry() {
                       </span>
                       <div className="min-w-0">
                         <p
-                          className="font-semibold text-[15px] sm:text-[16px] text-[#111C28] tracking-[-0.015em]"
+                          className="font-semibold text-[15px] sm:text-[16px] text-[var(--brand-ink)] tracking-[-0.015em]"
                           style={{
                             fontFamily:
                               'var(--font-inter-tight), "Inter Tight", sans-serif',
@@ -138,7 +138,7 @@ export function RacketFinderEntry() {
                         >
                           {item.title}
                         </p>
-                        <p className="text-[12.5px] sm:text-[13.5px] text-[#33485C]/85 leading-snug mt-0.5">
+                        <p className="text-[13px] text-[var(--brand-ink-muted)] leading-snug mt-0.5">
                           {item.detail}
                         </p>
                       </div>
@@ -157,11 +157,11 @@ export function RacketFinderEntry() {
               })}
             </div>
 
-            {/* Hero-Matched Primary CTA */}
+            {/* Primary CTA */}
             <div className="pt-1">
               <TransitionLink
                 href="/racket-finder"
-                className="w-full sm:w-auto h-11 px-7 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(17,28,40,0.22)] transition-all duration-300 hover:-translate-y-0.5"
+                className="btn-brand-primary w-full sm:w-auto shadow-[0_10px_28px_rgba(17,28,40,0.18)] hover:-translate-y-0.5"
               >
                 <span>Find My Racket</span>
                 <ArrowRight size={14} strokeWidth={2} />
@@ -182,7 +182,7 @@ export function RacketFinderEntry() {
             />
 
             {/* Enlarged Three-Racket Trio with Prominent Central Frame */}
-            <div className="relative flex-1 flex items-center justify-center min-h-[260px] sm:min-h-[350px] lg:min-h-[410px] scale-[0.82] sm:scale-100 origin-center">
+            <div className="relative flex-1 flex items-center justify-center min-h-[250px] sm:min-h-[350px] lg:min-h-[410px] scale-[0.68] min-[375px]:scale-[0.78] sm:scale-100 origin-center">
               {/* Soft Studio Contact Shadow Beneath Central Frame */}
               <div
                 aria-hidden="true"
@@ -263,10 +263,10 @@ export function RacketFinderEntry() {
                       <Image
                         src={assetUrl(product.front)}
                         alt={`${product.brand} ${product.name} badminton racket`}
-                        width={520}
-                        height={660}
-                        sizes="(max-width: 640px) 200px, 260px"
-                        quality={88}
+                        width={360}
+                        height={460}
+                        sizes="(max-width: 640px) 160px, 240px"
+                        quality={82}
                         loading="lazy"
                         className="max-h-full max-w-full w-auto h-auto object-contain"
                         style={{
@@ -283,15 +283,15 @@ export function RacketFinderEntry() {
 
             {/* Refined Floating Product Information Panel */}
             {activeEntry?.product && (
-              <div className="relative z-30 mt-3 rounded-2xl bg-white/95 backdrop-blur-md border border-black/[0.07] px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-4 shadow-[0_12px_32px_rgba(17,28,40,0.08)]">
+              <div className="relative z-30 mt-3 rounded-2xl bg-white/95 backdrop-blur-md border border-[var(--brand-border-light)] px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-4 shadow-[0_12px_32px_rgba(17,28,40,0.08)]">
                 <div className="min-w-0 space-y-0.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#2C4054]/65 block truncate">
+                  <span className="text-[11px] font-medium text-[var(--brand-ink-muted)] block truncate">
                     {activeEntry.criterion.title} · {activeEntry.product.brand}{" "}
                     · {activeEntry.product.specs.balance}
                   </span>
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                     <p
-                      className="font-bold text-[15px] sm:text-[17px] text-[#111C28] truncate"
+                      className="font-bold text-[15px] sm:text-[17px] text-[var(--brand-ink)] truncate"
                       style={{
                         fontFamily:
                           'var(--font-inter-tight), "Inter Tight", sans-serif',
@@ -299,7 +299,7 @@ export function RacketFinderEntry() {
                     >
                       {activeEntry.product.name}
                     </p>
-                    <span className="text-[14px] sm:text-[15.5px] font-semibold text-[#2C4054] tabular-nums">
+                    <span className="text-[14px] sm:text-[15.5px] font-semibold text-[var(--brand-ink-strong)] tabular-nums">
                       {formatINR(activeEntry.product.price)}
                     </span>
                   </div>
@@ -307,7 +307,7 @@ export function RacketFinderEntry() {
 
                 <TransitionLink
                   href={`/products/${activeEntry.product.slug}`}
-                  className="h-9 px-4 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[10.5px] font-semibold uppercase tracking-[0.11em] inline-flex items-center gap-1.5 shrink-0 transition-colors duration-250"
+                  className="btn-brand-primary btn-brand-sm min-h-[44px] lg:min-h-0 shrink-0"
                 >
                   <span>View Racket</span>
                   <ArrowRight size={13} strokeWidth={2} />

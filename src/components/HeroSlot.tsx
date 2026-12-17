@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -15,6 +15,7 @@ if (typeof window !== "undefined") {
 
 export function HeroSlot() {
   const { reducedMotion, refreshThemeTriggers } = useMotionContext();
+  const [heroInView, setHeroInView] = useState(true);
   const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const wordingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -22,10 +23,24 @@ export function HeroSlot() {
   const shuttleTiltRef = useRef<HTMLDivElement | null>(null);
   const skyParallaxRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync global floating header theme to light over the glacier-blue sky hero
+  // Sync global floating header theme and pause ambient hero animations when offscreen
   useEffect(() => {
     const raf = requestAnimationFrame(() => refreshThemeTriggers());
-    return () => cancelAnimationFrame(raf);
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === "undefined") {
+      return () => cancelAnimationFrame(raf);
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        setHeroInView(entries.some((e) => e.isIntersecting));
+      },
+      { rootMargin: "120px 0px" }
+    );
+    io.observe(section);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+    };
   }, [refreshThemeTriggers]);
 
   // Scrubbed opposing scroll split: wording glides up, shuttle glides down until zero overlap
@@ -127,7 +142,7 @@ export function HeroSlot() {
         ref={stageRef}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        className="relative w-full min-h-[580px] h-[clamp(580px,84svh,700px)] sm:h-[clamp(660px,88svh,830px)] lg:h-[clamp(720px,97svh,1010px)] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between"
+        className={`hero-stage-shell relative w-full min-h-[min(520px,86svh)] h-[clamp(480px,84svh,680px)] sm:h-[clamp(580px,86svh,820px)] lg:min-h-[720px] lg:h-[clamp(720px,97svh,1010px)] rounded-[24px] sm:rounded-[32px] lg:rounded-[36px] overflow-hidden bg-[#CBE0F0] shadow-[0_24px_70px_rgba(17,28,40,0.08)] border border-[#BBD4E8]/60 flex flex-col justify-between`}
       >
         {/* ─── LAYER 1: PALE BLUE SKY, SNOWY PEAKS & CLOUD SEA ─── */}
         <div
@@ -162,7 +177,7 @@ export function HeroSlot() {
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-[-10%] bottom-[22%] h-[28%] blur-2xl ${
-            reducedMotion ? "opacity-75" : "hero-mist-drift"
+            reducedMotion || !heroInView ? "opacity-75" : "hero-mist-drift"
           }`}
           style={{
             background:
@@ -171,7 +186,7 @@ export function HeroSlot() {
         />
 
         {/* Top Spacer Clearing the Floating Two-Row Navigation Capsule */}
-        <div className="h-[96px] sm:h-[104px] lg:h-[106px] shrink-0" aria-hidden="true" />
+        <div className="hero-top-spacer h-[108px] sm:h-[112px] lg:h-[106px] shrink-0" aria-hidden="true" />
 
         {/* ─── LAYER 2 & 3: OVERSIZED "FEATHERS" DISPLAY WORDMARK + FLOATING 3D SHUTTLECOCK ─── */}
         <div className="relative flex-1 w-full min-w-0 flex flex-col items-center justify-center px-3 sm:px-6 min-h-0">
@@ -190,7 +205,7 @@ export function HeroSlot() {
                 }`}
               >
                 <span
-                  className="font-extrabold uppercase tracking-[-0.045em] leading-[0.84] text-center whitespace-nowrap block max-w-full"
+                  className="hero-wordmark-span font-extrabold uppercase tracking-[-0.045em] leading-[0.84] text-center whitespace-nowrap block max-w-full"
                   style={{
                     fontFamily:
                       'var(--font-inter-tight), "Inter Tight", sans-serif',
@@ -246,7 +261,7 @@ export function HeroSlot() {
                   }}
                 />
 
-                <div className={reducedMotion ? "" : "hero-racket-float"}>
+                <div className={reducedMotion || !heroInView ? "" : "hero-racket-float"}>
                   <Image
                     src={assetUrl("/hero/natural-feather-shuttle.png")}
                     alt="Floating tournament natural white goose-feather badminton shuttlecock with textured leather cork and dark collar band"
@@ -254,9 +269,9 @@ export function HeroSlot() {
                     height={744}
                     priority
                     fetchPriority="high"
-                    sizes="(max-width: 640px) 240px, (max-width: 1024px) 320px, 420px"
-                    quality={88}
-                    className="h-[215px] sm:h-[295px] lg:h-[clamp(285px,42svh,410px)] w-auto object-contain"
+                    sizes="(max-width: 640px) 220px, (max-width: 1024px) 300px, 400px"
+                    quality={85}
+                    className="hero-shuttle-img h-[200px] sm:h-[290px] lg:h-[clamp(285px,42svh,410px)] w-auto object-contain"
                     style={{
                       filter:
                         "contrast(1.03) drop-shadow(0 18px 26px rgba(17, 28, 40, 0.14)) drop-shadow(0 4px 10px rgba(17, 28, 40, 0.08))",
@@ -270,12 +285,12 @@ export function HeroSlot() {
 
         {/* ─── LAYER 4: BOTTOM-CENTER EDITORIAL COPY & DUAL CTAs ─── */}
         <div
-          className={`relative z-30 w-full min-w-0 max-w-[780px] mx-auto px-4 sm:px-6 pb-5 sm:pb-7 lg:pb-8 text-center space-y-2 sm:space-y-2.5 lg:space-y-3 ${
+          className={`hero-bottom-copy relative z-30 w-full min-w-0 max-w-[780px] mx-auto px-4 sm:px-6 pb-5 sm:pb-7 lg:pb-8 text-center space-y-2 sm:space-y-2.5 lg:space-y-3 ${
             reducedMotion ? "" : "hero-title-reveal"
           }`}
         >
           <h1
-            className="text-[20px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-[#111C28]"
+            className="text-[20px] sm:text-[28px] lg:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--brand-ink)]"
             style={{
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
@@ -283,14 +298,14 @@ export function HeroSlot() {
             Precision in Every Rally. Power in Every Shot.
           </h1>
 
-          <p className="text-[14.5px] sm:text-[17px] text-[#33485C] max-w-[52ch] mx-auto leading-snug sm:leading-relaxed">
+          <p className="section-subtitle !text-[var(--brand-ink-muted)] max-w-[52ch] mx-auto">
             Premium badminton equipment for every level of play.
           </p>
 
           <div className="pt-2 sm:pt-2.5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5">
             <TransitionLink
               href="/collections/racquets"
-              className="w-full sm:w-auto h-11 px-7 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(17,28,40,0.22)] transition-all duration-300 hover:-translate-y-0.5"
+              className="btn-brand-primary w-full sm:w-auto shadow-[0_10px_28px_rgba(17,28,40,0.20)] hover:-translate-y-0.5"
             >
               <span>Shop Equipment</span>
               <ArrowRight size={14} strokeWidth={2} />
@@ -298,7 +313,7 @@ export function HeroSlot() {
 
             <TransitionLink
               href="/racket-finder"
-              className="w-full sm:w-auto h-11 px-7 rounded-full border border-[#162332]/25 bg-white/85 hover:bg-white text-[#162332] hover:border-[#162332] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5"
+              className="btn-brand-secondary w-full sm:w-auto backdrop-blur-sm hover:-translate-y-0.5"
             >
               <span>Find My Racket</span>
             </TransitionLink>

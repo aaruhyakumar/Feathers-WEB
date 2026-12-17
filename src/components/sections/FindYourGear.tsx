@@ -131,25 +131,25 @@ export function FindYourGear() {
       id="find-your-gear"
       ref={sectionRef}
       data-theme="light"
-      className="relative w-full bg-white text-[#111C28] py-[var(--homepage-pair-y)]"
+      className="relative w-full bg-[var(--brand-surface-white)] text-[var(--brand-ink)] py-[var(--homepage-pair-y)]"
     >
       <div className="site-container">
         {/* Minimal Editorial Section Heading */}
         <div className="section-head">
-          <span className="type-label text-[#2C4054]/65 block mb-2">
+          <span className="section-eyebrow block mb-2">
             SHOP BY CATEGORY
           </span>
           <SplitBlurText
             text="FIND YOUR GEAR"
             as="h2"
-            className="type-heading text-[#111C28]"
+            className="section-title text-[var(--brand-ink)] uppercase"
           />
         </div>
 
         {/* Editorial 3-Column × 2-Row Desktop/Tablet Grid · 2-Column × 3-Row Mobile Grid */}
         <div
           ref={gridRef}
-          className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5 lg:gap-6"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-3 min-[375px]:gap-4 sm:gap-5 lg:gap-6"
         >
           {CATEGORY_CARDS.map((card) => (
             <div key={card.id} data-bento-card className="h-full">
@@ -191,8 +191,8 @@ export function FindYourGear() {
                     alt={card.imageAlt}
                     width={520}
                     height={390}
-                    sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 28vw"
-                    quality={86}
+                    sizes="(max-width: 640px) 44vw, (max-width: 1024px) 29vw, 340px"
+                    quality={82}
                     className={`relative z-10 w-auto h-auto object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${card.compositionClass}`}
                     style={{
                       filter: card.isDarkSurface
@@ -203,22 +203,16 @@ export function FindYourGear() {
                   />
                 </div>
 
-                {/* Enlarged Bold Category Title & Directional Arrow */}
+                {/* Category Title & Directional Arrow */}
                 <div className="pt-3 sm:pt-3.5 px-0.5 flex items-center justify-between gap-2">
-                  <h3
-                    className="font-bold text-[15.5px] sm:text-[17px] lg:text-[19px] xl:text-[20px] tracking-[-0.02em] leading-tight text-[#111C28] group-hover:text-[#1E2E3E] transition-colors duration-300"
-                    style={{
-                      fontFamily:
-                        'var(--font-inter-tight), "Inter Tight", sans-serif',
-                    }}
-                  >
+                  <h3 className="card-title text-[var(--brand-ink)] group-hover:text-[var(--brand-ink-strong)] transition-colors duration-300">
                     {card.title}
                   </h3>
                   <ArrowRight
                     size={18}
                     strokeWidth={1.9}
                     aria-hidden="true"
-                    className="sm:w-[19px] sm:h-[19px] lg:w-5 lg:h-5 shrink-0 text-[#2C4054]/65 group-hover:text-[#111C28] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1"
+                    className="sm:w-[19px] sm:h-[19px] lg:w-5 lg:h-5 shrink-0 text-[var(--brand-ink-muted)] group-hover:text-[var(--brand-ink)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1"
                   />
                 </div>
               </TransitionLink>

@@ -437,22 +437,10 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [preloaderDone]);
 
-  // Single scroll source: Lenis wired into the GSAP ticker (ZERO React re-renders per scroll frame)
+  // Scroll pipeline: Lenis smooth wheel only on desktop fine-pointer devices;
+  // native compositor scroll + passive listener on mobile/touch & reduced-motion.
   useEffect(() => {
-    const lenis = new Lenis({
-      lerp: reducedMotion ? 1 : MOTION.lenis.lerp,
-      smoothWheel: !reducedMotion,
-    });
-
-    lenisRef.current = lenis;
-
-    const onScroll = ({
-      scroll,
-      limit,
-    }: {
-      scroll: number;
-      limit: number;
-    }) => {
+    const syncScrollState = (scroll: number, limit: number) => {
       ScrollTrigger.update();
       const max = Math.max(1, limit);
       const progress = Math.min(1, Math.max(0, scroll / max));
@@ -478,6 +466,50 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           setHeaderVisible(true);
         }
       }
+    };
+
+    const isFinePointerDesktop =
+      typeof window !== "undefined" &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      !reducedMotion;
+
+    if (!isFinePointerDesktop) {
+      let rafId = 0;
+      const onNativeScroll = () => {
+        if (rafId !== 0) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          const scroll = window.scrollY || window.pageYOffset || 0;
+          const limit = Math.max(
+            1,
+            document.documentElement.scrollHeight - window.innerHeight
+          );
+          syncScrollState(scroll, limit);
+        });
+      };
+      onNativeScroll();
+      window.addEventListener("scroll", onNativeScroll, { passive: true });
+      return () => {
+        if (rafId !== 0) window.cancelAnimationFrame(rafId);
+        window.removeEventListener("scroll", onNativeScroll);
+      };
+    }
+
+    const lenis = new Lenis({
+      lerp: MOTION.lenis.lerp,
+      smoothWheel: true,
+    });
+
+    lenisRef.current = lenis;
+
+    const onScroll = ({
+      scroll,
+      limit,
+    }: {
+      scroll: number;
+      limit: number;
+    }) => {
+      syncScrollState(scroll, limit);
     };
 
     lenis.on("scroll", onScroll);

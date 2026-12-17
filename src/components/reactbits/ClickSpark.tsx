@@ -23,6 +23,12 @@ export function ClickSpark() {
 
   useEffect(() => {
     if (reducedMotion || lowPerf) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(pointer: fine)").matches
+    ) {
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");

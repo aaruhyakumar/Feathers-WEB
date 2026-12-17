@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
@@ -353,7 +354,9 @@ export function HeaderSearch({
     ? "bg-[#0D1016] text-white border border-white/15 shadow-[0_22px_50px_rgba(0,0,0,0.62)]"
     : "bg-white text-[#111C28] border border-black/10 ring-1 ring-black/5 shadow-[0_20px_48px_rgba(15,23,42,0.16)]";
 
-  const mutedText = isDark ? "text-white/55" : "text-[#111C28]/55";
+  const mutedText = isDark
+    ? "text-[var(--brand-dark-text-subtle)]"
+    : "text-[var(--brand-ink-muted)]";
   const subtleBorder = isDark ? "border-white/10" : "border-black/8";
   const hoverItemBg = isDark
     ? "hover:bg-white/[0.08]"
@@ -410,9 +413,9 @@ export function HeaderSearch({
                     ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 hover:border-white/30 focus:bg-white/[0.1] focus:border-white/45 focus:ring-2 focus:ring-white/10"
                     : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03),0_1px_2px_rgba(17,28,40,0.04)] hover:border-black/25 focus:bg-white focus:border-[#111C28]/45 focus:ring-2 focus:ring-black/[0.06]"
                 }`
-              : `w-full h-9 rounded-full pl-4 ${
-                  value ? "pr-16" : "pr-10"
-                } text-[13px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
+              : `w-full h-11 rounded-full pl-4 ${
+                  value ? "pr-20" : "pr-11"
+                } text-[13.5px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
                   isDark
                     ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 focus:bg-white/[0.1] focus:border-white/45"
                     : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03)] focus:bg-white focus:border-[#111C28]/45"
@@ -433,7 +436,7 @@ export function HeaderSearch({
                       ? "text-white/65 hover:text-white hover:bg-white/10"
                       : "text-black/50 hover:text-black hover:bg-black/8"
                   }`
-                : `absolute right-9 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                : `absolute right-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                     isDark
                       ? "text-white/65 hover:text-white hover:bg-white/10"
                       : "text-black/50 hover:text-black hover:bg-black/8"
@@ -454,7 +457,7 @@ export function HeaderSearch({
                     ? "bg-white/15 text-white hover:bg-white hover:text-black"
                     : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
                 }`
-              : `absolute right-1.5 top-1/2 -translate-y-1/2 w-6.5 h-6.5 rounded-full flex items-center justify-center transition-colors ${
+              : `absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                   isDark
                     ? "bg-white/15 text-white hover:bg-white hover:text-black"
                     : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
@@ -829,7 +832,7 @@ export function HeaderSearch({
                                 trimmedQuery
                               )
                             }
-                            className={`w-full flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                            className={`w-full flex items-center gap-3 rounded-xl px-2.5 py-2.5 min-h-[44px] text-left transition-colors cursor-pointer ${
                               isActive ? activeItemBg : hoverItemBg
                             }`}
                           >
@@ -847,11 +850,15 @@ export function HeaderSearch({
                                   className="max-h-full max-w-full w-auto h-auto"
                                 />
                               ) : product.images[0] ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
+                                <Image
                                   src={product.images[0]}
                                   alt={`${product.brand} ${product.name}`}
-                                  className="max-h-full max-w-full object-contain"
+                                  width={48}
+                                  height={48}
+                                  sizes="48px"
+                                  quality={75}
+                                  loading="lazy"
+                                  className="max-h-full max-w-full w-auto h-auto object-contain"
                                 />
                               ) : (
                                 <span className="text-[10px] font-semibold uppercase tracking-wider opacity-60">

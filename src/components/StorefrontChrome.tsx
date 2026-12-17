@@ -8,14 +8,6 @@ import { PageTransition } from "@/components/PageTransition";
 import { ScrollProgress } from "@/components/ScrollProgress";
 import { useMotionContext } from "@/providers/MotionProvider";
 
-const CustomCursor = dynamic(
-  () => import("@/components/CustomCursor").then((m) => m.CustomCursor),
-  { ssr: false }
-);
-const Preloader = dynamic(
-  () => import("@/components/Preloader").then((m) => m.Preloader),
-  { ssr: false }
-);
 const GrainOverlay = dynamic(
   () => import("@/components/GrainOverlay").then((m) => m.GrainOverlay),
   { ssr: false }
@@ -32,9 +24,9 @@ function ChromeInner() {
   const { setPreloaderDone } = useMotionContext();
 
   useEffect(() => {
+    document.documentElement.classList.remove("has-custom-cursor");
     if (isAdminRoute) {
       setPreloaderDone(true);
-      document.documentElement.classList.remove("has-custom-cursor");
     }
   }, [isAdminRoute, setPreloaderDone]);
 
@@ -44,12 +36,10 @@ function ChromeInner() {
 
   return (
     <>
-      <Preloader />
       <PageTransition />
       <ScrollProgress />
       <GrainOverlay />
       <ClickSpark />
-      <CustomCursor />
       <Header />
     </>
   );

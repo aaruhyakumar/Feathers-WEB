@@ -16,7 +16,7 @@ const interTight = Inter_Tight({
   variable: "--font-inter-tight",
   subsets: ["latin"],
   weight: ["600", "700", "800"],
-  style: ["normal", "italic"],
+  style: ["normal"],
   display: "swap",
 });
 

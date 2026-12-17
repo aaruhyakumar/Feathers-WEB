@@ -42,24 +42,24 @@ export function TrustStrip() {
       id="trust-strip"
       data-theme="light"
       aria-label="Service highlights"
-      className="w-full bg-white text-[#111C28] pt-4 sm:pt-5 lg:pt-6 pb-3 sm:pb-4 lg:pb-5"
+      className="w-full bg-[var(--brand-surface-white)] text-[var(--brand-ink)] pt-4 sm:pt-5 lg:pt-6 pb-3 sm:pb-4 lg:pb-5"
     >
       <div className="site-container">
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:flex lg:items-center lg:justify-between gap-x-6 gap-y-3 lg:gap-4 py-1.5">
+        <div className="grid grid-cols-2 lg:flex lg:items-center lg:justify-between gap-x-3 sm:gap-x-6 gap-y-1 sm:gap-y-2 lg:gap-4 py-1">
           {TRUST_HIGHLIGHTS.map((item, idx) => {
             const Icon = item.Icon;
             return (
               <React.Fragment key={item.id}>
                 <TransitionLink
                   href={item.href}
-                  className="group inline-flex items-center gap-2.5 text-[#111C28]/80 hover:text-[#111C28] transition-colors duration-200"
+                  className="group min-h-[44px] inline-flex items-center gap-2 sm:gap-2.5 text-[var(--brand-ink)]/85 hover:text-[var(--brand-ink)] transition-colors duration-200"
                 >
                   <Icon
-                    size={17}
-                    strokeWidth={1.6}
-                    className="shrink-0 text-[#1E2E3E]/75 group-hover:text-[#111C28] transition-colors duration-200"
+                    size={16}
+                    strokeWidth={1.65}
+                    className="shrink-0 text-[var(--brand-ink-muted)] group-hover:text-[var(--brand-ink)] transition-colors duration-200 sm:w-[17px] sm:h-[17px]"
                   />
-                  <span className="text-[12.5px] sm:text-[13.5px] font-medium tracking-[0.005em] leading-snug">
+                  <span className="text-[12px] min-[375px]:text-[12.5px] sm:text-[13.5px] font-medium tracking-[0.005em] leading-snug">
                     {item.label}
                   </span>
                 </TransitionLink>

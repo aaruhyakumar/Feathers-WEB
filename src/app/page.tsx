@@ -3,7 +3,7 @@ import { HeroSlot } from "@/components/HeroSlot";
 import { TrustStrip } from "@/components/sections/TrustStrip";
 import { FindYourGear } from "@/components/sections/FindYourGear";
 import { RacketFinderEntry } from "@/components/sections/RacketFinderEntry";
-import { CourtRunwaySection } from "@/components/sections/CourtRunwaySection";
+import { CourtRunwayLazy } from "@/components/sections/CourtRunwayLazy";
 import { BagsAndApparel } from "@/components/sections/BagsAndApparel";
 import { CourtKitEntry } from "@/components/sections/CourtKitEntry";
 import { getHomeMetadata } from "@/lib/seo";
@@ -26,7 +26,7 @@ export default function HomePage() {
       <RacketFinderEntry />
 
       {/* S2 — Engineered for the Court (Unified 3D Product Studio: Rackets, Footwear & Essentials) */}
-      <CourtRunwaySection />
+      <CourtRunwayLazy />
 
       {/* S5 — Kit Bags and Apparel (white) */}
       <BagsAndApparel />

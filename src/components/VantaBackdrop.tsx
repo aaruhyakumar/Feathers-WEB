@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useMotionContext } from "@/providers/MotionProvider";
+import { isWebGLAvailable } from "@/lib/perf";
 
 export type VantaVariant = "fog-dark" | "fog-light" | "waves-light" | "net-dark";
 
@@ -24,10 +25,16 @@ export function VantaBackdrop({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const { reducedMotion, lowPerf } = useMotionContext();
   const [inView, setInView] = useState(false);
+  const [webglReady, setWebglReady] = useState(true);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setWebglReady(isWebGLAvailable()));
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     const el = hostRef.current;
-    if (!el || reducedMotion || lowPerf) return;
+    if (!el || reducedMotion || lowPerf || !webglReady) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -40,14 +47,18 @@ export function VantaBackdrop({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [lowPerf, reducedMotion]);
+  }, [lowPerf, reducedMotion, webglReady]);
 
   useEffect(() => {
     const el = hostRef.current;
-    if (!el || !inView || reducedMotion || lowPerf) return;
+    if (!el || !inView || reducedMotion || lowPerf || !webglReady) return;
 
     let cancelled = false;
-    let effect: { destroy: () => void } | null = null;
+    let effect: {
+      destroy: () => void;
+      renderer?: { setPixelRatio?: (n: number) => void; dispose?: () => void };
+      scene?: { traverse?: (cb: (obj: unknown) => void) => void };
+    } | null = null;
 
     const mountVanta = async () => {
       try {
@@ -121,6 +132,10 @@ export function VantaBackdrop({
             showDots: true,
           });
         }
+        // Adapt pixel ratio to save GPU fillrate
+        effect?.renderer?.setPixelRatio?.(
+          Math.min(window.devicePixelRatio || 1, 1.5)
+        );
       } catch {
         // Fallback silently to CSS studio backdrop if WebGL context unavailable
       }
@@ -131,14 +146,29 @@ export function VantaBackdrop({
     return () => {
       cancelled = true;
       try {
+        effect?.scene?.traverse?.((obj) => {
+          const mesh = obj as {
+            geometry?: { dispose?: () => void };
+            material?:
+              | { dispose?: () => void }
+              | Array<{ dispose?: () => void }>;
+          };
+          mesh.geometry?.dispose?.();
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose?.());
+          } else {
+            mesh.material?.dispose?.();
+          }
+        });
+        effect?.renderer?.dispose?.();
         effect?.destroy();
       } catch {
         // ignore cleanup error if already disposed
       }
     };
-  }, [inView, lowPerf, reducedMotion, variant]);
+  }, [inView, lowPerf, reducedMotion, variant, webglReady]);
 
-  if (reducedMotion || lowPerf) return null;
+  if (reducedMotion || lowPerf || !webglReady) return null;
 
   return (
     <div
