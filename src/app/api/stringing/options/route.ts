@@ -2,50 +2,40 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import {
+  buildTensionOptionsInRange,
+  getPublishedStringCatalog,
+  resolveRacketVariantTensionBounds,
+  resolveStoreStringingConfig,
+  type CatalogStringOption,
+} from "@/lib/server/stringing";
 
-export interface StringingOptionProduct {
-  id: string;
-  slug: string;
-  sku: string;
-  name: string;
-  brand: string;
-  series: string;
-  thickness: string;
-  description: string;
-  pricePaise: number;
-  colourName: string;
-  sizeLabel: string;
-  inStock: boolean;
-  availableOnline: number;
-}
-
-const STANDARD_TENSION_LBS = [20, 22, 24, 25, 26, 27, 28, 30];
+export type StringingOptionProduct = CatalogStringOption;
 
 /**
- * Reports real string products, verified max racquet tension (when present),
- * and whether the business has activated custom in-frame stringing service.
- * Never invents service fees or max tensions not present in DB product data.
+ * Authoritative custom stringing options & variant-specific tension API.
+ * Reads store settings from DB (never fabricates a fee or universal tension limit).
  */
 export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get("slug")?.trim();
+  const size = request.nextUrl.searchParams.get("size")?.trim() || null;
 
   await ensureDbReady();
   const db = getDb();
 
-  const [publishedAccessories, allVariants] = await Promise.all([
+  const [settingsRows, strings] = await Promise.all([
     db
       .select()
-      .from(schema.products)
-      .where(
-        and(
-          eq(schema.products.category, "accessories"),
-          eq(schema.products.status, "published")
-        )
-      ),
-    db.select().from(schema.productVariants),
+      .from(schema.storeSettings)
+      .where(eq(schema.storeSettings.id, 1))
+      .limit(1),
+    getPublishedStringCatalog(db),
   ]);
 
-  let racketMaxTensionLbs: number | null = null;
+  const storeCfg = resolveStoreStringingConfig(settingsRows[0] ?? null);
+
+  let factoryStringing: "unstrung" | "strung" | null = null;
+  let variantBounds = null;
   let recommendedTension: string | null = null;
 
   if (slug) {
@@ -60,89 +50,55 @@ export async function GET(request: NextRequest) {
       )
       .limit(1);
 
-    if (racket?.specs?.maxTensionLbs) {
-      racketMaxTensionLbs = racket.specs.maxTensionLbs;
-    }
-    if (racket?.specs?.recommendedTension) {
-      recommendedTension = racket.specs.recommendedTension;
+    if (racket) {
+      factoryStringing = racket.specs?.factoryStringing ?? null;
+      variantBounds = resolveRacketVariantTensionBounds(racket.specs, size);
+      if (variantBounds) {
+        recommendedTension = `${variantBounds.minLbs}–${variantBounds.maxLbs} lbs`;
+      } else if (racket.specs?.recommendedTension) {
+        recommendedTension = racket.specs.recommendedTension;
+      }
     }
   }
 
-  const variantsByProduct = new Map<string, typeof allVariants>();
-  for (const variant of allVariants) {
-    const existing = variantsByProduct.get(variant.productId) ?? [];
-    existing.push(variant);
-    variantsByProduct.set(variant.productId, existing);
-  }
-
-  const stringProducts = publishedAccessories.filter(
-    (p) =>
-      p.specs?.accessoryGroup === "Strings" ||
-      p.series.toLowerCase() === "strings"
-  );
-
-  const strings: StringingOptionProduct[] = stringProducts.map((p) => {
-    const variants = variantsByProduct.get(p.id) ?? [];
-    const mapped = variants.map((v) => {
-      const availableOnline = Math.max(
-        0,
-        v.onlineAllocation - v.safetyBuffer - v.reservedStock
-      );
-      return {
-        ...v,
-        availableOnline,
-        inStock: availableOnline > 0,
-      };
-    });
-
-    const primaryVariant =
-      mapped.find((v) => v.inStock) ?? mapped[0] ?? null;
-    const totalAvailable = mapped.reduce((s, v) => s + v.availableOnline, 0);
-
-    const shortDescParts = [p.specs?.balance, p.specs?.flex]
-      .filter(Boolean)
-      .join(" · ");
-
-    return {
-      id: p.id,
-      slug: p.slug,
-      sku: primaryVariant?.sku ?? p.slug.toUpperCase(),
-      name: p.name,
-      brand: p.brand,
-      series: p.series,
-      thickness: p.specs?.weight || primaryVariant?.sizeLabel || "",
-      description: p.description?.trim() || shortDescParts,
-      pricePaise: primaryVariant?.pricePaise ?? p.pricePaise,
-      colourName: primaryVariant?.colourName ?? "Standard",
-      sizeLabel: primaryVariant?.sizeLabel ?? p.specs?.weight ?? "10m Set",
-      inStock: totalAvailable > 0,
-      availableOnline: totalAvailable,
-    };
-  });
-
-  // Custom pre-stringing labour service fee & fulfillment toggle are not yet
-  // configured in store_settings; never return invented fees or false availability.
-  const serviceAvailable = false;
-  const serviceChargePaise: number | null = null;
+  const tensionOptionsLbs = buildTensionOptionsInRange(variantBounds);
+  const hasInStockStrings = strings.some((s) => s.inStock);
 
   const missingRequirements: string[] = [];
-  if (!serviceAvailable) {
+  if (!storeCfg.enabled) {
+    missingRequirements.push("customStringingEnabled is false in store_settings");
+  }
+  if (!storeCfg.configured) {
     missingRequirements.push(
-      "Verified stringing service fee & enablement flag in store_settings"
+      "customStringingChargePaise is not configured in store_settings"
     );
   }
-  if (racketMaxTensionLbs === null) {
+  if (slug && !variantBounds) {
     missingRequirements.push(
-      "Verified per-racket maxTensionLbs in product specs"
+      `Verified manufacturer tension bounds missing for ${slug}${
+        size ? ` (${size})` : ""
+      }`
     );
   }
+  if (!hasInStockStrings) {
+    missingRequirements.push("No compatible in-stock badminton strings");
+  }
+
+  const serviceAvailable =
+    storeCfg.serviceAvailable &&
+    hasInStockStrings &&
+    (!slug || variantBounds !== null);
 
   return NextResponse.json({
     serviceAvailable,
-    serviceChargePaise,
-    racketMaxTensionLbs,
+    storeServiceConfigured: storeCfg.serviceAvailable,
+    isFree: storeCfg.isFree,
+    serviceChargePaise: storeCfg.chargePaise,
+    factoryStringing,
+    racketMinTensionLbs: variantBounds?.minLbs ?? null,
+    racketMaxTensionLbs: variantBounds?.maxLbs ?? null,
     recommendedTension,
-    tensionOptionsLbs: STANDARD_TENSION_LBS,
+    tensionOptionsLbs,
     strings,
     missingRequirements,
   });

@@ -69,6 +69,7 @@ export async function GET() {
         quantity: i.quantity,
         unitPricePaise: i.unitPricePaise,
         totalPaise: i.totalPaise,
+        customization: i.customizationJson ?? null,
       })),
     returns: returns
       .filter((r) => r.orderId === order.id)

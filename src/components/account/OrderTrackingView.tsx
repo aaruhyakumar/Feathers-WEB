@@ -3,6 +3,7 @@
 import React from "react";
 import { Check, Download, Package, RotateCcw, Truck } from "lucide-react";
 import { formatINR } from "@/data/products";
+import type { OrderItemCustomizationSnapshot } from "@/db/schema";
 
 export interface CustomerOrderDetail {
   id: string;
@@ -37,6 +38,7 @@ export interface CustomerOrderDetail {
     gstRateBps: number;
     quantity: number;
     totalPaise: number;
+    customization?: OrderItemCustomizationSnapshot | null;
   }>;
   returns: Array<{
     id: string;
@@ -232,6 +234,12 @@ export function OrderTrackingView({
                   <div className="text-black/55">
                     {item.variantLabel} · HSN {item.hsnCode}
                   </div>
+                  {item.customization && (
+                    <div className="text-[#162332] mt-0.5">
+                      Custom stringing: {item.customization.stringName} ·{" "}
+                      {item.customization.tensionLbs} lbs
+                    </div>
+                  )}
                 </div>
                 <span className="font-semibold text-black shrink-0">
                   {formatINR(Math.round(item.totalPaise / 100))}

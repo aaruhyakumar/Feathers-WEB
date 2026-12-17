@@ -5,6 +5,7 @@ import { ensureDbReady } from "@/db/bootstrap";
 import { recordAuditLog } from "@/lib/audit";
 import { queueNotification } from "@/lib/notifications";
 import { requireAdminApi } from "@/lib/server/admin-gateway";
+import { releaseCustomStringStock } from "@/lib/server/stringing";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,6 +70,14 @@ export async function POST(request: NextRequest) {
         actorUserId: UUID_RE.test(actor.id) ? actor.id : null,
         note: `15-min checkout reservation expired (${order.orderNumber})`,
       });
+
+      await releaseCustomStringStock(
+        db,
+        item,
+        order.orderNumber,
+        `15-min checkout reservation expired (${order.orderNumber}) — string released`,
+        UUID_RE.test(actor.id) ? actor.id : null
+      );
     }
 
     await db

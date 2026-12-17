@@ -159,9 +159,16 @@ export async function mergeCustomerWishlistSlugs(
 
   if (deduped.length > 0) {
     const dbProducts = await db
-      .select({ slug: schema.products.slug })
+      .select({
+        slug: schema.products.slug,
+        pricePaise: schema.products.pricePaise,
+      })
       .from(schema.products)
       .where(eq(schema.products.status, "published"));
+    const dbPriceMap = new Map(dbProducts.map((p) => [p.slug, p.pricePaise]));
+    const staticPriceMap = new Map(
+      PRODUCTS.map((p) => [p.slug, Math.round(p.price * 100)])
+    );
     const validSet = new Set([
       ...VALID_STATIC_SLUGS,
       ...dbProducts.map((p) => p.slug),
@@ -184,6 +191,10 @@ export async function mergeCustomerWishlistSlugs(
             userId,
             collectionId: defaultCollectionId,
             productSlug,
+            savedPricePaise:
+              dbPriceMap.get(productSlug) ??
+              staticPriceMap.get(productSlug) ??
+              null,
           }))
         )
         .onConflictDoNothing();

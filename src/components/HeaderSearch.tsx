@@ -4,11 +4,13 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowUpRight,
   Clock,
   FolderSearch,
   Loader2,
   Search,
+  Tag,
   X,
 } from "lucide-react";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
@@ -16,9 +18,11 @@ import { PRODUCTS, formatINR } from "@/data/products";
 import type { FilterableProduct } from "@/lib/collectionFilter";
 import {
   SEARCH_CATEGORIES,
+  type SearchBrandItem,
   type SearchCategoryItem,
   clearRecentSearches,
   formatSearchCategory,
+  getMatchingBrands,
   getMatchingCategories,
   getRecentSearches,
   removeRecentSearch,
@@ -43,12 +47,13 @@ interface SearchCacheEntry {
 
 type DropdownEntry =
   | { kind: "recent"; id: string; query: string }
+  | { kind: "brand"; id: string; brand: SearchBrandItem }
   | { kind: "category"; id: string; category: SearchCategoryItem }
   | { kind: "product"; id: string; product: FilterableProduct }
   | { kind: "view-all"; id: string; query: string };
 
 const PRODUCTS_BY_SLUG = new Map(PRODUCTS.map((p) => [p.slug, p]));
-const MAX_PRODUCT_SUGGESTIONS = 6;
+const MAX_PRODUCT_SUGGESTIONS = 5;
 const DEBOUNCE_MS = 200;
 
 export function HeaderSearch({
@@ -65,6 +70,7 @@ export function HeaderSearch({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const onOpenChangeRef = useRef(onOpenChange);
+  const latestReqSeqRef = useRef(0);
 
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange;
@@ -81,7 +87,7 @@ export function HeaderSearch({
   const cachedResult = cacheKey ? resultsByQuery[cacheKey] : undefined;
 
   const products = useMemo(
-    () => cachedResult?.products ?? [],
+    () => (cachedResult?.products ?? []).slice(0, MAX_PRODUCT_SUGGESTIONS),
     [cachedResult]
   );
   const totalMatched = cachedResult?.totalMatched ?? 0;
@@ -107,11 +113,13 @@ export function HeaderSearch({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isOpen]);
 
-  // Debounced API search against /api/products (only when query isn't already resolved)
+  // Debounced API search with sequence guard to block stale out-of-order responses
   useEffect(() => {
     if (!isOpen || !cacheKey || cachedResult) return;
 
+    const seq = ++latestReqSeqRef.current;
     const controller = new AbortController();
+
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(
@@ -122,6 +130,8 @@ export function HeaderSearch({
           throw new Error(`Search request failed (${res.status})`);
         }
         const json = await res.json();
+        if (seq !== latestReqSeqRef.current) return;
+
         const fetched: FilterableProduct[] = Array.isArray(json.products)
           ? json.products
           : [];
@@ -136,6 +146,7 @@ export function HeaderSearch({
         }));
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
+        if (seq !== latestReqSeqRef.current) return;
         setResultsByQuery((prev) => ({
           ...prev,
           [cacheKey]: { products: [], totalMatched: 0, failed: true },
@@ -149,17 +160,25 @@ export function HeaderSearch({
     };
   }, [cacheKey, cachedResult, isOpen, trimmedQuery]);
 
+  const matchingBrands = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return getMatchingBrands(trimmedQuery, products, 2);
+  }, [products, trimmedQuery]);
+
   const matchingCategories = useMemo(() => {
     if (!trimmedQuery) return SEARCH_CATEGORIES;
-    return getMatchingCategories(trimmedQuery, products, 3);
+    return getMatchingCategories(trimmedQuery, products, 2);
   }, [products, trimmedQuery]);
 
   const showLoading = Boolean(trimmedQuery) && isOpen && !cachedResult;
+  const showError = Boolean(trimmedQuery) && Boolean(cachedResult?.failed);
   const showNoResults =
     Boolean(trimmedQuery) &&
     Boolean(cachedResult) &&
+    !cachedResult?.failed &&
     products.length === 0 &&
-    matchingCategories.length === 0;
+    matchingCategories.length === 0 &&
+    matchingBrands.length === 0;
 
   const entries = useMemo<DropdownEntry[]>(() => {
     if (!trimmedQuery) {
@@ -178,9 +197,16 @@ export function HeaderSearch({
       return list;
     }
 
-    if (!cachedResult) return [];
+    if (!cachedResult || cachedResult.failed) return [];
 
     const list: DropdownEntry[] = [];
+    for (const b of matchingBrands) {
+      list.push({
+        kind: "brand",
+        id: `${listboxId}-${b.id}`,
+        brand: b,
+      });
+    }
     for (const cat of matchingCategories) {
       list.push({
         kind: "category",
@@ -206,13 +232,14 @@ export function HeaderSearch({
   }, [
     cachedResult,
     listboxId,
+    matchingBrands,
     matchingCategories,
     products,
     recentSearches,
     trimmedQuery,
   ]);
 
-  // Keep keyboard-selected row scrolled into view inside the dropdown
+  // Keep keyboard-selected option visible when navigating with Arrow keys
   useEffect(() => {
     if (highlightedIndex < 0 || !containerRef.current) return;
     const optionEl = containerRef.current.querySelector<HTMLElement>(
@@ -243,6 +270,10 @@ export function HeaderSearch({
         `/search?q=${encodeURIComponent(entry.query)}`,
         entry.query
       );
+      return;
+    }
+    if (entry.kind === "brand") {
+      navigateAndClose(entry.brand.href, trimmedQuery || entry.brand.brand);
       return;
     }
     if (entry.kind === "category") {
@@ -342,6 +373,15 @@ export function HeaderSearch({
     inputRef.current?.focus();
   };
 
+  const handleRetryFailedSearch = () => {
+    if (!cacheKey) return;
+    setResultsByQuery((prev) => {
+      const next = { ...prev };
+      delete next[cacheKey];
+      return next;
+    });
+  };
+
   const activeDescendantId =
     highlightedIndex >= 0 && entries[highlightedIndex]
       ? entries[highlightedIndex].id
@@ -352,16 +392,16 @@ export function HeaderSearch({
 
   const panelClasses = isDark
     ? "bg-[#0D1016] text-white border border-white/15 shadow-[0_22px_50px_rgba(0,0,0,0.62)]"
-    : "bg-white text-[#111C28] border border-black/10 ring-1 ring-black/5 shadow-[0_20px_48px_rgba(15,23,42,0.16)]";
+    : "bg-white text-[#111C28] border border-black/12 shadow-[0_20px_48px_rgba(15,23,42,0.16)]";
 
   const mutedText = isDark
     ? "text-[var(--brand-dark-text-subtle)]"
-    : "text-[var(--brand-ink-muted)]";
-  const subtleBorder = isDark ? "border-white/10" : "border-black/8";
+    : "text-[#475569]";
+  const subtleBorder = isDark ? "border-white/10" : "border-[#111C28]/10";
   const hoverItemBg = isDark
     ? "hover:bg-white/[0.08]"
-    : "hover:bg-black/[0.04]";
-  const activeItemBg = isDark ? "bg-white/[0.12]" : "bg-black/[0.065]";
+    : "hover:bg-[#F4F6F9]";
+  const activeItemBg = isDark ? "bg-white/[0.12]" : "bg-[#EAEFF5]";
 
   return (
     <div ref={containerRef} className="relative w-full z-[90]">
@@ -399,26 +439,22 @@ export function HeaderSearch({
             if (!isOpen) onOpenChange(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={
-            isDesktop
-              ? "Search rackets, court shoes, kit bags, shuttles..."
-              : "Search rackets, shoes, bags..."
-          }
+          placeholder="Search badminton equipment..."
           className={
             isDesktop
-              ? `w-full h-10 rounded-full pl-5 ${
+              ? `w-full h-10 rounded-full pl-4 sm:pl-5 ${
                   value ? "pr-20" : "pr-12"
-                } text-[13.5px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
+                } text-[13.5px] transition-colors focus:outline-none! focus-visible:outline-none! [&::-webkit-search-cancel-button]:hidden ${
                   isDark
-                    ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 hover:border-white/30 focus:bg-white/[0.1] focus:border-white/45 focus:ring-2 focus:ring-white/10"
-                    : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03),0_1px_2px_rgba(17,28,40,0.04)] hover:border-black/25 focus:bg-white focus:border-[#111C28]/45 focus:ring-2 focus:ring-black/[0.06]"
+                    ? "bg-white/[0.07] text-white placeholder:text-white/55 border border-white/18 hover:border-white/32 focus:bg-white/[0.1] focus:border-white/75 focus-visible:border-white/85"
+                    : "bg-[#F7F8FA] text-[#111C28] placeholder:text-[#64748B] border border-[#111C28]/14 hover:border-[#111C28]/30 focus:bg-white focus:border-[#162332] focus-visible:border-[#162332] focus-visible:shadow-[0_0_0_1px_#162332]"
                 }`
               : `w-full h-11 rounded-full pl-4 ${
                   value ? "pr-20" : "pr-11"
-                } text-[13.5px] transition-all focus:outline-none [&::-webkit-search-cancel-button]:hidden ${
+                } text-[13.5px] transition-colors focus:outline-none! focus-visible:outline-none! [&::-webkit-search-cancel-button]:hidden ${
                   isDark
-                    ? "bg-white/[0.06] text-white placeholder:text-white/50 border border-white/18 focus:bg-white/[0.1] focus:border-white/45"
-                    : "bg-white/95 text-[#111C28] placeholder:text-[#111C28]/45 border border-black/12 shadow-[inset_0_1px_2px_rgba(17,28,40,0.03)] focus:bg-white focus:border-[#111C28]/45"
+                    ? "bg-white/[0.07] text-white placeholder:text-white/55 border border-white/18 focus:bg-white/[0.1] focus:border-white/75 focus-visible:border-white/85"
+                    : "bg-[#F7F8FA] text-[#111C28] placeholder:text-[#64748B] border border-[#111C28]/14 focus:bg-white focus:border-[#162332] focus-visible:border-[#162332] focus-visible:shadow-[0_0_0_1px_#162332]"
                 }`
           }
         />
@@ -431,19 +467,19 @@ export function HeaderSearch({
             aria-label="Clear search query"
             className={
               isDesktop
-                ? `absolute right-10 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                ? `absolute right-10 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isDark
                       ? "text-white/65 hover:text-white hover:bg-white/10"
-                      : "text-black/50 hover:text-black hover:bg-black/8"
+                      : "text-[#475569] hover:text-[#111C28] hover:bg-black/8"
                   }`
-                : `absolute right-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                : `absolute right-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isDark
                       ? "text-white/65 hover:text-white hover:bg-white/10"
-                      : "text-black/50 hover:text-black hover:bg-black/8"
+                      : "text-[#475569] hover:text-[#111C28] hover:bg-black/8"
                   }`
             }
           >
-            <X size={isDesktop ? 13 : 12} strokeWidth={1.8} />
+            <X size={isDesktop ? 13 : 12} strokeWidth={1.85} />
           </button>
         )}
 
@@ -452,15 +488,15 @@ export function HeaderSearch({
           aria-label="Submit search"
           className={
             isDesktop
-              ? `absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+              ? `absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                   isDark
                     ? "bg-white/15 text-white hover:bg-white hover:text-black"
-                    : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
+                    : "bg-[#162332] text-white hover:bg-[#0B131C]"
                 }`
-              : `absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+              : `absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                   isDark
                     ? "bg-white/15 text-white hover:bg-white hover:text-black"
-                    : "bg-[#111C28]/[0.07] text-[#111C28]/80 hover:bg-[#111C28] hover:text-white"
+                    : "bg-[#162332] text-white hover:bg-[#0B131C]"
                 }`
           }
         >
@@ -471,7 +507,7 @@ export function HeaderSearch({
               className="animate-spin"
             />
           ) : (
-            <Search size={isDesktop ? 15 : 14} strokeWidth={1.85} />
+            <Search size={isDesktop ? 14 : 13} strokeWidth={1.9} />
           )}
         </button>
       </form>
@@ -482,432 +518,116 @@ export function HeaderSearch({
           id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
-          className={`absolute left-0 right-0 top-[calc(100%+8px)] md:top-[calc(100%+10px)] rounded-2xl backdrop-blur-xl overflow-hidden max-h-[min(68svh,480px)] overflow-y-auto overscroll-contain ${panelClasses}`}
+          className={`absolute left-0 right-0 top-[calc(100%+8px)] md:top-[calc(100%+10px)] rounded-2xl backdrop-blur-xl overflow-hidden max-h-[min(74svh,540px)] flex flex-col ${panelClasses}`}
         >
-          {/* EMPTY INPUT STATE: Recent Searches + Category Shortcuts */}
-          {!trimmedQuery && (
-            <div className="p-2.5 sm:p-3 space-y-3">
-              <div>
-                <div className="flex items-center justify-between px-2 pb-1.5">
-                  <span
-                    className={`text-[10.5px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}
-                  >
-                    Recent Searches
-                  </span>
-                  {recentSearches.length > 0 && (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setRecentSearches(clearRecentSearches())}
-                      className={`text-[11px] font-medium transition-colors cursor-pointer ${
-                        isDark
-                          ? "text-white/55 hover:text-white"
-                          : "text-[#111C28]/55 hover:text-[#111C28]"
-                      }`}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-
-                {recentSearches.length > 0 ? (
-                  <ul className="space-y-0.5 list-none m-0 p-0">
-                    {recentSearches.map((recentTerm, idx) => {
-                      const entryIdx = optionCursor++;
-                      const isActive = highlightedIndex === entryIdx;
-                      const optionId = `${listboxId}-recent-${idx}`;
-                      return (
-                        <li
-                          key={recentTerm}
-                          id={optionId}
-                          role="option"
-                          aria-selected={isActive}
-                          data-search-option-index={entryIdx}
-                          className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition-colors ${
-                            isActive ? activeItemBg : hoverItemBg
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onMouseEnter={() => setHighlightedIndex(entryIdx)}
-                            onClick={() => {
-                              onChange(recentTerm);
-                              navigateAndClose(
-                                `/search?q=${encodeURIComponent(recentTerm)}`,
-                                recentTerm
-                              );
-                            }}
-                            className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer"
-                          >
-                            <Clock
-                              size={14}
-                              strokeWidth={1.75}
-                              className={`shrink-0 ${mutedText}`}
-                            />
-                            <span className="text-[13px] font-medium truncate">
-                              {recentTerm}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRecentSearches(removeRecentSearch(recentTerm));
-                            }}
-                            aria-label={`Remove ${recentTerm} from recent searches`}
-                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                              isDark
-                                ? "text-white/40 hover:text-white hover:bg-white/10"
-                                : "text-[#111C28]/35 hover:text-[#111C28] hover:bg-black/8"
-                            }`}
-                          >
-                            <X size={12} strokeWidth={1.8} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className={`px-2 py-1.5 text-[12px] ${mutedText}`}>
-                    Your recent searches will appear here.
-                  </p>
-                )}
-              </div>
-
-              <div className={`pt-2.5 border-t ${subtleBorder}`}>
-                <span
-                  className={`block px-2 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}
-                >
-                  Browse Categories
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {SEARCH_CATEGORIES.map((cat) => {
-                    const entryIdx = optionCursor++;
-                    const isActive = highlightedIndex === entryIdx;
-                    const optionId = `${listboxId}-${cat.id}`;
-                    return (
+          <div className="overflow-y-auto overscroll-contain flex-1">
+            {/* EMPTY INPUT STATE: Recent Searches (when non-empty) + Browse categories */}
+            {!trimmedQuery && (
+              <div className="p-3 space-y-3">
+                {recentSearches.length > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between px-2 pb-1.5">
+                      <span className={`text-[12px] font-semibold ${mutedText}`}>
+                        Recent searches
+                      </span>
                       <button
-                        key={cat.id}
-                        id={optionId}
                         type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        data-search-option-index={entryIdx}
                         onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setHighlightedIndex(entryIdx)}
-                        onClick={() => navigateAndClose(cat.href)}
-                        className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? activeItemBg
-                            : isDark
-                            ? "bg-white/[0.04] hover:bg-white/[0.09]"
-                            : "bg-[#F5F7FA] hover:bg-[#EAEFF5]"
+                        onClick={() => setRecentSearches(clearRecentSearches())}
+                        className={`text-[12px] font-medium transition-colors cursor-pointer ${
+                          isDark
+                            ? "text-white/65 hover:text-white"
+                            : "text-[#475569] hover:text-[#111C28]"
                         }`}
                       >
-                        <span className="text-[12.5px] font-medium truncate">
-                          {cat.label}
-                        </span>
-                        <ArrowUpRight
-                          size={13}
-                          strokeWidth={1.8}
-                          className={`shrink-0 ${mutedText}`}
-                        />
+                        Clear all
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+                    </div>
 
-          {/* LOADING STATE */}
-          {showLoading && (
-            <div className="p-3 space-y-2.5" aria-live="polite">
-              <div className="flex items-center justify-between px-1.5">
-                <span
-                  className={`text-[10.5px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}
-                >
-                  Searching catalogue
-                </span>
-                <Loader2
-                  size={13}
-                  className={`animate-spin ${mutedText}`}
-                  aria-hidden="true"
-                />
-              </div>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`flex items-center gap-3 rounded-xl px-2 py-2 ${
-                    isDark ? "bg-white/[0.04]" : "bg-black/[0.03]"
-                  }`}
-                >
-                  <div
-                    className={`w-11 h-11 rounded-xl shrink-0 animate-pulse ${
-                      isDark ? "bg-white/10" : "bg-black/8"
-                    }`}
-                  />
-                  <div className="flex-1 space-y-1.5">
-                    <div
-                      className={`h-3 w-2/3 rounded animate-pulse ${
-                        isDark ? "bg-white/12" : "bg-black/10"
-                      }`}
-                    />
-                    <div
-                      className={`h-2.5 w-1/3 rounded animate-pulse ${
-                        isDark ? "bg-white/8" : "bg-black/6"
-                      }`}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* NO RESULTS STATE */}
-          {showNoResults && (
-            <div className="p-4 sm:p-5 text-center space-y-3">
-              <div className="space-y-1">
-                <p className="text-[13.5px] font-semibold">
-                  No results for &ldquo;{trimmedQuery}&rdquo;
-                </p>
-                <p className={`text-[12px] ${mutedText}`}>
-                  Try another model, brand, or browse a category below.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {SEARCH_CATEGORIES.slice(0, 4).map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => navigateAndClose(cat.href)}
-                    className={`rounded-full px-3 py-1.5 text-[11.5px] font-medium border transition-colors cursor-pointer ${
-                      isDark
-                        ? "border-white/18 hover:bg-white hover:text-black"
-                        : "border-black/15 hover:bg-[#111C28] hover:text-white"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={handleClearInput}
-                  className={`rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                    isDark
-                      ? "text-white/70 hover:text-white hover:bg-white/10"
-                      : "text-[#111C28]/70 hover:text-[#111C28] hover:bg-black/6"
-                  }`}
-                >
-                  Clear search
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* POPULATED SUGGESTIONS STATE */}
-          {trimmedQuery &&
-            !showLoading &&
-            cachedResult &&
-            (matchingCategories.length > 0 || products.length > 0) && (
-              <div className="p-2 sm:p-2.5 space-y-2">
-                {/* Category Suggestions */}
-                {matchingCategories.length > 0 && (
-                  <div>
-                    <span
-                      className={`block px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}
-                    >
-                      Categories
-                    </span>
-                    <div className="space-y-0.5">
-                      {matchingCategories.map((cat) => {
+                    <ul className="space-y-0.5 list-none m-0 p-0">
+                      {recentSearches.map((recentTerm, idx) => {
                         const entryIdx = optionCursor++;
                         const isActive = highlightedIndex === entryIdx;
-                        const optionId = `${listboxId}-${cat.id}`;
+                        const optionId = `${listboxId}-recent-${idx}`;
                         return (
-                          <button
-                            key={cat.id}
+                          <li
+                            key={recentTerm}
                             id={optionId}
-                            type="button"
                             role="option"
                             aria-selected={isActive}
                             data-search-option-index={entryIdx}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onMouseEnter={() => setHighlightedIndex(entryIdx)}
-                            onClick={() =>
-                              navigateAndClose(cat.href, trimmedQuery)
-                            }
-                            className={`w-full flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                            className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition-colors ${
                               isActive ? activeItemBg : hoverItemBg
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                  isDark
-                                    ? "bg-white/[0.08] text-white/80"
-                                    : "bg-[#F3F5F8] text-[#111C28]/75"
-                                }`}
-                              >
-                                <FolderSearch size={15} strokeWidth={1.75} />
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setHighlightedIndex(entryIdx)}
+                              onClick={() => {
+                                onChange(recentTerm);
+                                navigateAndClose(
+                                  `/search?q=${encodeURIComponent(recentTerm)}`,
+                                  recentTerm
+                                );
+                              }}
+                              className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer"
+                            >
+                              <Clock
+                                size={14}
+                                strokeWidth={1.75}
+                                className={`shrink-0 ${mutedText}`}
+                              />
+                              <span className="text-[13px] font-medium truncate">
+                                {recentTerm}
                               </span>
-                              <div className="min-w-0">
-                                <p className="text-[13px] font-semibold leading-tight truncate">
-                                  {cat.label}
-                                </p>
-                                <p
-                                  className={`text-[11px] leading-snug truncate ${mutedText}`}
-                                >
-                                  {cat.subtitle}
-                                </p>
-                              </div>
-                            </div>
-                            <ArrowUpRight
-                              size={14}
-                              strokeWidth={1.8}
-                              className={`shrink-0 ${mutedText}`}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                            </button>
 
-                {/* Product Suggestions */}
-                {products.length > 0 && (
-                  <div
-                    className={
-                      matchingCategories.length > 0
-                        ? `pt-2 border-t ${subtleBorder}`
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-center justify-between px-2 pb-1">
-                      <span
-                        className={`text-[10.5px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}
-                      >
-                        Products
-                      </span>
-                      <span className={`text-[11px] tabular-nums ${mutedText}`}>
-                        {totalMatched} found
-                      </span>
-                    </div>
-
-                    <div className="space-y-0.5">
-                      {products.map((product) => {
-                        const entryIdx = optionCursor++;
-                        const isActive = highlightedIndex === entryIdx;
-                        const optionId = `${listboxId}-prod-${product.id}`;
-                        const staticProduct = PRODUCTS_BY_SLUG.get(product.slug);
-                        const priceInr = Math.round(product.pricePaise / 100);
-                        const compareInr =
-                          product.compareAtPricePaise &&
-                          product.compareAtPricePaise > product.pricePaise
-                            ? Math.round(product.compareAtPricePaise / 100)
-                            : null;
-                        const categoryLabel = formatSearchCategory(
-                          product.category,
-                          product.specs.accessoryGroup
-                        );
-
-                        return (
-                          <button
-                            key={product.id}
-                            id={optionId}
-                            type="button"
-                            role="option"
-                            aria-selected={isActive}
-                            data-search-option-index={entryIdx}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onMouseEnter={() => setHighlightedIndex(entryIdx)}
-                            onClick={() =>
-                              navigateAndClose(
-                                `/products/${product.slug}`,
-                                trimmedQuery
-                              )
-                            }
-                            className={`w-full flex items-center gap-3 rounded-xl px-2.5 py-2.5 min-h-[44px] text-left transition-colors cursor-pointer ${
-                              isActive ? activeItemBg : hoverItemBg
-                            }`}
-                          >
-                            {/* Compact Thumbnail Container */}
-                            <div
-                              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex items-center justify-center p-1.5 shrink-0 ${
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRecentSearches(
+                                  removeRecentSearch(recentTerm)
+                                );
+                              }}
+                              aria-label={`Remove ${recentTerm} from recent searches`}
+                              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                                 isDark
-                                  ? "bg-white/[0.08] text-white/85"
-                                  : "bg-[#F4F6F9] text-[#111C28]"
+                                  ? "text-white/45 hover:text-white hover:bg-white/10"
+                                  : "text-[#64748B] hover:text-[#111C28] hover:bg-black/8"
                               }`}
                             >
-                              {staticProduct ? (
-                                <AccessoryArtwork
-                                  product={staticProduct}
-                                  className="max-h-full max-w-full w-auto h-auto"
-                                />
-                              ) : product.images[0] ? (
-                                <Image
-                                  src={product.images[0]}
-                                  alt={`${product.brand} ${product.name}`}
-                                  width={48}
-                                  height={48}
-                                  sizes="48px"
-                                  quality={75}
-                                  loading="lazy"
-                                  className="max-h-full max-w-full w-auto h-auto object-contain"
-                                />
-                              ) : (
-                                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-60">
-                                  {product.brand.slice(0, 2)}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Name, Brand & Category */}
-                            <div className="flex-1 min-w-0">
-                              <p
-                                className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] leading-tight truncate ${mutedText}`}
-                              >
-                                {product.brand} · {categoryLabel}
-                              </p>
-                              <p className="text-[13px] sm:text-[13.5px] font-semibold leading-snug truncate mt-0.5">
-                                {product.name}
-                              </p>
-                            </div>
-
-                            {/* Price */}
-                            <div className="text-right shrink-0 pl-1">
-                              <p className="text-[13px] font-semibold tabular-nums leading-tight">
-                                {formatINR(priceInr)}
-                              </p>
-                              {compareInr && (
-                                <p
-                                  className={`text-[11px] tabular-nums line-through leading-tight ${mutedText}`}
-                                >
-                                  {formatINR(compareInr)}
-                                </p>
-                              )}
-                            </div>
-                          </button>
+                              <X size={12} strokeWidth={1.85} />
+                            </button>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   </div>
                 )}
 
-                {/* View All Results Row */}
-                {products.length > 0 && (
-                  <div className={`pt-1.5 border-t ${subtleBorder}`}>
-                    {(() => {
+                <div
+                  className={
+                    recentSearches.length > 0
+                      ? `pt-2.5 border-t ${subtleBorder}`
+                      : undefined
+                  }
+                >
+                  <span
+                    className={`block px-2 pb-2 text-[12px] font-semibold ${mutedText}`}
+                  >
+                    Browse categories
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {SEARCH_CATEGORIES.map((cat) => {
                       const entryIdx = optionCursor++;
                       const isActive = highlightedIndex === entryIdx;
-                      const optionId = `${listboxId}-view-all`;
+                      const optionId = `${listboxId}-${cat.id}`;
                       return (
                         <button
+                          key={cat.id}
                           id={optionId}
                           type="button"
                           role="option"
@@ -915,31 +635,462 @@ export function HeaderSearch({
                           data-search-option-index={entryIdx}
                           onMouseDown={(e) => e.preventDefault()}
                           onMouseEnter={() => setHighlightedIndex(entryIdx)}
-                          onClick={() =>
-                            navigateAndClose(
-                              `/search?q=${encodeURIComponent(trimmedQuery)}`,
-                              trimmedQuery
-                            )
-                          }
-                          className={`w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-semibold transition-colors cursor-pointer ${
-                            isActive ? activeItemBg : hoverItemBg
+                          onClick={() => navigateAndClose(cat.href)}
+                          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 min-h-[40px] text-left transition-colors cursor-pointer ${
+                            isActive
+                              ? activeItemBg
+                              : isDark
+                              ? "bg-white/[0.04] hover:bg-white/[0.09]"
+                              : "bg-[#F5F7FA] hover:bg-[#EAEFF5]"
                           }`}
                         >
-                          <span className="truncate">
-                            View all {totalMatched}{" "}
-                            {totalMatched === 1 ? "result" : "results"} for
-                            &ldquo;{trimmedQuery}&rdquo;
+                          <span className="text-[12.5px] font-medium truncate">
+                            {cat.label}
                           </span>
                           <ArrowUpRight
-                            size={14}
-                            strokeWidth={1.85}
-                            className="shrink-0"
+                            size={13}
+                            strokeWidth={1.8}
+                            className={`shrink-0 ${mutedText}`}
                           />
                         </button>
                       );
-                    })()}
+                    })}
                   </div>
-                )}
+                </div>
+              </div>
+            )}
+
+            {/* LOADING STATE */}
+            {showLoading && (
+              <div className="p-3 space-y-2" aria-live="polite">
+                <div className="flex items-center justify-between px-1.5">
+                  <span className={`text-[12px] font-semibold ${mutedText}`}>
+                    Searching...
+                  </span>
+                  <Loader2
+                    size={13}
+                    className={`animate-spin ${mutedText}`}
+                    aria-hidden="true"
+                  />
+                </div>
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className={`flex items-center gap-3 rounded-xl px-2 py-2 ${
+                      isDark ? "bg-white/[0.04]" : "bg-[#F7F8FA]"
+                    }`}
+                  >
+                    <div
+                      className={`w-12 h-12 rounded-xl shrink-0 animate-pulse ${
+                        isDark ? "bg-white/10" : "bg-black/8"
+                      }`}
+                    />
+                    <div className="flex-1 space-y-1.5">
+                      <div
+                        className={`h-3 w-2/3 rounded animate-pulse ${
+                          isDark ? "bg-white/12" : "bg-black/10"
+                        }`}
+                      />
+                      <div
+                        className={`h-2.5 w-1/3 rounded animate-pulse ${
+                          isDark ? "bg-white/8" : "bg-black/6"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* ERROR STATE */}
+            {showError && (
+              <div className="p-4 text-center space-y-2.5" aria-live="polite">
+                <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+                  <AlertCircle size={15} className={mutedText} />
+                  <span>Unable to load suggestions right now.</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleRetryFailedSearch}
+                    className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold border transition-colors cursor-pointer ${
+                      isDark
+                        ? "border-white/20 hover:bg-white hover:text-black"
+                        : "border-[#111C28]/15 hover:border-[#111C28]"
+                    }`}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      navigateAndClose(
+                        `/search?q=${encodeURIComponent(trimmedQuery)}`,
+                        trimmedQuery
+                      )
+                    }
+                    className="rounded-full px-3.5 py-1.5 text-[12px] font-semibold bg-[#162332] text-white hover:bg-[#0B131C] transition-colors cursor-pointer"
+                  >
+                    Search all products
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* NO RESULTS STATE */}
+            {showNoResults && (
+              <div className="p-4 sm:p-5 text-center space-y-3">
+                <div className="space-y-1">
+                  <p className="text-[13.5px] font-semibold">
+                    No matching products
+                  </p>
+                  <p className={`text-[12px] ${mutedText}`}>
+                    No matches for &ldquo;{trimmedQuery}&rdquo;. Try another
+                    search or browse all equipment.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleClearInput}
+                    className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold border transition-colors cursor-pointer ${
+                      isDark
+                        ? "border-white/18 hover:bg-white hover:text-black"
+                        : "border-[#111C28]/15 hover:border-[#111C28]"
+                    }`}
+                  >
+                    Search again
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => navigateAndClose("/search")}
+                    className="rounded-full px-3.5 py-1.5 text-[12px] font-semibold bg-[#162332] text-white hover:bg-[#0B131C] transition-colors cursor-pointer"
+                  >
+                    Browse products
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* POPULATED SUGGESTIONS STATE */}
+            {trimmedQuery &&
+              !showLoading &&
+              cachedResult &&
+              !cachedResult.failed &&
+              (matchingBrands.length > 0 ||
+                matchingCategories.length > 0 ||
+                products.length > 0) && (
+                <div className="p-2 sm:p-2.5 space-y-2">
+                  {/* Brand Matches */}
+                  {matchingBrands.length > 0 && (
+                    <div>
+                      <span
+                        className={`block px-2 pb-1 text-[11.5px] font-semibold ${mutedText}`}
+                      >
+                        Brands
+                      </span>
+                      <div className="space-y-0.5">
+                        {matchingBrands.map((b) => {
+                          const entryIdx = optionCursor++;
+                          const isActive = highlightedIndex === entryIdx;
+                          const optionId = `${listboxId}-${b.id}`;
+                          return (
+                            <button
+                              key={b.id}
+                              id={optionId}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              data-search-option-index={entryIdx}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setHighlightedIndex(entryIdx)}
+                              onClick={() =>
+                                navigateAndClose(b.href, trimmedQuery || b.brand)
+                              }
+                              className={`w-full flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                isActive ? activeItemBg : hoverItemBg
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isDark
+                                      ? "bg-white/[0.08] text-white/80"
+                                      : "bg-[#F3F5F8] text-[#111C28]/75"
+                                  }`}
+                                >
+                                  <Tag size={14} strokeWidth={1.8} />
+                                </span>
+                                <span className="text-[13px] font-semibold truncate">
+                                  {b.brand}
+                                </span>
+                              </div>
+                              <ArrowUpRight
+                                size={14}
+                                strokeWidth={1.8}
+                                className={`shrink-0 ${mutedText}`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Category Suggestions */}
+                  {matchingCategories.length > 0 && (
+                    <div
+                      className={
+                        matchingBrands.length > 0
+                          ? `pt-2 border-t ${subtleBorder}`
+                          : undefined
+                      }
+                    >
+                      <span
+                        className={`block px-2 pb-1 text-[11.5px] font-semibold ${mutedText}`}
+                      >
+                        Categories
+                      </span>
+                      <div className="space-y-0.5">
+                        {matchingCategories.map((cat) => {
+                          const entryIdx = optionCursor++;
+                          const isActive = highlightedIndex === entryIdx;
+                          const optionId = `${listboxId}-${cat.id}`;
+                          return (
+                            <button
+                              key={cat.id}
+                              id={optionId}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              data-search-option-index={entryIdx}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setHighlightedIndex(entryIdx)}
+                              onClick={() =>
+                                navigateAndClose(cat.href, trimmedQuery)
+                              }
+                              className={`w-full flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                isActive ? activeItemBg : hoverItemBg
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isDark
+                                      ? "bg-white/[0.08] text-white/80"
+                                      : "bg-[#F3F5F8] text-[#111C28]/75"
+                                  }`}
+                                >
+                                  <FolderSearch size={15} strokeWidth={1.75} />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-semibold leading-tight truncate">
+                                    {cat.label}
+                                  </p>
+                                  <p
+                                    className={`text-[11.5px] leading-snug truncate ${mutedText}`}
+                                  >
+                                    {cat.subtitle}
+                                  </p>
+                                </div>
+                              </div>
+                              <ArrowUpRight
+                                size={14}
+                                strokeWidth={1.8}
+                                className={`shrink-0 ${mutedText}`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Product Suggestions (max 5) */}
+                  {products.length > 0 && (
+                    <div
+                      className={
+                        matchingBrands.length > 0 ||
+                        matchingCategories.length > 0
+                          ? `pt-2 border-t ${subtleBorder}`
+                          : undefined
+                      }
+                    >
+                      <div className="flex items-center justify-between px-2 pb-1">
+                        <span
+                          className={`text-[11.5px] font-semibold ${mutedText}`}
+                        >
+                          Products
+                        </span>
+                        <span
+                          className={`text-[11.5px] tabular-nums ${mutedText}`}
+                        >
+                          {totalMatched}{" "}
+                          {totalMatched === 1 ? "result" : "results"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        {products.map((product) => {
+                          const entryIdx = optionCursor++;
+                          const isActive = highlightedIndex === entryIdx;
+                          const optionId = `${listboxId}-prod-${product.id}`;
+                          const staticProduct = PRODUCTS_BY_SLUG.get(
+                            product.slug
+                          );
+                          const priceInr = Math.round(product.pricePaise / 100);
+                          const compareInr =
+                            product.compareAtPricePaise &&
+                            product.compareAtPricePaise > product.pricePaise
+                              ? Math.round(product.compareAtPricePaise / 100)
+                              : null;
+                          const categoryLabel = formatSearchCategory(
+                            product.category,
+                            product.specs.accessoryGroup
+                          );
+
+                          return (
+                            <button
+                              key={product.id}
+                              id={optionId}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              data-search-option-index={entryIdx}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setHighlightedIndex(entryIdx)}
+                              onClick={() =>
+                                navigateAndClose(
+                                  `/products/${product.slug}`,
+                                  trimmedQuery
+                                )
+                              }
+                              className={`w-full flex items-center gap-3 rounded-xl px-2.5 py-2 min-h-[56px] text-left transition-colors cursor-pointer ${
+                                isActive ? activeItemBg : hoverItemBg
+                              }`}
+                            >
+                              {/* Clear Thumbnail Container */}
+                              <div
+                                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden flex items-center justify-center p-1.5 shrink-0 ${
+                                  isDark
+                                    ? "bg-white/[0.08] text-white/85"
+                                    : "bg-[#F2F4F7] text-[#111C28]"
+                                }`}
+                              >
+                                {staticProduct ? (
+                                  <AccessoryArtwork
+                                    product={staticProduct}
+                                    className="max-h-full max-w-full w-auto h-auto"
+                                  />
+                                ) : product.images[0] ? (
+                                  <Image
+                                    src={product.images[0]}
+                                    alt={`${product.brand} ${product.name}`}
+                                    width={56}
+                                    height={56}
+                                    sizes="56px"
+                                    quality={78}
+                                    loading="lazy"
+                                    className="max-h-full max-w-full w-auto h-auto object-contain"
+                                  />
+                                ) : (
+                                  <span className="text-[10.5px] font-semibold opacity-60">
+                                    {product.brand.slice(0, 2)}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Name, Brand & Category */}
+                              <div className="flex-1 min-w-0">
+                                <p
+                                  className={`text-[11.5px] font-medium leading-tight truncate ${mutedText}`}
+                                >
+                                  {product.brand} · {categoryLabel}
+                                </p>
+                                <p className="text-[13.5px] font-semibold leading-snug truncate mt-0.5">
+                                  {product.name}
+                                </p>
+                              </div>
+
+                              {/* Price + Valid Discount Original Price Only */}
+                              <div className="text-right shrink-0 pl-1">
+                                <p className="text-[13.5px] font-semibold tabular-nums leading-tight">
+                                  {formatINR(priceInr)}
+                                </p>
+                                {compareInr && (
+                                  <p
+                                    className={`text-[11.5px] tabular-nums line-through leading-tight mt-0.5 ${mutedText}`}
+                                  >
+                                    {formatINR(compareInr)}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+          </div>
+
+          {/* Sticky Always-Accessible Bottom View All Results Action */}
+          {trimmedQuery &&
+            !showLoading &&
+            cachedResult &&
+            !cachedResult.failed &&
+            products.length > 0 && (
+              <div
+                className={`p-2 border-t sticky bottom-0 ${subtleBorder} ${
+                  isDark ? "bg-[#0D1016]" : "bg-white"
+                }`}
+              >
+                <button
+                  id={`${listboxId}-view-all`}
+                  type="button"
+                  role="option"
+                  aria-selected={
+                    highlightedIndex >= 0 &&
+                    entries[highlightedIndex]?.kind === "view-all"
+                  }
+                  data-search-option-index={entries.findIndex(
+                    (e) => e.kind === "view-all"
+                  )}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => {
+                    const idx = entries.findIndex((e) => e.kind === "view-all");
+                    if (idx >= 0) setHighlightedIndex(idx);
+                  }}
+                  onClick={() =>
+                    navigateAndClose(
+                      `/search?q=${encodeURIComponent(trimmedQuery)}`,
+                      trimmedQuery
+                    )
+                  }
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                    highlightedIndex >= 0 &&
+                    entries[highlightedIndex]?.kind === "view-all"
+                      ? activeItemBg
+                      : isDark
+                      ? "bg-white/[0.06] hover:bg-white/[0.12] text-white"
+                      : "bg-[#F4F6F9] hover:bg-[#162332] hover:text-white text-[#111C28]"
+                  }`}
+                >
+                  <span className="truncate">
+                    View all {totalMatched}{" "}
+                    {totalMatched === 1 ? "result" : "results"}
+                  </span>
+                  <ArrowUpRight
+                    size={14}
+                    strokeWidth={1.9}
+                    className="shrink-0"
+                  />
+                </button>
               </div>
             )}
         </div>

@@ -10,17 +10,25 @@ import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 interface RecentlyViewedSectionProps {
   excludeSlug?: string;
   limit?: number;
+  liveAvailableSlugs?: Set<string> | null;
 }
 
 export function RecentlyViewedSection({
   excludeSlug,
   limit = 4,
+  liveAvailableSlugs = null,
 }: RecentlyViewedSectionProps) {
   const { recentlyViewedSlugs } = useMotionContext();
 
   const items = useMemo(() => {
     const unique = Array.from(
-      new Set(recentlyViewedSlugs.filter((s) => s !== excludeSlug))
+      new Set(
+        recentlyViewedSlugs.filter(
+          (s) =>
+            s !== excludeSlug &&
+            (liveAvailableSlugs === null || liveAvailableSlugs.has(s))
+        )
+      )
     ).slice(0, limit);
     return unique
       .map(
@@ -30,7 +38,7 @@ export function RecentlyViewedSection({
           null
       )
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
-  }, [recentlyViewedSlugs, excludeSlug, limit]);
+  }, [recentlyViewedSlugs, excludeSlug, limit, liveAvailableSlugs]);
 
   if (items.length === 0) return null;
 

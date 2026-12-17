@@ -115,6 +115,11 @@ export interface AddressSnapshot {
   gstin?: string;
 }
 
+export interface VariantTensionBound {
+  minLbs: number;
+  maxLbs: number;
+}
+
 export interface ProductSpecsJson {
   weight: string;
   balance: string;
@@ -122,8 +127,25 @@ export interface ProductSpecsJson {
   level: string;
   playStyle?: string;
   accessoryGroup?: string;
+  minTensionLbs?: number;
   maxTensionLbs?: number;
   recommendedTension?: string;
+  factoryStringing?: "unstrung" | "strung";
+  variantTensionLimits?: Record<string, VariantTensionBound>;
+}
+
+export interface OrderItemCustomizationSnapshot {
+  mode: "custom";
+  stringProductId: string;
+  stringSlug: string;
+  stringVariantId: string;
+  stringSku: string;
+  stringName: string;
+  stringThickness: string;
+  tensionLbs: number;
+  racketUnitPricePaise: number;
+  stringUnitPricePaise: number;
+  stringingChargePaise: number;
 }
 
 export const users = pgTable("users", {
@@ -290,6 +312,7 @@ export const orderItems = pgTable("order_items", {
   unitPricePaise: integer("unit_price_paise").notNull(),
   gstPaise: integer("gst_paise").notNull().default(0),
   totalPaise: integer("total_paise").notNull(),
+  customizationJson: jsonb("customization_json").$type<OrderItemCustomizationSnapshot | null>(),
 });
 
 export const storeSettings = pgTable("store_settings", {
@@ -306,6 +329,10 @@ export const storeSettings = pgTable("store_settings", {
   defaultShippingPaise: integer("default_shipping_paise")
     .notNull()
     .default(14900),
+  customStringingEnabled: boolean("custom_stringing_enabled")
+    .notNull()
+    .default(false),
+  customStringingChargePaise: integer("custom_stringing_charge_paise"),
   defaultSafetyBuffer: integer("default_safety_buffer").notNull().default(1),
   reservationMinutes: integer("reservation_minutes").notNull().default(15),
   billingMode: billingModeEnum("billing_mode")
@@ -475,6 +502,9 @@ export const customerWishlists = pgTable(
       onDelete: "cascade",
     }),
     productSlug: text("product_slug").notNull(),
+    savedPricePaise: integer("saved_price_paise"),
+    preferredColour: text("preferred_colour"),
+    preferredSize: text("preferred_size"),
     alertBackInStock: boolean("alert_back_in_stock").notNull().default(false),
     alertPriceDrop: boolean("alert_price_drop").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })

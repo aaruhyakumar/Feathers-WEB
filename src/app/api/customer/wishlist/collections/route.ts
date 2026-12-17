@@ -44,6 +44,12 @@ const PatchCollectionSchema = z.discriminatedUnion("action", [
     alertBackInStock: z.boolean().optional(),
     alertPriceDrop: z.boolean().optional(),
   }),
+  z.object({
+    action: z.literal("update_variant"),
+    productSlug: z.string().trim().min(1).max(120),
+    preferredColour: z.string().trim().max(80).nullable().optional(),
+    preferredSize: z.string().trim().max(80).nullable().optional(),
+  }),
 ]);
 
 export async function GET() {
@@ -79,6 +85,9 @@ export async function GET() {
     entries: items.map((i) => ({
       slug: i.productSlug,
       collectionId: i.collectionId ?? collections[0]?.id ?? null,
+      savedPricePaise: i.savedPricePaise ?? null,
+      preferredColour: i.preferredColour ?? null,
+      preferredSize: i.preferredSize ?? null,
       alertBackInStock: i.alertBackInStock,
       alertPriceDrop: i.alertPriceDrop,
       createdAt: i.createdAt.toISOString(),
@@ -189,6 +198,22 @@ export async function PATCH(request: NextRequest) {
         )
       );
 
+    return NextResponse.json({ ok: true });
+  }
+
+  if (payload.action === "update_variant") {
+    await db
+      .update(schema.customerWishlists)
+      .set({
+        preferredColour: payload.preferredColour ?? null,
+        preferredSize: payload.preferredSize ?? null,
+      })
+      .where(
+        and(
+          eq(schema.customerWishlists.userId, user.id),
+          eq(schema.customerWishlists.productSlug, payload.productSlug)
+        )
+      );
     return NextResponse.json({ ok: true });
   }
 

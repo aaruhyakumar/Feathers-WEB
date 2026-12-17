@@ -47,11 +47,18 @@ export async function GET() {
           .where(inArray(schema.productVariants.productId, prodIds))
       : [];
 
+  const savedRowMap = new Map(savedRows.map((r) => [r.productSlug, r]));
   const productMap = new Map(dbProducts.map((p) => [p.slug, p]));
+  const unavailableSlugs: string[] = [];
+
   const items = slugs
     .map((slug) => {
       const p = productMap.get(slug);
-      if (!p || p.status !== "published") return null;
+      if (!p || p.status !== "published") {
+        unavailableSlugs.push(slug);
+        return null;
+      }
+      const savedMeta = savedRowMap.get(slug);
       const pVars = variants
         .filter((v) => v.productId === p.id)
         .map((v) => {
@@ -65,6 +72,7 @@ export async function GET() {
             sizeLabel: v.sizeLabel,
             pricePaise: v.pricePaise,
             availableOnline,
+            lowStockThreshold: v.lowStockThreshold,
             inStock: availableOnline > 0,
           };
         });
@@ -77,6 +85,10 @@ export async function GET() {
         category: p.category,
         pricePaise: p.pricePaise,
         compareAtPricePaise: p.compareAtPricePaise,
+        savedPricePaise: savedMeta?.savedPricePaise ?? null,
+        preferredColour: savedMeta?.preferredColour ?? null,
+        preferredSize: savedMeta?.preferredSize ?? null,
+        createdAt: savedMeta?.createdAt.toISOString() ?? null,
         images: p.images,
         specs: p.specs,
         inStock: totalAvailable > 0,
@@ -86,7 +98,7 @@ export async function GET() {
     })
     .filter(Boolean);
 
-  return NextResponse.json({ slugs, items });
+  return NextResponse.json({ slugs, items, unavailableSlugs });
 }
 
 export async function POST(request: NextRequest) {

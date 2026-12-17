@@ -1645,14 +1645,22 @@ function AccountDashboardContent() {
 
                       <div className="space-y-1.5 text-xs font-mono text-black/75">
                         {ord.items.map((it) => (
-                          <div key={it.id} className="flex justify-between">
-                            <span>
-                              {it.productName} ({it.variantLabel}) ×{" "}
-                              {it.quantity}
-                            </span>
-                            <span>
-                              {formatINR(Math.round(it.totalPaise / 100))}
-                            </span>
+                          <div key={it.id} className="space-y-0.5">
+                            <div className="flex justify-between">
+                              <span>
+                                {it.productName} ({it.variantLabel}) ×{" "}
+                                {it.quantity}
+                              </span>
+                              <span>
+                                {formatINR(Math.round(it.totalPaise / 100))}
+                              </span>
+                            </div>
+                            {it.customization && (
+                              <div className="text-[11px] text-[#162332]">
+                                Custom stringing: {it.customization.stringName}{" "}
+                                · {it.customization.tensionLbs} lbs
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>

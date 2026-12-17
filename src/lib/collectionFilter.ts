@@ -20,6 +20,7 @@ export interface FilterableVariant {
   pricePaise: number;
   inStock: boolean;
   availableOnline: number;
+  lowStockThreshold?: number;
 }
 
 export interface FilterableProduct {

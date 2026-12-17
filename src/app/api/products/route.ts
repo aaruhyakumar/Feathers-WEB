@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
         pricePaise: v.pricePaise,
         inStock: availableOnline > 0,
         availableOnline,
+        lowStockThreshold: v.lowStockThreshold,
       };
     });
     const totalAvailable = vars.reduce((s, v) => s + v.availableOnline, 0);

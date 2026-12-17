@@ -7,6 +7,10 @@ import { ensureDbReady } from "@/db/bootstrap";
 import { recordAuditLog } from "@/lib/audit";
 import { queueNotification } from "@/lib/notifications";
 import { getWebhookSecret } from "@/lib/server/secret";
+import {
+  commitCustomStringStock,
+  releaseCustomStringStock,
+} from "@/lib/server/stringing";
 
 const WebhookSchema = z.object({
   event: z.enum(["payment.captured", "payment.failed"]),
@@ -172,6 +176,8 @@ export async function POST(request: NextRequest) {
           referenceId: order.orderNumber,
           note: `Payment captured (${paymentId})`,
         });
+
+        await commitCustomStringStock(tx, item, order.orderNumber);
       }
 
       return claimed;
@@ -277,6 +283,13 @@ export async function POST(request: NextRequest) {
         referenceId: order.orderNumber,
         note: `Payment failed (${paymentId}) — reservation released`,
       });
+
+      await releaseCustomStringStock(
+        tx,
+        item,
+        order.orderNumber,
+        `Payment failed (${paymentId}) — custom string reservation released`
+      );
     }
 
     return claimed;

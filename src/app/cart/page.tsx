@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Trash2, CheckCircle2, ShieldCheck } from "lucide-react";
+import { Minus, Plus, Trash2, CheckCircle2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { getBagItemSignature, useMotionContext } from "@/providers/MotionProvider";
+import type { OrderItemCustomizationSnapshot } from "@/db/schema";
 import { formatINR } from "@/data/products";
 import { TransitionLink } from "@/components/TransitionLink";
+import { CartStringingEditor } from "@/components/CartStringingEditor";
 
 interface CheckoutOptions {
   codEnabled: boolean;
@@ -13,6 +15,17 @@ interface CheckoutOptions {
   freeShippingThresholdPaise: number;
   defaultShippingPaise: number;
   estimatedDays: string;
+}
+
+interface PlacedOrderItem {
+  id: string;
+  sku: string;
+  productName: string;
+  variantLabel: string;
+  quantity: number;
+  unitPricePaise: number;
+  totalPaise: number;
+  customizationJson?: OrderItemCustomizationSnapshot | null;
 }
 
 interface PlacedOrder {
@@ -25,11 +38,13 @@ interface PlacedOrder {
   gstPaise: number;
   shippingPaise: number;
   discountPaise: number;
+  items?: PlacedOrderItem[];
 }
 
 export default function CartCheckoutPage() {
-  const { bagItems, updateBagQuantity, removeFromBag, clearBag } =
+  const { bagItems, updateBagQuantity, replaceBagItem, removeFromBag, clearBag } =
     useMotionContext();
+  const [editingSig, setEditingSig] = useState<string | null>(null);
 
   const [options, setOptions] = useState<CheckoutOptions>({
     codEnabled: true,
@@ -115,6 +130,15 @@ export default function CartCheckoutPage() {
           slug: i.slug,
           sku: i.sku,
           quantity: i.quantity,
+          ...(i.stringing
+            ? {
+                stringing: {
+                  mode: i.stringing.mode,
+                  stringSlug: i.stringing.stringSlug,
+                  stringSku: i.stringing.stringSku,
+                },
+              }
+            : {}),
         })),
       }),
     });
@@ -172,6 +196,7 @@ export default function CartCheckoutPage() {
                   stringing: {
                     mode: i.stringing.mode,
                     stringSlug: i.stringing.stringSlug,
+                    stringSku: i.stringing.stringSku,
                     ...(typeof i.stringing.tensionLbs === "number"
                       ? { tensionLbs: i.stringing.tensionLbs }
                       : {}),
@@ -223,7 +248,10 @@ export default function CartCheckoutPage() {
         setError(json.error || "Gateway webhook failed.");
         return;
       }
-      setPlacedOrder(json.order);
+      setPlacedOrder((prev) => ({
+        ...json.order,
+        items: json.order.items ?? prev?.items,
+      }));
       if (event === "payment.captured") {
         clearBag();
       }
@@ -290,6 +318,37 @@ export default function CartCheckoutPage() {
                 <span>Total Amount</span>
                 <span>{formatINR(Math.round(placedOrder.totalPaise / 100))}</span>
               </div>
+              {placedOrder.items && placedOrder.items.length > 0 && (
+                <div className="pt-2.5 mt-2 border-t border-black/15 space-y-1.5 text-xs">
+                  {placedOrder.items.map((ordItem) => (
+                    <div key={ordItem.id} className="space-y-0.5">
+                      <div className="flex justify-between gap-2">
+                        <span>
+                          {ordItem.productName} ({ordItem.variantLabel}) ×{" "}
+                          {ordItem.quantity}
+                        </span>
+                        <span>
+                          {formatINR(Math.round(ordItem.totalPaise / 100))}
+                        </span>
+                      </div>
+                      {ordItem.customizationJson && (
+                        <div className="text-[11px] text-[#162332]">
+                          Custom stringing: {ordItem.customizationJson.stringName}{" "}
+                          · {ordItem.customizationJson.tensionLbs} lbs · Service{" "}
+                          {ordItem.customizationJson.stringingChargePaise === 0
+                            ? "Free"
+                            : formatINR(
+                                Math.round(
+                                  ordItem.customizationJson.stringingChargePaise /
+                                    100
+                                )
+                              )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {placedOrder.status === "pending_payment" &&
@@ -374,87 +433,146 @@ export default function CartCheckoutPage() {
               </div>
 
               <div className="divide-y divide-black/15 border border-black/15 rounded-2xl overflow-hidden bg-white">
-                {bagItems.map((item, idx) => (
-                  <div
-                    key={getBagItemSignature(item)}
-                    className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      {item.image && (
-                        <TransitionLink
-                          href={`/products/${item.slug}`}
-                          className="w-12 h-14 rounded-lg bg-[#F5F6F8] border border-black/10 p-1.5 flex items-center justify-center shrink-0 overflow-hidden"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.image}
-                            alt={item.name}
-                            className="max-h-[84%] max-w-[84%] object-contain"
-                          />
-                        </TransitionLink>
+                {bagItems.map((item, idx) => {
+                  const sig = getBagItemSignature(item);
+                  const isRacketItem =
+                    item.category === "racquets" ||
+                    item.stringing?.mode === "custom" ||
+                    /\b[2-6]U\b/i.test(item.size);
+                  const isEditingThis = editingSig === sig;
+
+                  return (
+                    <div key={sig} className="p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {item.image && (
+                            <TransitionLink
+                              href={`/products/${item.slug}`}
+                              className="w-12 h-14 rounded-lg bg-[#F5F6F8] border border-black/10 p-1.5 flex items-center justify-center shrink-0 overflow-hidden"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                className="max-h-[84%] max-w-[84%] object-contain"
+                              />
+                            </TransitionLink>
+                          )}
+                          <div className="space-y-0.5 min-w-0">
+                            <span className="type-label text-black/60 block">
+                              {item.brand} {item.sku ? `· ${item.sku}` : ""}
+                            </span>
+                            <h2 className="font-semibold text-[15px] sm:text-base truncate">
+                              {item.name}
+                            </h2>
+                            <p className="text-xs font-mono text-black/70">
+                              {item.colour} · {item.size} · {formatINR(item.price)} each
+                            </p>
+                            {item.stringing && item.stringing.mode === "custom" && (
+                              <div className="mt-1.5 rounded-lg bg-[#F7F8FA] border border-[#111C28]/12 px-2.5 py-1.5 text-[11px] font-mono text-[#111C28] space-y-0.5">
+                                <div>
+                                  Custom stringing:{" "}
+                                  <strong>
+                                    {item.stringing.stringName ?? "String"}
+                                  </strong>
+                                  {item.stringing.tensionLbs
+                                    ? ` · ${item.stringing.tensionLbs} lbs`
+                                    : ""}
+                                </div>
+                                <div className="text-[#475569]">
+                                  Racket{" "}
+                                  {formatINR(
+                                    item.racketPrice ??
+                                      Math.max(
+                                        0,
+                                        item.price -
+                                          (item.stringing.stringPrice ?? 0) -
+                                          (item.stringing.serviceCharge ?? 0)
+                                      )
+                                  )}{" "}
+                                  + String{" "}
+                                  {formatINR(item.stringing.stringPrice ?? 0)} +{" "}
+                                  Service{" "}
+                                  {item.stringing.serviceCharge === 0
+                                    ? "Free"
+                                    : formatINR(item.stringing.serviceCharge ?? 0)}
+                                </div>
+                              </div>
+                            )}
+                            {isRacketItem && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingSig(isEditingThis ? null : sig)
+                                }
+                                className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#162332] hover:underline underline-offset-4 cursor-pointer"
+                              >
+                                <SlidersHorizontal size={11} aria-hidden="true" />
+                                <span>
+                                  {isEditingThis
+                                    ? "Close editor"
+                                    : item.stringing?.mode === "custom"
+                                    ? "Edit customization"
+                                    : "Configure custom stringing"}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                          <div className="flex items-center border border-black rounded-full px-3 py-1.5 gap-3">
+                            <button
+                              type="button"
+                              aria-label="Decrease quantity"
+                              onClick={() =>
+                                updateBagQuantity(idx, item.quantity - 1)
+                              }
+                            >
+                              <Minus size={13} />
+                            </button>
+                            <span className="font-mono text-xs tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Increase quantity"
+                              onClick={() =>
+                                updateBagQuantity(idx, item.quantity + 1)
+                              }
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
+
+                          <span className="font-mono font-semibold tabular-nums min-w-[80px] text-right">
+                            {formatINR(item.price * item.quantity)}
+                          </span>
+
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={() => removeFromBag(idx)}
+                            className="p-2 border border-black/25 hover:border-black"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingThis && (
+                        <CartStringingEditor
+                          item={item}
+                          onSave={(updated) => {
+                            replaceBagItem(idx, updated);
+                            setEditingSig(null);
+                          }}
+                          onCancel={() => setEditingSig(null)}
+                        />
                       )}
-                      <div className="space-y-0.5 min-w-0">
-                        <span className="type-label text-black/60 block">
-                          {item.brand} {item.sku ? `· ${item.sku}` : ""}
-                        </span>
-                        <h2 className="font-semibold text-[15px] sm:text-base truncate">
-                          {item.name}
-                        </h2>
-                        <p className="text-xs font-mono text-black/70">
-                          {item.colour} · {item.size} · {formatINR(item.price)} each
-                        </p>
-                        {item.stringing && item.stringing.mode === "custom" && (
-                          <p className="text-[11px] font-mono text-black/80 bg-black/[0.04] inline-block px-2.5 py-1 border border-black/15 mt-1">
-                            Custom Stringing:{" "}
-                            {item.stringing.stringName ?? "String"}
-                            {item.stringing.tensionLbs
-                              ? ` · ${item.stringing.tensionLbs} lbs`
-                              : ""}
-                          </p>
-                        )}
-                      </div>
                     </div>
-
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center border border-black rounded-full px-3 py-1.5 gap-3">
-                        <button
-                          type="button"
-                          aria-label="Decrease quantity"
-                          onClick={() =>
-                            updateBagQuantity(idx, item.quantity - 1)
-                          }
-                        >
-                          <Minus size={13} />
-                        </button>
-                        <span className="font-mono text-xs tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="Increase quantity"
-                          onClick={() =>
-                            updateBagQuantity(idx, item.quantity + 1)
-                          }
-                        >
-                          <Plus size={13} />
-                        </button>
-                      </div>
-
-                      <span className="font-mono font-semibold tabular-nums min-w-[80px] text-right">
-                        {formatINR(item.price * item.quantity)}
-                      </span>
-
-                      <button
-                        type="button"
-                        aria-label={`Remove ${item.name}`}
-                        onClick={() => removeFromBag(idx)}
-                        className="p-2 border border-black/25 hover:border-black"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Coupon Box */}

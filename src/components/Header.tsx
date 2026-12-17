@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
@@ -31,6 +31,31 @@ import { HeaderSearch } from "@/components/HeaderSearch";
 import { Magnet } from "@/components/reactbits/Magnet";
 
 type MegaKey = MegaMenuKey | null;
+
+function HeaderSearchUrlSync({
+  pathname,
+  onSyncQuery,
+}: {
+  pathname: string | null;
+  onSyncQuery: (query: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const urlQuery = pathname === "/search" ? searchParams.get("q") ?? "" : null;
+  const prevSyncedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (urlQuery === null) {
+      prevSyncedRef.current = null;
+      return;
+    }
+    if (prevSyncedRef.current !== urlQuery) {
+      prevSyncedRef.current = urlQuery;
+      onSyncQuery(urlQuery);
+    }
+  }, [onSyncQuery, urlQuery]);
+
+  return null;
+}
 
 export function Header() {
   const pathname = usePathname();
@@ -72,6 +97,10 @@ export function Header() {
 
   const searchOpen = activeSearchVariant !== null;
   const isDark = headerTheme === "dark";
+
+  const handleSyncSearchTerm = useCallback((nextQuery: string) => {
+    setSearchTerm(nextQuery);
+  }, []);
 
   useEffect(() => {
     searchOpenRef.current = searchOpen;
@@ -503,6 +532,12 @@ export function Header() {
         isCompact ? "top-2 sm:top-2.5" : "top-2.5 sm:top-3.5"
       }`}
     >
+      <Suspense fallback={null}>
+        <HeaderSearchUrlSync
+          pathname={pathname}
+          onSyncQuery={handleSyncSearchTerm}
+        />
+      </Suspense>
       {/* Floating Rounded Translucent Capsule Navbar (Two-row at top -> Compact Single-row Sticky on scroll) */}
       <div
         className={`pointer-events-auto mx-auto w-[97%] min-[375px]:w-[95%] sm:w-[94%] backdrop-blur-xl ${stickyMotionClass} ${
@@ -768,10 +803,12 @@ export function Header() {
             const isMega = megaKey !== null;
             const isOpen = isMega && activeMega === megaKey;
             const hasQuery = item.href.includes("?");
-            const isActive = hasQuery
-              ? false
-              : pathname === item.href ||
-                Boolean(pathname?.startsWith(`${item.href}/`));
+            const isSearchRoute = item.href === "/search";
+            const isActive =
+              hasQuery || isSearchRoute
+                ? false
+                : pathname === item.href ||
+                  Boolean(pathname?.startsWith(`${item.href}/`));
             const triggerClasses = `inline-flex items-center gap-0.5 xl:gap-1 px-1.5 lg:px-2 xl:px-2.5 py-1.5 rounded-full text-[10.5px] lg:text-[12px] xl:text-[13px] font-medium uppercase tracking-[0.02em] xl:tracking-[0.03em] leading-none whitespace-nowrap transition-colors duration-200 cursor-pointer ${
               isOpen || isActive
                 ? isDark

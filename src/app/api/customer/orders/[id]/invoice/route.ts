@@ -61,16 +61,25 @@ export async function GET(
   const invoiceNumber = order.billingInvoiceNumber ?? order.orderNumber;
 
   const itemRowsHtml = items
-    .map(
-      (i) => `
+    .map((i) => {
+      const customNote = i.customizationJson
+        ? `<br><small style="color:#334155;">Custom stringing: ${escapeHtml(
+            i.customizationJson.stringName
+          )} · ${i.customizationJson.tensionLbs} lbs (Service ${
+            i.customizationJson.stringingChargePaise === 0
+              ? "Free"
+              : escapeHtml(formatRsPaise(i.customizationJson.stringingChargePaise))
+          })</small>`
+        : "";
+      return `
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #ddd;">${escapeHtml(i.productName)}<br><small style="color:#555;">${escapeHtml(i.variantLabel)} · SKU ${escapeHtml(i.sku)}</small></td>
+        <td style="padding:10px;border-bottom:1px solid #ddd;">${escapeHtml(i.productName)}<br><small style="color:#555;">${escapeHtml(i.variantLabel)} · SKU ${escapeHtml(i.sku)}</small>${customNote}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;font-family:monospace;">${escapeHtml(i.hsnCode)}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;">${i.quantity}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;">${escapeHtml(formatRsPaise(i.gstPaise))}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;font-weight:600;">${escapeHtml(formatRsPaise(i.totalPaise))}</td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
 
   const html = `<!doctype html>

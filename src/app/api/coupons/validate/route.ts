@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { validateCouponForOrder } from "@/lib/coupons";
+import { resolveStoreStringingConfig } from "@/lib/server/stringing";
 
 const ValidateSchema = z.object({
   code: z.string().trim().min(1),
@@ -13,6 +14,13 @@ const ValidateSchema = z.object({
         slug: z.string().trim().min(1),
         sku: z.string().trim().optional(),
         quantity: z.number().int().min(1).max(20),
+        stringing: z
+          .object({
+            mode: z.enum(["standard", "custom"]),
+            stringSlug: z.string().trim().optional(),
+            stringSku: z.string().trim().optional(),
+          })
+          .optional(),
       })
     )
     .min(1),
@@ -30,6 +38,13 @@ export async function POST(request: NextRequest) {
 
   await ensureDbReady();
   const db = getDb();
+
+  const [settings] = await db
+    .select()
+    .from(schema.storeSettings)
+    .where(eq(schema.storeSettings.id, 1))
+    .limit(1);
+  const storeCfg = resolveStoreStringingConfig(settings);
 
   let subtotalPaise = 0;
   const categories: string[] = [];
@@ -67,6 +82,31 @@ export async function POST(request: NextRequest) {
         category = prod.category;
       }
     }
+
+    if (
+      item.stringing?.mode === "custom" &&
+      storeCfg.serviceAvailable &&
+      storeCfg.chargePaise !== null
+    ) {
+      let strPrice = 0;
+      if (item.stringing.stringSku) {
+        const [sv] = await db
+          .select()
+          .from(schema.productVariants)
+          .where(eq(schema.productVariants.sku, item.stringing.stringSku))
+          .limit(1);
+        if (sv) strPrice = sv.pricePaise;
+      } else if (item.stringing.stringSlug) {
+        const [sp] = await db
+          .select()
+          .from(schema.products)
+          .where(eq(schema.products.slug, item.stringing.stringSlug))
+          .limit(1);
+        if (sp) strPrice = sp.pricePaise;
+      }
+      pricePaise += strPrice + storeCfg.chargePaise;
+    }
+
     const lineTotalPaise = pricePaise * item.quantity;
     subtotalPaise += lineTotalPaise;
     if (category) {

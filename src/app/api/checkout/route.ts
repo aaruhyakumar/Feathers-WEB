@@ -3,12 +3,17 @@ import { and, eq, sql } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
+import type { OrderItemCustomizationSnapshot } from "@/db/schema";
 import { ensureDbReady } from "@/db/bootstrap";
 import { recordAuditLog } from "@/lib/audit";
 import { validateCouponForOrder } from "@/lib/coupons";
 import { queueNotification } from "@/lib/notifications";
 import { getWebhookSecret } from "@/lib/server/secret";
 import { requireCustomerUser } from "@/lib/customerAuth";
+import {
+  reserveVariantAtomic,
+  validateCustomStringingForCheckoutItem,
+} from "@/lib/server/stringing";
 
 const CheckoutSchema = z.object({
   idempotencyKey: z.string().trim().min(6).max(128).optional(),
@@ -39,7 +44,8 @@ const CheckoutSchema = z.object({
           .object({
             mode: z.enum(["standard", "custom"]),
             stringSlug: z.string().trim().optional(),
-            tensionLbs: z.number().int().min(16).max(35).optional(),
+            stringSku: z.string().trim().optional(),
+            tensionLbs: z.number().int().min(10).max(40).optional(),
           })
           .optional(),
       })
@@ -123,9 +129,31 @@ export async function POST(request: NextRequest) {
     variant: typeof schema.productVariants.$inferSelect;
     product: typeof schema.products.$inferSelect;
     quantity: number;
+    unitPricePaise: number;
     lineTotalPaise: number;
     lineGstPaise: number;
+    customization: OrderItemCustomizationSnapshot | null;
+    stringVariant: typeof schema.productVariants.$inferSelect | null;
   }> = [];
+
+  const variantDemand = new Map<
+    string,
+    { label: string; available: number; needed: number }
+  >();
+
+  const registerDemand = (
+    v: typeof schema.productVariants.$inferSelect,
+    label: string,
+    qty: number
+  ) => {
+    const avail = Math.max(0, v.onlineAllocation - v.safetyBuffer - v.reservedStock);
+    const existing = variantDemand.get(v.id);
+    if (existing) {
+      existing.needed += qty;
+    } else {
+      variantDemand.set(v.id, { label, available: avail, needed: qty });
+    }
+  };
 
   for (const reqItem of data.items) {
     let variant: typeof schema.productVariants.$inferSelect | undefined;
@@ -178,30 +206,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (reqItem.stringing?.mode === "custom") {
-      return NextResponse.json(
-        {
-          error:
-            "Custom pre-stringing service is not currently enabled on the store backend. Order the Standard Racket and string pack separately.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const availableOnline = Math.max(
-      0,
-      variant.onlineAllocation - variant.safetyBuffer - variant.reservedStock
+    registerDemand(
+      variant,
+      `${product.name} (${variant.title})`,
+      reqItem.quantity
     );
-    if (availableOnline < reqItem.quantity) {
-      return NextResponse.json(
-        {
-          error: `Insufficient stock for ${product.name} (${variant.title}). Available: ${availableOnline}.`,
-        },
-        { status: 409 }
+
+    let unitPricePaise = variant.pricePaise;
+    let customization: OrderItemCustomizationSnapshot | null = null;
+    let stringVariant: typeof schema.productVariants.$inferSelect | null = null;
+
+    if (reqItem.stringing?.mode === "custom") {
+      const validated = await validateCustomStringingForCheckoutItem({
+        db,
+        settings,
+        racketProduct: product,
+        racketVariant: variant,
+        stringSlug: reqItem.stringing.stringSlug,
+        stringSku: reqItem.stringing.stringSku,
+        tensionLbs: reqItem.stringing.tensionLbs,
+        quantity: reqItem.quantity,
+      });
+
+      if (!validated.ok) {
+        return NextResponse.json(
+          { error: validated.error },
+          { status: validated.status }
+        );
+      }
+
+      unitPricePaise = validated.unitPricePaise;
+      customization = validated.snapshot;
+      stringVariant = validated.stringVariant;
+      registerDemand(
+        validated.stringVariant,
+        validated.stringProduct.name,
+        reqItem.quantity
       );
     }
 
-    const lineTotalPaise = variant.pricePaise * reqItem.quantity;
+    const lineTotalPaise = unitPricePaise * reqItem.quantity;
     const lineGstPaise = Math.round(
       (lineTotalPaise * product.gstRateBps) / (10000 + product.gstRateBps)
     );
@@ -214,9 +258,23 @@ export async function POST(request: NextRequest) {
       variant,
       product,
       quantity: reqItem.quantity,
+      unitPricePaise,
       lineTotalPaise,
       lineGstPaise,
+      customization,
+      stringVariant,
     });
+  }
+
+  for (const check of variantDemand.values()) {
+    if (check.available < check.needed) {
+      return NextResponse.json(
+        {
+          error: `Insufficient stock for ${check.label}. Available: ${check.available}.`,
+        },
+        { status: 409 }
+      );
+    }
   }
 
   let discountPaise = 0;
@@ -282,28 +340,30 @@ export async function POST(request: NextRequest) {
       ? "manual_pending"
       : "pending";
 
-  let createdOrder: typeof schema.orders.$inferSelect;
+  let createdResult: {
+    order: typeof schema.orders.$inferSelect;
+    items: Array<typeof schema.orderItems.$inferSelect>;
+  };
   try {
-    createdOrder = await db.transaction(async (tx) => {
+    createdResult = await db.transaction(async (tx) => {
       for (const item of resolvedItems) {
-        const updatedRows = await tx
-          .update(schema.productVariants)
-          .set({
-            reservedStock: sql`${schema.productVariants.reservedStock} + ${item.quantity}`,
-            inStock: sql`(${schema.productVariants.onlineAllocation} - ${schema.productVariants.safetyBuffer} - (${schema.productVariants.reservedStock} + ${item.quantity})) > 0`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(schema.productVariants.id, item.variant.id),
-              sql`(${schema.productVariants.onlineAllocation} - ${schema.productVariants.safetyBuffer} - ${schema.productVariants.reservedStock}) >= ${item.quantity}`
-            )
-          )
-          .returning({ id: schema.productVariants.id });
+        await reserveVariantAtomic(
+          tx,
+          item.variant.id,
+          item.quantity,
+          orderNumber,
+          `Reserved for ${reservationMinutes}m during checkout`,
+          `${item.product.name} (${item.variant.title})`
+        );
 
-        if (updatedRows.length === 0) {
-          throw new Error(
-            `CONFLICT:Just sold out: ${item.product.name} (${item.variant.title}) was claimed by another shopper.`
+        if (item.stringVariant && item.customization) {
+          await reserveVariantAtomic(
+            tx,
+            item.stringVariant.id,
+            item.quantity,
+            orderNumber,
+            `Reserved custom stringing (${item.customization.tensionLbs} lbs) for ${item.product.name}`,
+            item.customization.stringName
           );
         }
       }
@@ -348,31 +408,29 @@ export async function POST(request: NextRequest) {
         })
         .returning();
 
+      const insertedItems: Array<typeof schema.orderItems.$inferSelect> = [];
       for (const item of resolvedItems) {
-        await tx.insert(schema.orderItems).values({
-          orderId: insertedOrder.id,
-          variantId: item.variant.id,
-          sku: item.variant.sku,
-          productName: item.product.name,
-          variantLabel: item.variant.title,
-          hsnCode: item.product.hsnCode,
-          gstRateBps: item.product.gstRateBps,
-          quantity: item.quantity,
-          unitPricePaise: item.variant.pricePaise,
-          gstPaise: item.lineGstPaise,
-          totalPaise: item.lineTotalPaise,
-        });
-
-        await tx.insert(schema.stockMovements).values({
-          variantId: item.variant.id,
-          delta: -item.quantity,
-          reason: "checkout_reserve",
-          referenceId: insertedOrder.orderNumber,
-          note: `Reserved for ${reservationMinutes}m during checkout`,
-        });
+        const [insertedItem] = await tx
+          .insert(schema.orderItems)
+          .values({
+            orderId: insertedOrder.id,
+            variantId: item.variant.id,
+            sku: item.variant.sku,
+            productName: item.product.name,
+            variantLabel: item.variant.title,
+            hsnCode: item.product.hsnCode,
+            gstRateBps: item.product.gstRateBps,
+            quantity: item.quantity,
+            unitPricePaise: item.unitPricePaise,
+            gstPaise: item.lineGstPaise,
+            totalPaise: item.lineTotalPaise,
+            customizationJson: item.customization,
+          })
+          .returning();
+        insertedItems.push(insertedItem);
       }
 
-      return insertedOrder;
+      return { order: insertedOrder, items: insertedItems };
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Checkout failed.";
@@ -381,6 +439,8 @@ export async function POST(request: NextRequest) {
     }
     throw err;
   }
+
+  const createdOrder = createdResult.order;
 
   await queueNotification({
     orderId: createdOrder.id,
@@ -408,7 +468,10 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json(
     {
-      order: createdOrder,
+      order: {
+        ...createdOrder,
+        items: createdResult.items,
+      },
       gatewayOrderId: `gw_${createdOrder.orderNumber}`,
     },
     { status: 201 }

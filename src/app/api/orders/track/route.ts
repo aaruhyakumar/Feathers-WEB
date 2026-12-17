@@ -80,6 +80,7 @@ export async function GET(request: NextRequest) {
         quantity: i.quantity,
         unitPricePaise: i.unitPricePaise,
         totalPaise: i.totalPaise,
+        customization: i.customizationJson ?? null,
       })),
       returns: returns.map((r) => ({
         id: r.id,

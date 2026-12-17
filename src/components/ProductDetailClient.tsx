@@ -357,16 +357,44 @@ export function ProductDetailClient({ product }: { product: Product }) {
     setActionError(null);
     if (goToCart) setBuyingNow(true);
 
+    const maxByString =
+      product.category === "racquets" &&
+      stringingSelection.mode === "custom" &&
+      stringingSelection.canPurchaseCustom &&
+      stringingSelection.selectedString
+        ? Math.min(
+            maxAllowedQty,
+            Math.max(1, stringingSelection.selectedString.availableOnline)
+          )
+        : maxAllowedQty;
+
+    if (
+      product.category === "racquets" &&
+      stringingSelection.mode === "custom" &&
+      stringingSelection.canPurchaseCustom &&
+      stringingSelection.selectedString &&
+      quantity > stringingSelection.selectedString.availableOnline
+    ) {
+      setQuantity(Math.max(1, stringingSelection.selectedString.availableOnline));
+      setActionError(
+        `Only ${stringingSelection.selectedString.availableOnline} unit(s) of ${stringingSelection.selectedString.name} available.`
+      );
+      return;
+    }
+
     addToBag({
       slug: product.slug,
+      variantId: activeVariant?.id,
       sku: activeVariant?.sku,
+      category: product.category,
       name: product.name,
       brand: product.brand,
       price: effectivePriceInr,
+      racketPrice: priceInr,
       image: galleryImages[0] || product.front || "",
       size: selectedSize || "Standard",
       colour: selectedColour,
-      quantity,
+      quantity: Math.min(quantity, maxByString),
       ...(product.category === "racquets" &&
       stringingSelection.mode === "custom" &&
       stringingSelection.canPurchaseCustom &&
@@ -375,6 +403,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             stringing: {
               mode: "custom",
               stringSlug: stringingSelection.selectedString.slug,
+              stringVariantId: stringingSelection.selectedString.variantId,
               stringSku: stringingSelection.selectedString.sku,
               stringName: stringingSelection.selectedString.name,
               stringGauge: stringingSelection.selectedString.thickness,
@@ -677,7 +706,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <div className="pt-1 space-y-1">
               <div className="flex items-baseline flex-wrap gap-2.5">
                 <span className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] text-[#111C28] tabular-nums leading-none">
-                  {formatINR(effectivePriceInr)}
+                  {formatINR(priceInr)}
                 </span>
                 {compareAtInr && (
                   <span className="text-[15px] text-[#64748B] line-through tabular-nums leading-none">
@@ -851,8 +880,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
               key={product.slug}
               product={product}
               racketPriceInr={priceInr}
+              quantity={quantity}
               selectedColour={selectedColour}
               selectedSize={selectedSize || "Select option"}
+              variantSupportsStringing={inStockForSelection}
               onChange={handleStringingChange}
             />
           )}

@@ -25,6 +25,7 @@ export type TransitionPhase = "idle" | "entering" | "holding" | "exiting";
 export interface BagStringingConfig {
   mode: "standard" | "custom";
   stringSlug?: string;
+  stringVariantId?: string;
   stringSku?: string;
   stringName?: string;
   stringGauge?: string;
@@ -35,10 +36,13 @@ export interface BagStringingConfig {
 
 export interface BagItemInput {
   slug: string;
+  variantId?: string;
   sku?: string;
+  category?: string;
   name: string;
   brand: string;
   price: number;
+  racketPrice?: number;
   image: string;
   size: string;
   colour: string;
@@ -81,11 +85,15 @@ interface MotionContextValue {
   bagItems: BagItemInput[];
   addToBag: (item: BagItemInput) => void;
   updateBagQuantity: (index: number, quantity: number) => void;
+  replaceBagItem: (index: number, nextItem: BagItemInput) => void;
   removeFromBag: (index: number) => void;
   clearBag: () => void;
   wishlistCount: number;
   wishlistSlugs: string[];
+  wishlistSyncError: string | null;
+  clearWishlistSyncError: () => void;
   toggleWishlist: (slug: string) => void;
+  restoreWishlistSlug: (slug: string) => Promise<boolean>;
   recentlyViewedSlugs: string[];
   recordProductView: (slug: string) => void;
   customerUser: CustomerSessionSummary | null;
@@ -137,6 +145,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const [bagItems, setBagItems] = useState<BagItemInput[]>([]);
   const bagHydratedRef = useRef(false);
   const [wishlistSlugs, setWishlistSlugs] = useState<string[]>([]);
+  const [wishlistSyncError, setWishlistSyncError] = useState<string | null>(
+    null
+  );
   const wishlistHydratedRef = useRef(false);
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>([]);
   const recentHydratedRef = useRef(false);
@@ -202,6 +213,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
             const mergeJson = await mergeRes.json();
             if (Array.isArray(mergeJson?.slugs)) {
               setWishlistSlugs(mergeJson.slugs);
+              try {
+                window.localStorage.removeItem("feathers_wishlist_v1");
+              } catch {}
             }
           }
         }
@@ -225,8 +239,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [bagItems]);
 
+  // Persist wishlist locally ONLY for unauthenticated guest sessions to preserve cross-account isolation
   useEffect(() => {
-    if (!wishlistHydratedRef.current) return;
+    if (!wishlistHydratedRef.current || !customerAuthLoaded || customerUser) {
+      return;
+    }
     try {
       window.localStorage.setItem(
         "feathers_wishlist_v1",
@@ -235,7 +252,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage quota errors
     }
-  }, [wishlistSlugs]);
+  }, [wishlistSlugs, customerAuthLoaded, customerUser]);
 
   useEffect(() => {
     if (!recentHydratedRef.current) return;
@@ -251,11 +268,57 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
   const wishlistCount = wishlistSlugs.length;
 
+  const clearWishlistSyncError = useCallback(() => {
+    setWishlistSyncError(null);
+  }, []);
+
+  const syncWishlistMutation = useCallback(
+    async (
+      slug: string,
+      action: "add" | "remove",
+      snapshot: string[]
+    ): Promise<boolean> => {
+      try {
+        const res =
+          action === "remove"
+            ? await fetch(
+                `/api/customer/wishlist?slug=${encodeURIComponent(slug)}`,
+                { method: "DELETE" }
+              )
+            : await fetch("/api/customer/wishlist", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ slug }),
+              });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        if (Array.isArray(json?.slugs)) {
+          setWishlistSlugs(json.slugs);
+        }
+        setWishlistSyncError(null);
+        return true;
+      } catch {
+        setWishlistSlugs(snapshot);
+        setWishlistSyncError(
+          action === "remove"
+            ? "Could not remove item from your account wishlist. Your saved item has been restored."
+            : "Could not save item to your account wishlist. Please try again."
+        );
+        return false;
+      }
+    },
+    []
+  );
+
   const toggleWishlist = useCallback(
     (slug: string) => {
       const trimmed = slug.trim();
       if (!trimmed) return;
-      const isAlreadySaved = wishlistSlugs.includes(trimmed);
+      const prevSnapshot = wishlistSlugs;
+      const isAlreadySaved = prevSnapshot.includes(trimmed);
+      setWishlistSyncError(null);
 
       setWishlistSlugs((prev) =>
         isAlreadySaved
@@ -264,31 +327,31 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (customerUser) {
-        if (isAlreadySaved) {
-          fetch(
-            `/api/customer/wishlist?slug=${encodeURIComponent(trimmed)}`,
-            { method: "DELETE" }
-          )
-            .then((r) => (r.ok ? r.json() : null))
-            .then((j) => {
-              if (Array.isArray(j?.slugs)) setWishlistSlugs(j.slugs);
-            })
-            .catch(() => {});
-        } else {
-          fetch("/api/customer/wishlist", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slug: trimmed }),
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((j) => {
-              if (Array.isArray(j?.slugs)) setWishlistSlugs(j.slugs);
-            })
-            .catch(() => {});
-        }
+        void syncWishlistMutation(
+          trimmed,
+          isAlreadySaved ? "remove" : "add",
+          prevSnapshot
+        );
       }
     },
-    [wishlistSlugs, customerUser]
+    [wishlistSlugs, customerUser, syncWishlistMutation]
+  );
+
+  const restoreWishlistSlug = useCallback(
+    async (slug: string): Promise<boolean> => {
+      const trimmed = slug.trim();
+      if (!trimmed) return false;
+      const prevSnapshot = wishlistSlugs;
+      setWishlistSyncError(null);
+      if (!prevSnapshot.includes(trimmed)) {
+        setWishlistSlugs((prev) => Array.from(new Set([trimmed, ...prev])));
+      }
+      if (customerUser) {
+        return syncWishlistMutation(trimmed, "add", prevSnapshot);
+      }
+      return true;
+    },
+    [wishlistSlugs, customerUser, syncWishlistMutation]
   );
 
   const recordProductView = useCallback((slug: string) => {
@@ -307,11 +370,24 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     ) => {
       setCustomerUser(user);
       setCustomerAuthLoaded(true);
+      setWishlistSyncError(null);
       if (user === null) {
-        // Clear account-synced wishlist from local state upon explicit logout
+        // Clear account-synced wishlist and guest keys on explicit logout for cross-account isolation
         setWishlistSlugs([]);
-      } else if (Array.isArray(mergedWishlistSlugs)) {
-        setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
+        try {
+          window.localStorage.removeItem("feathers_wishlist_v1");
+          window.localStorage.removeItem("feathers_guest_wishlist_collections_v1");
+          window.localStorage.removeItem("feathers_guest_wishlist_meta_v1");
+        } catch {}
+      } else {
+        if (Array.isArray(mergedWishlistSlugs)) {
+          setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
+        }
+        try {
+          window.localStorage.removeItem("feathers_wishlist_v1");
+          window.localStorage.removeItem("feathers_guest_wishlist_collections_v1");
+          window.localStorage.removeItem("feathers_guest_wishlist_meta_v1");
+        } catch {}
       }
     },
     []
@@ -353,6 +429,27 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
   const removeFromBag = useCallback((index: number) => {
     setBagItems((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const replaceBagItem = useCallback((index: number, nextItem: BagItemInput) => {
+    setBagItems((prev) => {
+      if (index < 0 || index >= prev.length) return prev;
+      const nextSig = getBagItemSignature(nextItem);
+      const mergeIdx = prev.findIndex(
+        (existing, idx) => idx !== index && getBagItemSignature(existing) === nextSig
+      );
+      if (mergeIdx >= 0) {
+        const merged = prev.map((existing, idx) =>
+          idx === mergeIdx
+            ? { ...nextItem, quantity: existing.quantity + nextItem.quantity }
+            : existing
+        );
+        return merged.filter((_, idx) => idx !== index);
+      }
+      const next = [...prev];
+      next[index] = nextItem;
+      return next;
+    });
   }, []);
 
   const clearBag = useCallback(() => {
@@ -691,11 +788,15 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       bagItems,
       addToBag,
       updateBagQuantity,
+      replaceBagItem,
       removeFromBag,
       clearBag,
       wishlistCount,
       wishlistSlugs,
+      wishlistSyncError,
+      clearWishlistSyncError,
       toggleWishlist,
+      restoreWishlistSlug,
       recentlyViewedSlugs,
       recordProductView,
       customerUser,
@@ -718,11 +819,15 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       bagItems,
       addToBag,
       updateBagQuantity,
+      replaceBagItem,
       removeFromBag,
       clearBag,
       wishlistCount,
       wishlistSlugs,
+      wishlistSyncError,
+      clearWishlistSyncError,
       toggleWishlist,
+      restoreWishlistSlug,
       recentlyViewedSlugs,
       recordProductView,
       customerUser,
