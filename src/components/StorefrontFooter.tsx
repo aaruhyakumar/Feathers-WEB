@@ -85,10 +85,10 @@ function FooterInner() {
       className="bg-[var(--brand-dark-bg)] text-white border-t border-white/10 pt-10 pb-7 sm:pt-12 sm:pb-8"
     >
       <div className="site-container">
-        {/* Top Main Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 pb-8">
+        {/* Top Main Grid: 1-col mobile accordions, balanced 2-row grid on tablet, 5-column horizontal layout on desktop */}
+        <div className="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-6 lg:gap-8 pb-8">
           {/* Brand Wordmark & Tagline */}
-          <div className="md:col-span-3 flex flex-col justify-between gap-4 pb-4 md:pb-0 border-b border-white/10 md:border-b-0">
+          <div className="md:col-span-3 md:order-1 lg:order-none lg:col-span-3 flex flex-col justify-between gap-4 pb-4 md:pb-2 lg:pb-0 border-b border-white/10 lg:border-b-0 min-w-0">
             <div className="space-y-2">
               <TransitionLink
                 href="/"
@@ -115,7 +115,7 @@ function FooterInner() {
             return (
               <div
                 key={group.id}
-                className="md:col-span-2 border-b border-white/10 md:border-b-0 pb-3 md:pb-0"
+                className="md:col-span-2 md:order-3 lg:order-none lg:col-span-2 border-b border-white/10 md:border-b-0 pb-3 md:pb-0 min-w-0"
               >
                 {/* Mobile Accordion Trigger */}
                 <button
@@ -162,7 +162,7 @@ function FooterInner() {
           })}
 
           {/* Contact Us Column */}
-          <div className="md:col-span-3">
+          <div className="md:col-span-3 md:order-2 lg:order-none lg:col-span-3 pb-1 md:pb-2 lg:pb-0 border-b border-white/10 lg:border-b-0 md:border-b min-w-0">
             <button
               type="button"
               onClick={() => toggleMobileSection("contact")}
@@ -191,7 +191,7 @@ function FooterInner() {
             >
               <a
                 href="mailto:support@feathersbadminton.in"
-                className="flex items-center gap-2 hover:text-white transition-colors max-[359px]:whitespace-normal max-[359px]:break-all whitespace-nowrap"
+                className="flex items-center gap-2 hover:text-white transition-colors break-words min-w-0"
               >
                 <Mail size={14} className="shrink-0 text-white/60" />
                 <span>support@feathersbadminton.in</span>
@@ -249,20 +249,6 @@ function FooterInner() {
               className="hover:text-white transition-colors"
             >
               Terms of Service
-            </TransitionLink>
-            <TransitionLink
-              href="/policies/shipping"
-              prefetch={false}
-              className="hover:text-white transition-colors"
-            >
-              Shipping
-            </TransitionLink>
-            <TransitionLink
-              href="/policies/returns"
-              prefetch={false}
-              className="hover:text-white transition-colors"
-            >
-              Returns &amp; Refunds
             </TransitionLink>
           </div>
         </div>

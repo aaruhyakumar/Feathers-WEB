@@ -44,7 +44,7 @@ const LIFESTYLE_CARDS: LifestyleCard[] = [
   },
   {
     id: "apparel",
-    title: "Play in Comfort.",
+    title: "Play in Comfort",
     description:
       "Stay cool, dry, and quick on your feet from warm-up rallies to deciding match points.",
     ctaLabel: "Shop Apparel",

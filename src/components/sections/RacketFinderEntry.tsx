@@ -211,8 +211,8 @@ export function RacketFinderEntry() {
                   : inactiveIndex === 0
                   ? -16
                   : 8;
-                const targetScale = isActive ? 1.12 : 0.78;
-                const targetY = isActive ? -8 : 18;
+                const targetScale = isActive ? 1.06 : 0.76;
+                const targetY = isActive ? 6 : 24;
 
                 return (
                   <motion.button
@@ -259,7 +259,7 @@ export function RacketFinderEntry() {
                     style={{ zIndex: isActive ? 20 : 10 }}
                     className="absolute flex items-center justify-center cursor-pointer focus:outline-none"
                   >
-                    <div className="relative h-[305px] sm:h-[385px] lg:h-[435px] w-[190px] sm:w-[240px] flex items-center justify-center">
+                    <div className="relative h-[290px] sm:h-[355px] lg:h-[390px] w-[190px] sm:w-[235px] flex items-center justify-center">
                       <Image
                         src={assetUrl(product.front)}
                         alt={`${product.brand} ${product.name} badminton racket`}
