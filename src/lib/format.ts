@@ -1,6 +1,26 @@
 import { format } from "date-fns";
 
 /**
+ * Formats integer paise in Indian rupee format: ₹1,23,456.00
+ */
+export function formatInr(paise: number): string {
+  const rupees = paise / 100;
+  const formatted = rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `₹${formatted}`;
+}
+
+/**
+ * Compact Indian rupee format without trailing .00: ₹1,23,456
+ */
+export function formatInrWhole(paise: number): string {
+  const rupees = Math.round(paise / 100);
+  return `₹${rupees.toLocaleString("en-IN")}`;
+}
+
+/**
  * Formats integer paise in Indian rupee format: Rs 1,23,456.00
  */
 export function formatRs(paise: number): string {

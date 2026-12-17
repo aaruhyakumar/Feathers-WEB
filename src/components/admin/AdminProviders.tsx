@@ -19,6 +19,7 @@ import {
 import { getAdminApiClient } from "@/lib/api/client";
 import type { User } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
+import { ToastProvider } from "./ToastProvider";
 
 interface AdminAuthContextValue {
   user: User | null;
@@ -26,8 +27,6 @@ interface AdminAuthContextValue {
   isLoading: boolean;
   refetchSession: () => Promise<void>;
   logout: () => Promise<void>;
-  theme: "light" | "dark";
-  toggleTheme: () => void;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
@@ -45,7 +44,6 @@ function AdminSessionManager({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const api = useMemo(() => getAdminApiClient(), []);
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [timeoutWarning, setTimeoutWarning] = useState(false);
   const lastActivityRef = useRef<number>(0);
 
@@ -103,10 +101,6 @@ function AdminSessionManager({ children }: { children: React.ReactNode }) {
     };
   }, [isLoginPage, logout, user]);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
-  }, []);
-
   const value = useMemo<AdminAuthContextValue>(
     () => ({
       user,
@@ -116,20 +110,18 @@ function AdminSessionManager({ children }: { children: React.ReactNode }) {
         await refetch();
       },
       logout,
-      theme,
-      toggleTheme,
     }),
-    [isLoading, logout, permissions, refetch, theme, toggleTheme, user]
+    [isLoading, logout, permissions, refetch, user]
   );
 
   return (
     <AdminAuthContext.Provider value={value}>
-      <div className="admin-root min-h-screen" data-admin-theme={theme}>
+      <div className="admin-root min-h-screen">
         {timeoutWarning && user && !isLoginPage && (
           <div
             role="alertdialog"
             aria-label="Session timeout warning"
-            className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-[#D97706] bg-[var(--admin-card)] p-4 shadow-xl space-y-3"
+            className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-[var(--admin-amber-border)] bg-[var(--admin-card)] p-4 shadow-lg space-y-3"
           >
             <div className="text-sm font-semibold text-[var(--admin-text)]">
               Session Expiring Soon
@@ -177,7 +169,9 @@ export function AdminProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AdminSessionManager>{children}</AdminSessionManager>
+      <ToastProvider>
+        <AdminSessionManager>{children}</AdminSessionManager>
+      </ToastProvider>
     </QueryClientProvider>
   );
 }

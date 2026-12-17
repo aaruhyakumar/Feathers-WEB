@@ -1,54 +1,150 @@
-/* Feathers Badminton Admin Console Design Tokens */
+/* Feathers Badminton Admin — Midnight & Citrus Design System */
 .admin-root {
-  --admin-sidebar: #111111;
-  --admin-sidebar-muted: #9ca3af;
-  --admin-sidebar-border: #242426;
-  --admin-bg: #f4f5f7;
-  --admin-card: #ffffff;
-  --admin-card-subtle: #f9fafb;
-  --admin-border: #e6e8ec;
-  --admin-text: #111111;
-  --admin-muted: #5b6068;
-  --admin-accent: #ffd60a;
-  --admin-accent-fg: #111111;
-  --admin-green: #16a34a;
-  --admin-amber: #d97706;
-  --admin-red: #dc2626;
-  --admin-blue: #2563eb;
-  --admin-grey: #6b7280;
+  /* Primary Brand & Analytics Palette */
+  --admin-midnight: #161b19;
+  --admin-porcelain: #f8f9f5;
+  --admin-citrus: #d4ed91;
+  --admin-citrus-hover: #c5e276;
+  --admin-periwinkle: #c5d6fa;
+  --admin-seafoam: #b8e0d2;
+  --admin-apricot: #f6d4ae;
+  --admin-coral: #f4c5c5;
+  --admin-lavender: #dcd1f5;
+  --admin-white: #ffffff;
 
-  font-family: var(--font-inter), "Inter", system-ui, sans-serif;
+  /* Supporting Neutral Tokens (Light Mode) */
+  --admin-shell: var(--admin-midnight);
+  --admin-sidebar: var(--admin-midnight);
+  --admin-sidebar-surface: #232a26;
+  --admin-sidebar-hover: rgba(248, 249, 245, 0.07);
+  --admin-sidebar-text: #f8f9f5;
+  --admin-sidebar-muted: #879087;
+  --admin-sidebar-border: rgba(248, 249, 245, 0.09);
+
+  --admin-bg: var(--admin-porcelain);
+  --admin-card: var(--admin-white);
+  --admin-card-subtle: #edf1e9;
+  --admin-hover: #edf1e9;
+  --admin-border: #e2e7df;
+  --admin-text: #161b19;
+  --admin-secondary: #606b63;
+  --admin-muted: #879087;
+
+  /* Primary Action Accent */
+  --admin-accent: var(--admin-citrus);
+  --admin-accent-hover: var(--admin-citrus-hover);
+  --admin-accent-fg: #161b19;
+
+  /* Operational State Tokens (High-Contrast Accessible Inks) */
+  --admin-green: #125641;
+  --admin-green-bg: rgba(184, 224, 210, 0.52);
+  --admin-green-border: rgba(18, 86, 65, 0.18);
+
+  --admin-amber: #75420e;
+  --admin-amber-bg: rgba(246, 212, 174, 0.54);
+  --admin-amber-border: rgba(117, 66, 14, 0.18);
+
+  --admin-red: #822222;
+  --admin-red-bg: rgba(244, 197, 197, 0.58);
+  --admin-red-border: rgba(130, 34, 34, 0.18);
+
+  --admin-blue: #1e3b7a;
+  --admin-blue-bg: rgba(197, 214, 250, 0.54);
+  --admin-blue-border: rgba(30, 59, 122, 0.18);
+
+  --admin-lavender-fg: #442b7c;
+  --admin-lavender-bg: rgba(220, 209, 245, 0.56);
+  --admin-lavender-border: rgba(68, 43, 124, 0.18);
+
+  --admin-grey: #606b63;
+  --admin-grey-bg: #edf1e9;
+  --admin-grey-border: #e2e7df;
+
+  /* Primary Button & Pastel Surface Tokens (Light) */
+  --admin-btn-primary-bg: #161b19;
+  --admin-btn-primary-fg: #f8f9f5;
+  --admin-btn-primary-hover: #232a26;
+
+  --admin-surface-citrus-bg: #d4ed91;
+  --admin-surface-citrus-border: #bbd86f;
+  --admin-surface-citrus-fg: #161b19;
+
+  --admin-surface-periwinkle-bg: rgba(197, 214, 250, 0.56);
+  --admin-surface-periwinkle-border: #afc4f4;
+  --admin-surface-periwinkle-fg: #161b19;
+
+  --admin-surface-seafoam-bg: rgba(184, 224, 210, 0.58);
+  --admin-surface-seafoam-border: #9ed1c0;
+  --admin-surface-seafoam-fg: #161b19;
+
+  --admin-surface-apricot-bg: rgba(246, 212, 174, 0.58);
+  --admin-surface-apricot-border: #e8bf90;
+  --admin-surface-apricot-fg: #161b19;
+
+  --admin-surface-coral-bg: rgba(244, 197, 197, 0.62);
+  --admin-surface-coral-border: #e6afaf;
+  --admin-surface-coral-fg: #161b19;
+
+  --admin-surface-lavender-bg: rgba(220, 209, 245, 0.58);
+  --admin-surface-lavender-border: #c7b8eb;
+  --admin-surface-lavender-fg: #161b19;
+
+  /* Geometry & Radius Tokens */
+  --admin-radius-workspace: 24px;
+  --admin-radius-card: 14px;
+  --admin-radius-button: 10px;
+  --admin-radius-control: 10px;
+  --admin-space-panel: 20px;
+
+  font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   font-size: 14px;
-  background-color: var(--admin-bg);
+  line-height: 1.5;
+  background-color: var(--admin-shell);
   color: var(--admin-text);
+  -webkit-font-smoothing: antialiased;
 }
 
-.admin-root[data-admin-theme="dark"] {
-  --admin-sidebar: #09090b;
-  --admin-sidebar-muted: #a1a1aa;
-  --admin-sidebar-border: #27272a;
-  --admin-bg: #0f1115;
-  --admin-card: #16181d;
-  --admin-card-subtle: #1d2027;
-  --admin-border: #272a33;
-  --admin-text: #f4f5f7;
-  --admin-muted: #a1a7b3;
+/* Typography Hierarchy */
+.admin-h1 {
+  font-size: clamp(1.625rem, 2.2vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.admin-h2 {
+  font-size: clamp(1.125rem, 1.35vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.admin-h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .admin-page-title {
-  font-size: 28px;
+  font-size: 18px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   letter-spacing: -0.02em;
 }
 
 .admin-stat-number {
-  font-size: clamp(1.55rem, 1.9vw, 2rem);
+  font-size: clamp(1.75rem, 2.1vw, 2.25rem);
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.admin-meta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--admin-secondary);
 }
 
 .admin-table {
@@ -58,8 +154,49 @@
 .admin-card {
   background-color: var(--admin-card);
   border: 1px solid var(--admin-border);
-  border-radius: 18px;
-  animation: adminFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--admin-radius-card);
+  box-shadow: 0 1px 2px rgba(22, 27, 25, 0.04);
+  animation: adminFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Consistent Controls */
+.admin-root select {
+  border-radius: var(--admin-radius-control);
+  border-color: var(--admin-border);
+  background-color: var(--admin-card);
+  color: var(--admin-text);
+  font-size: 13px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.admin-root select:focus-visible {
+  outline: none;
+  border-color: var(--admin-text);
+  box-shadow: 0 0 0 2px rgba(212, 237, 145, 0.45);
+}
+
+/* Independent Scrollbar Styling */
+.admin-sidebar-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(248, 249, 245, 0.34) rgba(248, 249, 245, 0.05);
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-track {
+  background: rgba(248, 249, 245, 0.04);
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(248, 249, 245, 0.32);
+  border-radius: 9999px;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(248, 249, 245, 0.48);
 }
 
 @keyframes adminFadeIn {
@@ -74,7 +211,7 @@
 }
 
 .admin-drawer-slide {
-  animation: adminDrawerIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: adminDrawerIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes adminDrawerIn {
@@ -86,9 +223,23 @@
   }
 }
 
+.admin-nav-drawer-slide {
+  animation: adminNavDrawerIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes adminNavDrawerIn {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-card,
-  .admin-drawer-slide {
+  .admin-drawer-slide,
+  .admin-nav-drawer-slide {
     animation: none !important;
   }
 }

@@ -1,12 +1,17 @@
-import { format } from "date-fns";
 import { ADMIN_SESSION_CONFIG, ROLE_PERMISSIONS } from "@/config/admin";
+import {
+  buildFlowMetric,
+  buildIstSalesChartSeries,
+  buildSnapshotMetric,
+  DAY_MS,
+  formatIstDateString,
+  getStartOfIstDayMs,
+} from "@/lib/domain/dashboard-metrics";
 import type { AdminApiClient } from "../client";
 import type {
   AuditEntry,
   DashboardAttentionItem,
-  DashboardChartPoint,
   DashboardShipmentSummary,
-  DashboardStatMetric,
   DashboardTopSeller,
   Order,
   User,
@@ -263,49 +268,28 @@ export const mockAdminApi: AdminApiClient = {
       await delay(55);
       const { store } = getStoreAndRequire("canViewDashboard");
 
-      const buildMetric = (
-        value: number,
-        yesterdayValue: number
-      ): DashboardStatMetric => {
-        if (yesterdayValue === 0) {
-          return {
-            value,
-            yesterdayValue,
-            deltaPercent: value > 0 ? 100 : 0,
-            trend: value > 0 ? "up" : "flat",
-          };
-        }
-        const delta = Math.round(((value - yesterdayValue) / yesterdayValue) * 100);
-        return {
-          value,
-          yesterdayValue,
-          deltaPercent: delta,
-          trend: delta > 0 ? "up" : delta < 0 ? "down" : "flat",
-        };
-      };
-
       const orderTimes = store.orders.map((o) => Date.parse(o.createdAt));
       const anchorMs =
         orderTimes.length > 0 ? Math.max(...orderTimes) : Date.now();
-      const anchorDateObj = new Date(anchorMs);
-      const startOfAnchorDay = Date.UTC(
-        anchorDateObj.getUTCFullYear(),
-        anchorDateObj.getUTCMonth(),
-        anchorDateObj.getUTCDate()
-      );
-      const dayMs = 86_400_000;
-      const startOfYesterday = startOfAnchorDay - dayMs;
+      const startOfAnchorDay = getStartOfIstDayMs(anchorMs);
+      const endOfAnchorDay = startOfAnchorDay + DAY_MS;
+      const startOfYesterday = startOfAnchorDay - DAY_MS;
 
-      const isCountedRevenue = (o: Order) =>
+      const isRecognizedOrder = (o: Order) =>
         o.status !== "cancelled" && o.paymentStatus !== "failed";
+      const isCountedRevenue = (o: Order) =>
+        o.paymentStatus === "paid" &&
+        o.status !== "cancelled" &&
+        o.status !== "returned" &&
+        o.status !== "placed";
 
       const todayOrdersList = store.orders.filter((o) => {
         const t = Date.parse(o.createdAt);
-        return t >= startOfAnchorDay && t <= startOfAnchorDay + dayMs;
+        return t >= startOfAnchorDay && t < endOfAnchorDay && isRecognizedOrder(o);
       });
       const yesterdayOrdersList = store.orders.filter((o) => {
         const t = Date.parse(o.createdAt);
-        return t >= startOfYesterday && t < startOfAnchorDay;
+        return t >= startOfYesterday && t < startOfAnchorDay && isRecognizedOrder(o);
       });
 
       const todayRevenueVal = todayOrdersList
@@ -319,57 +303,21 @@ export const mockAdminApi: AdminApiClient = {
       const toShipCount = store.orders.filter((o) =>
         toShipStatuses.has(o.status)
       ).length;
-      const yesterdayToShipBaseline = Math.max(1, toShipCount - 3);
 
       const lowStockCount = store.products.filter(
         (p) => p.stockHealth === "low_stock" || p.stockHealth === "out_of_stock"
       ).length;
-      const yesterdayLowStockBaseline = Math.max(1, lowStockCount + 2);
 
-      let chartSeries: DashboardChartPoint[] = [];
-      if (range === "day") {
-        const buckets = [
-          { label: "00–04", startHr: 0, endHr: 4 },
-          { label: "04–08", startHr: 4, endHr: 8 },
-          { label: "08–12", startHr: 8, endHr: 12 },
-          { label: "12–16", startHr: 12, endHr: 16 },
-          { label: "16–20", startHr: 16, endHr: 20 },
-          { label: "20–24", startHr: 20, endHr: 24 },
-        ];
-        const recentWindowStart = startOfAnchorDay - dayMs;
-        chartSeries = buckets.map((b) => {
-          const matching = store.orders.filter((o) => {
-            const ms = Date.parse(o.createdAt);
-            if (ms < recentWindowStart) return false;
-            const hr = new Date(ms).getUTCHours();
-            return hr >= b.startHr && hr < b.endHr && isCountedRevenue(o);
-          });
-          return {
-            label: b.label,
-            revenuePaise: matching.reduce((s, o) => s + o.totalPaise, 0),
-            orders: matching.length,
-          };
-        });
-      } else {
-        const days = range === "week" ? 7 : 30;
-        chartSeries = Array.from({ length: days }, (_, idx) => {
-          const offset = days - 1 - idx;
-          const bucketStart = startOfAnchorDay - offset * dayMs;
-          const bucketEnd = bucketStart + dayMs;
-          const matching = store.orders.filter((o) => {
-            const ms = Date.parse(o.createdAt);
-            return ms >= bucketStart && ms < bucketEnd && isCountedRevenue(o);
-          });
-          return {
-            label:
-              offset === 0
-                ? "Today"
-                : format(new Date(bucketStart), "dd MMM"),
-            revenuePaise: matching.reduce((s, o) => s + o.totalPaise, 0),
-            orders: matching.length,
-          };
-        });
-      }
+      const chartSeries = buildIstSalesChartSeries(
+        store.orders.map((o) => ({
+          createdAtMs: Date.parse(o.createdAt),
+          totalPaise: o.totalPaise,
+          isRecognizedOrder: isRecognizedOrder(o),
+          isRecognizedRevenue: isCountedRevenue(o),
+        })),
+        range,
+        startOfAnchorDay
+      );
 
       const sortedOrders = [...store.orders].sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt)
@@ -447,7 +395,7 @@ export const mockAdminApi: AdminApiClient = {
         },
       ];
 
-      const weekStart = startOfAnchorDay - 6 * dayMs;
+      const weekStart = startOfAnchorDay - 6 * DAY_MS;
       const productMap = new Map(store.products.map((p) => [p.id, p]));
       const sellerAgg = new Map<
         string,
@@ -487,7 +435,11 @@ export const mockAdminApi: AdminApiClient = {
 
       const shipmentStatuses = new Set(["packed", "shipped", "delivered"]);
       const todaysShipments: DashboardShipmentSummary[] = sortedOrders
-        .filter((o) => shipmentStatuses.has(o.status))
+        .filter((o) => {
+          if (!shipmentStatuses.has(o.status)) return false;
+          const activityMs = Date.parse(o.updatedAt || o.createdAt);
+          return activityMs >= startOfAnchorDay && activityMs < endOfAnchorDay;
+        })
         .slice(0, 5)
         .map((o) => ({
           id: o.id,
@@ -497,7 +449,7 @@ export const mockAdminApi: AdminApiClient = {
           courier: o.shipment.courier ?? "Awaiting Pickup",
           trackingNumber: o.shipment.trackingNumber,
           status: o.status,
-          createdAt: o.createdAt,
+          createdAt: o.updatedAt || o.createdAt,
         }));
 
       const upcomingTournament =
@@ -506,14 +458,17 @@ export const mockAdminApi: AdminApiClient = {
         null;
 
       return {
-        anchorDate: anchorDateObj.toISOString(),
-        todayOrders: buildMetric(
+        anchorDate: formatIstDateString(startOfAnchorDay),
+        todayOrders: buildFlowMetric(
           todayOrdersList.length,
           yesterdayOrdersList.length
         ),
-        todayRevenue: buildMetric(todayRevenueVal, yesterdayRevenueVal),
-        ordersToShip: buildMetric(toShipCount, yesterdayToShipBaseline),
-        lowStockItems: buildMetric(lowStockCount, yesterdayLowStockBaseline),
+        todayRevenue: buildFlowMetric(todayRevenueVal, yesterdayRevenueVal),
+        ordersToShip: buildSnapshotMetric(toShipCount, "Live fulfilment queue"),
+        lowStockItems: buildSnapshotMetric(
+          lowStockCount,
+          "SKUs at or below threshold"
+        ),
         range,
         chartSeries,
         recentOrders,

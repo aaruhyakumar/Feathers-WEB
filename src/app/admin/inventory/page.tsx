@@ -4,7 +4,14 @@ import React, { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Barcode, ClipboardList, History, SlidersHorizontal } from "lucide-react";
+import {
+  Barcode,
+  Boxes,
+  ClipboardList,
+  History,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { getAdminApiClient } from "@/lib/api/client";
 import type { InventoryAdjustmentInput, VariantWithProduct } from "@/lib/api/types";
 import { formatAdminDateTime } from "@/lib/format";
@@ -15,10 +22,17 @@ import {
   DataTable,
   type DataTableFilterConfig,
 } from "@/components/admin/DataTable";
+import { EmptyState } from "@/components/admin/EmptyState";
+import { ErrorState } from "@/components/admin/ErrorState";
+import { KpiCard } from "@/components/admin/KpiCard";
+import { SideDrawer } from "@/components/admin/SideDrawer";
 import { StatusBadge } from "@/components/admin/StatusBadge";
+import { useAdminToast } from "@/components/admin/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type InventoryTableRow = VariantWithProduct & { id: string };
 
@@ -52,6 +66,7 @@ export default function AdminInventoryPage() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { user, permissions } = useAdminAuth();
+  const { pushToast } = useAdminToast();
   const api = useMemo(() => getAdminApiClient(), []);
 
   const [tab, setTab] = useState<"levels" | "stocktake">("levels");
@@ -72,16 +87,15 @@ export default function AdminInventoryPage() {
     },
   });
 
-  const [notice, setNotice] = useState<string | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<InventoryTableRow | null>(null);
-  const [adjustMode, setAdjustMode] = useState<InventoryAdjustmentInput["mode"]>("add");
+  const [adjustMode, setAdjustMode] =
+    useState<InventoryAdjustmentInput["mode"]>("add");
   const [adjustQty, setAdjustQty] = useState("5");
   const [adjustReason, setAdjustReason] =
     useState<InventoryAdjustmentInput["reason"]>("count_correction");
   const [adjustNote, setAdjustNote] = useState("");
   const [ledgerTarget, setLedgerTarget] = useState<InventoryTableRow | null>(null);
 
-  // Physical Stock Take state
   const [scanCode, setScanCode] = useState("");
   const [countedMap, setCountedMap] = useState<
     Record<string, { item: VariantWithProduct; countedQty: number }>
@@ -94,7 +108,7 @@ export default function AdminInventoryPage() {
     enabled: Boolean(user && permissions?.canAdjustStock),
   });
 
-  const { data: movements = [] } = useQuery({
+  const { data: movements = [], isLoading: movementsLoading } = useQuery({
     queryKey: ["admin-inventory-movements", ledgerTarget?.id],
     queryFn: () => api.inventory.listMovements(ledgerTarget?.id),
     enabled: Boolean(ledgerTarget),
@@ -111,8 +125,19 @@ export default function AdminInventoryPage() {
     onSuccess: (updated) => {
       setAdjustTarget(null);
       setAdjustNote("");
-      setNotice(`Updated ${updated.variant.sku} stock to ${updated.variant.stockQty}.`);
+      pushToast({
+        tone: "success",
+        title: "Stock updated",
+        description: `${updated.variant.sku} on-hand is now ${updated.variant.stockQty}.`,
+      });
       refreshAll();
+    },
+    onError: (err: Error) => {
+      pushToast({
+        tone: "error",
+        title: "Stock adjustment failed",
+        description: err.message,
+      });
     },
   });
 
@@ -127,9 +152,20 @@ export default function AdminInventoryPage() {
       ),
     onSuccess: (res) => {
       setCountedMap({});
-      setNotice(`Stock take approved: adjusted ${res.adjustedCount} SKU(s).`);
+      pushToast({
+        tone: "success",
+        title: "Stock take posted",
+        description: `Adjusted ${res.adjustedCount} SKU(s).`,
+      });
       refreshAll();
       setTab("levels");
+    },
+    onError: (err: Error) => {
+      pushToast({
+        tone: "error",
+        title: "Stock take failed",
+        description: err.message,
+      });
     },
   });
 
@@ -162,7 +198,7 @@ export default function AdminInventoryPage() {
             <div className="font-medium text-[var(--admin-text)]">
               {row.original.productName}
             </div>
-            <div className="text-[11px] text-[var(--admin-muted)]">
+            <div className="text-[11px] text-[var(--admin-secondary)]">
               {row.original.brand} · {row.original.variant.optionSummary}
             </div>
           </div>
@@ -170,24 +206,53 @@ export default function AdminInventoryPage() {
       },
       {
         accessorKey: "stockQty",
-        header: "On Hand",
-        cell: ({ row }) => (
-          <span className="font-bold tabular-nums">{row.original.variant.stockQty}</span>
-        ),
+        header: "On Hand / Threshold",
+        cell: ({ row }) => {
+          const qty = row.original.variant.stockQty;
+          const threshold = Math.max(1, row.original.variant.lowStockThreshold);
+          const pct = Math.min(100, Math.round((qty / (threshold * 3)) * 100));
+          const barColor =
+            qty === 0
+              ? "#B91C1C"
+              : qty <= threshold
+              ? "#D97706"
+              : "#125641";
+          return (
+            <div className="w-32 space-y-1">
+              <div className="flex items-center justify-between text-xs tabular-nums">
+                <span className="font-bold text-[var(--admin-text)]">{qty}</span>
+                <span className="text-[10px] text-[var(--admin-muted)]">
+                  min {row.original.variant.lowStockThreshold}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-[var(--admin-card-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${pct}%`, backgroundColor: barColor }}
+                />
+              </div>
+            </div>
+          );
+        },
       },
       {
         id: "available",
-        header: "Available",
+        header: "Sellable / Reserved",
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="tabular-nums text-[var(--admin-muted)]">
-            {row.original.availableQty} (res: {row.original.variant.reservedQty})
-          </span>
+          <div className="tabular-nums text-xs">
+            <span className="font-semibold text-[var(--admin-text)]">
+              {row.original.availableQty} sellable
+            </span>
+            <span className="text-[var(--admin-muted)] block text-[11px]">
+              {row.original.variant.reservedQty} reserved
+            </span>
+          </div>
         ),
       },
       {
         id: "health",
-        header: "Status",
+        header: "SKU Status",
         enableSorting: false,
         cell: ({ row }) => <StatusBadge status={row.original.stockHealth} />,
       },
@@ -208,7 +273,7 @@ export default function AdminInventoryPage() {
                 setAdjustNote("");
               }}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.75} />
               Adjust
             </Button>
             <Button
@@ -217,7 +282,7 @@ export default function AdminInventoryPage() {
               variant="ghost"
               onClick={() => setLedgerTarget(row.original)}
             >
-              <History className="w-3.5 h-3.5" />
+              <History className="w-3.5 h-3.5" strokeWidth={1.75} />
               Ledger
             </Button>
           </div>
@@ -231,79 +296,136 @@ export default function AdminInventoryPage() {
     e.preventDefault();
     const q = scanCode.trim();
     if (!q) return;
-    const res = await api.inventory.listVariants({
-      page: 1,
-      pageSize: 5,
-      search: q,
-    });
-    const match = res.items[0];
-    if (!match) {
-      setNotice(`No SKU or barcode found matching "${q}".`);
-      return;
+    try {
+      const res = await api.inventory.listVariants({
+        page: 1,
+        pageSize: 5,
+        search: q,
+      });
+      const exact =
+        res.items.find(
+          (i) =>
+            i.variant.sku.toLowerCase() === q.toLowerCase() ||
+            i.variant.barcode.toLowerCase() === q.toLowerCase()
+        ) ?? res.items[0];
+      if (!exact) {
+        pushToast({
+          tone: "warning",
+          title: "SKU not found",
+          description: `No variant matched "${q}".`,
+        });
+        return;
+      }
+      setCountedMap((prev) => {
+        const existing = prev[exact.variant.id];
+        return {
+          ...prev,
+          [exact.variant.id]: {
+            item: exact,
+            countedQty: (existing?.countedQty ?? 0) + 1,
+          },
+        };
+      });
+      setScanCode("");
+    } catch (err) {
+      pushToast({
+        tone: "error",
+        title: "Lookup failed",
+        description: (err as Error).message,
+      });
     }
-    setCountedMap((prev) => {
-      const existing = prev[match.variant.id];
-      return {
-        ...prev,
-        [match.variant.id]: {
-          item: match,
-          countedQty: (existing?.countedQty ?? 0) + 1,
-        },
-      };
-    });
-    setScanCode("");
   };
 
   if (user && !permissions?.canAdjustStock) {
     return (
-      <AdminShell title="Inventory" subtitle="Stock adjustments require Staff, Manager, or Owner access.">
-        <div className="admin-card p-8 text-center text-sm text-[var(--admin-muted)]">
+      <AdminShell
+        title="Inventory"
+        subtitle="Stock adjustments require Staff, Manager, or Owner access."
+      >
+        <div className="admin-card p-8 text-center text-sm text-[var(--admin-secondary)]">
           Permission denied for {permissions?.label} role.
         </div>
       </AdminShell>
     );
   }
 
+  const pageOnHand = rows.reduce((s, r) => s + r.variant.stockQty, 0);
+  const pageReserved = rows.reduce((s, r) => s + r.variant.reservedQty, 0);
+  const pageAvailable = rows.reduce((s, r) => s + r.availableQty, 0);
+  const pageLow = rows.filter((r) => r.stockHealth === "low_stock").length;
+  const pageOos = rows.filter((r) => r.stockHealth === "out_of_stock").length;
+
   return (
     <AdminShell
-      title="Inventory & Stock Take"
-      subtitle="Per-variant stock ledger, safety thresholds, adjustments, and barcode physical counts."
+      title="Inventory & Stock Control"
+      subtitle="SKU-level stock balances, safety thresholds, adjustments, and physical barcode stock take."
       actions={
-        <div className="inline-flex rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] p-1 gap-1">
-          <button
-            type="button"
-            onClick={() => setTab("levels")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-              tab === "levels"
-                ? "bg-[#FFD60A] text-[#111111]"
-                : "text-[var(--admin-muted)]"
-            }`}
-          >
-            Stock Levels
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("stocktake")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
-              tab === "stocktake"
-                ? "bg-[#FFD60A] text-[#111111]"
-                : "text-[var(--admin-muted)]"
-            }`}
-          >
-            <ClipboardList className="w-3.5 h-3.5" />
-            Stock Take
-          </button>
-        </div>
+        <SegmentedControl<"levels" | "stocktake">
+          ariaLabel="Inventory mode"
+          value={tab}
+          onChange={setTab}
+          options={[
+            {
+              value: "levels",
+              label: "Stock Levels",
+              icon: <Boxes className="w-3.5 h-3.5" strokeWidth={1.75} />,
+            },
+            {
+              value: "stocktake",
+              label: "Stock Take",
+              icon: <ClipboardList className="w-3.5 h-3.5" strokeWidth={1.75} />,
+            },
+          ]}
+        />
       }
     >
-      <div className="space-y-4 admin-fade-in">
-        {notice && (
-          <div className="rounded-xl border border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A] px-4 py-2.5 text-xs font-medium">
-            {notice}
-          </div>
-        )}
+      <div className="space-y-5">
+        {/* SKU Metrics Overview */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <KpiCard
+            surface="white"
+            label="Matching SKUs"
+            loading={isLoading}
+            value={data?.total ?? 0}
+            meta="SKU variants in view"
+          />
+          <KpiCard
+            surface="periwinkle"
+            label="On-hand (page)"
+            loading={isLoading}
+            value={pageOnHand}
+            meta={`${pageAvailable} sellable`}
+          />
+          <KpiCard
+            surface="lavender"
+            label="Reserved (page)"
+            loading={isLoading}
+            value={pageReserved}
+            meta="Active holds"
+          />
+          <KpiCard
+            surface="apricot"
+            label="Low-stock SKUs (page)"
+            loading={isLoading}
+            value={pageLow}
+            meta="At/below SKU threshold"
+          />
+          <KpiCard
+            surface={pageOos > 0 ? "coral" : "seafoam"}
+            label="Out-of-stock SKUs (page)"
+            loading={isLoading}
+            value={pageOos}
+            meta="Zero on-hand units"
+          />
+        </div>
 
-        {tab === "levels" ? (
+        {error ? (
+          <ErrorState
+            title="Unable to load SKU inventory"
+            message={(error as Error).message}
+            onRetry={() => refetch()}
+          />
+        ) : tab === "levels" ? (
           <DataTable<InventoryTableRow>
             data={rows}
             total={data?.total ?? 0}
@@ -315,7 +437,7 @@ export default function AdminInventoryPage() {
             filters={queryState.filters}
             filterConfigs={INV_FILTERS}
             isLoading={isLoading}
-            error={error ? (error as Error).message : null}
+            error={null}
             onRetry={() => refetch()}
             onQueryChange={setQueryState}
             searchPlaceholder="Scan barcode, SKU, product name, or brand..."
@@ -337,21 +459,28 @@ export default function AdminInventoryPage() {
               <Button
                 type="button"
                 variant="accent"
-                disabled={Object.keys(countedMap).length === 0 || stockTakeMutation.isPending}
+                disabled={
+                  Object.keys(countedMap).length === 0 || stockTakeMutation.isPending
+                }
                 onClick={() => stockTakeMutation.mutate()}
               >
-                Approve &amp; Post Count ({Object.keys(countedMap).length} SKUs)
+                {stockTakeMutation.isPending
+                  ? "Posting..."
+                  : `Approve & Post Count (${Object.keys(countedMap).length} SKUs)`}
               </Button>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-3">
-                <form onSubmit={handleStockTakeScan} className="flex flex-1 min-w-[260px] gap-2">
+                <form
+                  onSubmit={handleStockTakeScan}
+                  className="flex flex-1 min-w-[260px] gap-2"
+                >
                   <div className="relative flex-1">
                     <Barcode className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--admin-muted)]" />
                     <Input
                       autoFocus
                       aria-label="Barcode or SKU stock take input"
-                      placeholder="Scan barcode or type SKU (e.g. FB-SHO-001-1) & press Enter..."
+                      placeholder="Scan barcode or exact SKU & press Enter..."
                       value={scanCode}
                       onChange={(e) => setScanCode(e.target.value)}
                       className="pl-9 min-h-[44px]"
@@ -380,12 +509,16 @@ export default function AdminInventoryPage() {
                       <th className="py-2.5 px-3 text-right">System</th>
                       <th className="py-2.5 px-3 text-right">Counted</th>
                       <th className="py-2.5 px-3 text-right">Variance</th>
+                      <th className="py-2.5 px-3"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--admin-border)]">
                     {Object.keys(countedMap).length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-[var(--admin-muted)]">
+                        <td
+                          colSpan={6}
+                          className="py-8 text-center text-[var(--admin-secondary)]"
+                        >
                           Scan or enter a variant SKU above to start counting physical stock.
                         </td>
                       </tr>
@@ -413,7 +546,10 @@ export default function AdminInventoryPage() {
                                     ...prev,
                                     [item.variant.id]: {
                                       item,
-                                      countedQty: Math.max(0, Number(e.target.value) || 0),
+                                      countedQty: Math.max(
+                                        0,
+                                        Number(e.target.value) || 0
+                                      ),
                                     },
                                   }))
                                 }
@@ -423,13 +559,29 @@ export default function AdminInventoryPage() {
                             <td
                               className={`py-2.5 px-3 text-right font-bold tabular-nums ${
                                 variance === 0
-                                  ? "text-[#16A34A]"
+                                  ? "text-[var(--admin-green)]"
                                   : variance < 0
-                                  ? "text-[#DC2626]"
-                                  : "text-[#2563EB]"
+                                  ? "text-[var(--admin-red)]"
+                                  : "text-[var(--admin-blue)]"
                               }`}
                             >
                               {variance > 0 ? `+${variance}` : variance}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <button
+                                type="button"
+                                aria-label={`Remove ${item.variant.sku}`}
+                                onClick={() =>
+                                  setCountedMap((prev) => {
+                                    const copy = { ...prev };
+                                    delete copy[item.variant.id];
+                                    return copy;
+                                  })
+                                }
+                                className="p-1 rounded text-[var(--admin-red)] hover:bg-[var(--admin-red-bg)]"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              </button>
                             </td>
                           </tr>
                         );
@@ -472,7 +624,7 @@ export default function AdminInventoryPage() {
                   onChange={(e) =>
                     setAdjustMode(e.target.value as InventoryAdjustmentInput["mode"])
                   }
-                  className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
+                  className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
                 >
                   <option value="add">Add (+)</option>
                   <option value="remove">Remove (-)</option>
@@ -492,13 +644,17 @@ export default function AdminInventoryPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1.5">Reason Category</label>
+              <label className="block text-xs font-semibold mb-1.5">
+                Reason Category
+              </label>
               <select
                 value={adjustReason}
                 onChange={(e) =>
-                  setAdjustReason(e.target.value as InventoryAdjustmentInput["reason"])
+                  setAdjustReason(
+                    e.target.value as InventoryAdjustmentInput["reason"]
+                  )
                 }
-                className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
+                className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
               >
                 <option value="count_correction">Count correction</option>
                 <option value="damage">Damage</option>
@@ -518,30 +674,44 @@ export default function AdminInventoryPage() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAdjustTarget(null)}
+              >
                 Cancel
               </Button>
-              <Button type="submit" variant="accent">
-                Save Adjustment
+              <Button
+                type="submit"
+                variant="accent"
+                disabled={adjustMutation.isPending}
+              >
+                {adjustMutation.isPending ? "Saving..." : "Save Adjustment"}
               </Button>
             </div>
           </form>
         )}
       </AdminModal>
 
-      {/* Variant Stock Ledger Modal */}
-      <AdminModal
+      {/* Variant Stock Ledger SideDrawer */}
+      <SideDrawer
         open={Boolean(ledgerTarget)}
         onClose={() => setLedgerTarget(null)}
         title={ledgerTarget ? `Stock Ledger · ${ledgerTarget.variant.sku}` : "Stock Ledger"}
-        subtitle={ledgerTarget?.productName}
-        maxWidthClass="max-w-2xl"
+        subtitle={ledgerTarget ? `${ledgerTarget.productName} (${ledgerTarget.variant.optionSummary})` : undefined}
+        widthClass="max-w-xl"
       >
-        <div className="space-y-2">
-          {movements.length === 0 ? (
-            <p className="text-xs text-[var(--admin-muted)] py-6 text-center">
-              No stock movements logged for this SKU yet.
-            </p>
+        <div className="space-y-2.5">
+          {movementsLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-14 w-full" />
+            ))
+          ) : movements.length === 0 ? (
+            <EmptyState
+              title="No stock movements yet"
+              description="Adjustments, goods receipts, and orders for this SKU will log here."
+              className="py-8"
+            />
           ) : (
             movements.map((m) => (
               <div
@@ -558,7 +728,9 @@ export default function AdminInventoryPage() {
                 </div>
                 <span
                   className={`font-bold tabular-nums ${
-                    m.delta > 0 ? "text-[#16A34A]" : "text-[#DC2626]"
+                    m.delta > 0
+                      ? "text-[var(--admin-green)]"
+                      : "text-[var(--admin-red)]"
                   }`}
                 >
                   {m.delta > 0 ? `+${m.delta}` : m.delta}
@@ -567,7 +739,7 @@ export default function AdminInventoryPage() {
             ))
           )}
         </div>
-      </AdminModal>
+      </SideDrawer>
     </AdminShell>
   );
 }

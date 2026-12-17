@@ -14,7 +14,7 @@ export type PaymentStatus = "pending" | "paid" | "failed" | "refunded" | "partia
 
 export type StockHealth = "in_stock" | "low_stock" | "out_of_stock";
 
-export type StatusSemanticTone = "green" | "amber" | "red" | "blue" | "grey";
+export type StatusSemanticTone = "green" | "amber" | "red" | "blue" | "lavender" | "grey";
 
 export type StatusIconKey =
   | "check"
@@ -27,20 +27,33 @@ export type StatusIconKey =
   | "rotate";
 
 export const ADMIN_COLORS = {
-  sidebar: "#111111",
-  page: "#F4F5F7",
+  midnight: "#161B19",
+  porcelain: "#F8F9F5",
+  citrus: "#D4ED91",
+  periwinkle: "#C5D6FA",
+  seafoam: "#B8E0D2",
+  apricot: "#F6D4AE",
+  softCoral: "#F4C5C5",
+  lavender: "#DCD1F5",
+  white: "#FFFFFF",
+  sidebar: "#161B19",
+  page: "#F8F9F5",
   card: "#FFFFFF",
-  border: "#E6E8EC",
-  text: "#111111",
-  muted: "#5B6068",
-  accentYellow: "#FFD60A",
-  accentTextOnYellow: "#111111",
+  border: "#E2E7DF",
+  hover: "#EDF1E9",
+  darkSecondary: "#232A26",
+  text: "#161B19",
+  secondary: "#606B63",
+  muted: "#879087",
+  accentYellow: "#D4ED91",
+  accentTextOnYellow: "#161B19",
   status: {
-    green: "#16A34A",
-    amber: "#D97706",
-    red: "#DC2626",
-    blue: "#2563EB",
-    grey: "#6B7280",
+    green: "#125641",
+    amber: "#75420E",
+    red: "#822222",
+    blue: "#1E3B7A",
+    lavender: "#442B7C",
+    grey: "#606B63",
   },
 } as const;
 
@@ -56,12 +69,12 @@ export const ADMIN_STATUS_CONFIG: Record<
   shipped: { label: "Shipped", tone: "blue", icon: "truck" },
   delivered: { label: "Delivered", tone: "green", icon: "check" },
   cancelled: { label: "Cancelled", tone: "red", icon: "x" },
-  returned: { label: "Returned", tone: "red", icon: "rotate" },
+  returned: { label: "Returned", tone: "lavender", icon: "rotate" },
 
   // Payment / stock / generic statuses
   pending: { label: "Pending", tone: "amber", icon: "clock" },
   failed: { label: "Failed", tone: "red", icon: "x" },
-  refunded: { label: "Refunded", tone: "red", icon: "rotate" },
+  refunded: { label: "Refunded", tone: "lavender", icon: "rotate" },
   partially_refunded: { label: "Partial Refund", tone: "amber", icon: "rotate" },
   in_stock: { label: "In Stock", tone: "green", icon: "check" },
   low_stock: { label: "Low Stock", tone: "amber", icon: "alert" },
@@ -253,32 +266,66 @@ export interface AdminNavItem {
   permission?: NavPermissionKey;
 }
 
+export type AdminNavHeading =
+  | "Overview"
+  | "Commerce"
+  | "Catalogue"
+  | "Customers"
+  | "Growth"
+  | "Business"
+  | "Administration";
+
 export const ADMIN_NAV_GROUPS: ReadonlyArray<{
-  heading: "MAIN MENU" | "SETTINGS";
+  heading: AdminNavHeading;
   items: readonly AdminNavItem[];
 }> = [
   {
-    heading: "MAIN MENU",
+    heading: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: "dashboard", permission: "canViewDashboard" },
-      { href: "/admin/orders", label: "Orders", icon: "orders", permission: "canManageOrders" },
-      { href: "/admin/products", label: "Products", icon: "products", permission: "canManageProducts" },
-      { href: "/admin/inventory", label: "Inventory", icon: "inventory", permission: "canAdjustStock" },
-      { href: "/admin/invoices", label: "Invoices", icon: "invoices", permission: "canManageInvoices" },
-      { href: "/admin/purchasing", label: "Purchasing", icon: "purchasing", permission: "canManagePurchasing" },
-      { href: "/admin/customers", label: "Customers", icon: "customers", permission: "canManageCustomers" },
-      { href: "/admin/returns", label: "Returns", icon: "returns", permission: "canManageOrders" },
-      { href: "/admin/reviews", label: "Reviews", icon: "reviews", permission: "canManageProducts" },
-      { href: "/admin/coupons", label: "Coupons", icon: "coupons", permission: "canManageCoupons" },
-      { href: "/admin/tournaments", label: "Tournaments", icon: "tournaments", permission: "canManageTournaments" },
-      { href: "/admin/content", label: "Content", icon: "content", permission: "canManageContent" },
-      { href: "/admin/reports", label: "Reports", icon: "reports", permission: "canViewReports" },
     ],
   },
   {
-    heading: "SETTINGS",
+    heading: "Commerce",
     items: [
+      { href: "/admin/orders", label: "Orders", icon: "orders", permission: "canManageOrders" },
+      { href: "/admin/returns", label: "Returns", icon: "returns", permission: "canManageOrders" },
+      { href: "/admin/invoices", label: "Invoices", icon: "invoices", permission: "canManageInvoices" },
+    ],
+  },
+  {
+    heading: "Catalogue",
+    items: [
+      { href: "/admin/products", label: "Products", icon: "products", permission: "canManageProducts" },
+      { href: "/admin/inventory", label: "Inventory", icon: "inventory", permission: "canAdjustStock" },
+      { href: "/admin/purchasing", label: "Purchasing", icon: "purchasing", permission: "canManagePurchasing" },
+    ],
+  },
+  {
+    heading: "Customers",
+    items: [
+      { href: "/admin/customers", label: "Customers", icon: "customers", permission: "canManageCustomers" },
+      { href: "/admin/reviews", label: "Reviews", icon: "reviews", permission: "canManageProducts" },
+    ],
+  },
+  {
+    heading: "Growth",
+    items: [
+      { href: "/admin/coupons", label: "Coupons", icon: "coupons", permission: "canManageCoupons" },
+      { href: "/admin/tournaments", label: "Tournaments", icon: "tournaments", permission: "canManageTournaments" },
+      { href: "/admin/content", label: "Content", icon: "content", permission: "canManageContent" },
+    ],
+  },
+  {
+    heading: "Business",
+    items: [
+      { href: "/admin/reports", label: "Reports", icon: "reports", permission: "canViewReports" },
       { href: "/admin/sync", label: "Sync & Logs", icon: "sync", permission: "canViewSyncLogs" },
+    ],
+  },
+  {
+    heading: "Administration",
+    items: [
       { href: "/admin/settings", label: "Settings", icon: "settings", permission: "canEditSettings" },
       { href: "/admin/help", label: "Help", icon: "help" },
     ],

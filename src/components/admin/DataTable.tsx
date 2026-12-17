@@ -321,7 +321,7 @@ export function DataTable<T extends { id: string }>({
                   filters: { ...filters, [fc.key]: e.target.value },
                 })
               }
-              className="h-9 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-[13px] text-[var(--admin-text)]"
+              className="h-9 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-[13px] text-[var(--admin-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4ED91]/60"
             >
               {fc.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -345,7 +345,7 @@ export function DataTable<T extends { id: string }>({
           </Button>
 
           {showColumnsMenu && (
-            <div className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] p-2 shadow-lg space-y-1">
+            <div className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] p-2 shadow-md space-y-1">
               {table
                 .getAllLeafColumns()
                 .filter((col) => col.getCanHide())
@@ -358,7 +358,7 @@ export function DataTable<T extends { id: string }>({
                       type="checkbox"
                       checked={col.getIsVisible()}
                       onChange={col.getToggleVisibilityHandler()}
-                      className="accent-[#111111]"
+                      className="accent-[#161B19]"
                     />
                     <span className="capitalize">
                       {typeof col.columnDef.header === "string"
@@ -385,7 +385,7 @@ export function DataTable<T extends { id: string }>({
 
       {/* Bulk Selection Bar */}
       {selectedRows.length > 0 && (
-        <div className="px-4 py-2.5 bg-[#FFD60A]/20 border-b border-[var(--admin-border)] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="px-4 py-2.5 bg-[#D4ED91]/30 border-b border-[var(--admin-border)] flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="font-semibold text-[var(--admin-text)]">
             {selectedRows.length} row(s) selected
           </span>
@@ -507,7 +507,7 @@ export function DataTable<T extends { id: string }>({
                           onRowClick ? "cursor-pointer" : ""
                         } ${
                           isFocused
-                            ? "bg-[#FFD60A]/15"
+                            ? "bg-[#D4ED91]/20"
                             : "hover:bg-[var(--admin-card-subtle)]"
                         }`}
                       >

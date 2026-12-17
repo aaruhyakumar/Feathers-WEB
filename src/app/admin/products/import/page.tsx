@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
   type ImportValidationResult,
 } from "@/lib/domain/import-csv";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { useAdminToast } from "@/components/admin/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -31,8 +32,8 @@ const TARGET_FIELDS: Array<{ key: keyof ImportNormalizedRow; label: string }> = 
   { key: "barcode", label: "Barcode" },
   { key: "colour", label: "Colour" },
   { key: "sizeOrSpec", label: "Size / Spec" },
-  { key: "priceRs", label: "Selling Price (Rs)" },
-  { key: "costPriceRs", label: "Cost Price (Rs)" },
+  { key: "priceRs", label: "Selling Price (₹)" },
+  { key: "costPriceRs", label: "Cost Price (₹)" },
   { key: "stockQty", label: "Stock Qty" },
   { key: "hsnCode", label: "HSN Code" },
   { key: "gstRatePercent", label: "GST Rate (%)" },
@@ -40,6 +41,8 @@ const TARGET_FIELDS: Array<{ key: keyof ImportNormalizedRow; label: string }> = 
 
 export default function AdminProductImportPage() {
   const api = useMemo(() => getAdminApiClient(), []);
+  const queryClient = useQueryClient();
+  const { pushToast } = useAdminToast();
   const [rawText, setRawText] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<Array<Record<string, string>>>([]);
@@ -64,7 +67,7 @@ export default function AdminProductImportPage() {
       const exact = parsed.headers.find(
         (h) => h.toLowerCase() === f.key.toLowerCase()
       );
-      nextMap[f.key] = exact ?? parsed.headers[0] ?? "";
+      nextMap[f.key] = exact ?? "";
     }
     setColMap(nextMap);
     setValidation(validateMappedImportRows(parsed.rows, nextMap));
@@ -78,9 +81,18 @@ export default function AdminProductImportPage() {
     mutationFn: (validRows: ImportNormalizedRow[]) =>
       api.products.importRows(validRows),
     onSuccess: (res) => {
-      setDoneMsg(
-        `Import complete: ${res.createdCount} new product(s) created, ${res.updatedCount} updated.`
-      );
+      const msg = `Import complete: ${res.createdCount} created, ${res.updatedCount} updated.`;
+      setDoneMsg(msg);
+      pushToast({ tone: "success", title: "CSV Import Complete", description: msg });
+      queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+    },
+    onError: (err: Error) => {
+      pushToast({
+        tone: "error",
+        title: "CSV Import Failed",
+        description: err.message,
+      });
     },
   });
 
@@ -105,32 +117,31 @@ export default function AdminProductImportPage() {
 
   return (
     <AdminShell
-      title="Bulk Product Import Wizard"
+      title="Bulk Product Import"
       subtitle="Upload CSV, map columns, review row-level validation errors, and commit clean rows."
       actions={
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4" strokeWidth={1.75} />
             Download Template
           </Button>
           <Link href="/admin/products">
             <Button type="button" variant="outline" size="sm">
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
               Back to Products
             </Button>
           </Link>
         </div>
       }
     >
-      <div className="space-y-6 admin-fade-in">
+      <div className="space-y-5">
         {doneMsg && (
-          <div className="rounded-xl border border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A] px-4 py-3 text-sm font-medium flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <div className="rounded-xl border border-[var(--admin-green-border)] bg-[var(--admin-green-bg)] text-[var(--admin-green)] px-4 py-3 text-sm font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             {doneMsg}
           </div>
         )}
 
-        {/* Step 1: Upload or Load Sample */}
         <Card>
           <CardHeader>
             <CardTitle>1. Upload Catalogue CSV</CardTitle>
@@ -144,8 +155,8 @@ export default function AdminProductImportPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[var(--admin-border)] bg-[var(--admin-card-subtle)] py-6 px-4 text-center cursor-pointer">
-              <UploadCloud className="w-6 h-6 text-[var(--admin-muted)] mb-2" />
+            <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--admin-border)] bg-[var(--admin-card-subtle)] py-6 px-4 text-center cursor-pointer hover:border-[var(--admin-text)]/40 transition-colors">
+              <UploadCloud className="w-6 h-6 text-[var(--admin-muted)] mb-2" strokeWidth={1.75} />
               <span className="text-xs font-semibold text-[var(--admin-text)]">
                 Choose a .csv file exported from Excel or Billing
               </span>
@@ -163,20 +174,19 @@ export default function AdminProductImportPage() {
 
             <div>
               <label className="block text-xs font-semibold mb-1.5">
-                Or paste CSV rows directly to test validation
+                Or paste CSV rows directly
               </label>
               <textarea
                 rows={4}
                 placeholder={SAMPLE_PRODUCT_IMPORT_CSV}
                 value={rawText}
                 onChange={(e) => loadCsvContent(e.target.value)}
-                className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] p-3 font-mono text-xs"
+                className="w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] p-3 font-mono text-xs"
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* Step 2: Column Mapping */}
         {headers.length > 0 && (
           <Card>
             <CardHeader>
@@ -193,7 +203,7 @@ export default function AdminProductImportPage() {
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {TARGET_FIELDS.map((tf) => (
                 <div key={tf.key}>
-                  <label className="block text-[11px] font-semibold text-[var(--admin-muted)] mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--admin-secondary)] mb-1">
                     {tf.label}
                   </label>
                   <select
@@ -203,7 +213,7 @@ export default function AdminProductImportPage() {
                       setColMap(next);
                       runValidation(next);
                     }}
-                    className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-2.5 text-xs"
+                    className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-2.5 text-xs"
                   >
                     <option value="">-- Ignore --</option>
                     {headers.map((h) => (
@@ -218,7 +228,6 @@ export default function AdminProductImportPage() {
           </Card>
         )}
 
-        {/* Step 3: Validation Report */}
         {validation && (
           <Card>
             <CardHeader>
@@ -240,9 +249,9 @@ export default function AdminProductImportPage() {
             <CardContent className="space-y-4">
               {validation.errors.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 text-[#DC2626] p-3 text-xs font-medium flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    Import blocked: fix all {validation.errors.length} validation error(s) before committing. Rows with errors are never published.
+                  <div className="rounded-xl border border-[var(--admin-red-border)] bg-[var(--admin-red-bg)] text-[var(--admin-red)] p-3 text-xs font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    Import blocked: fix all {validation.errors.length} validation error(s) before committing.
                   </div>
                   <div className="overflow-x-auto border border-[var(--admin-border)] rounded-xl">
                     <table className="w-full text-left text-xs border-collapse">
@@ -262,7 +271,9 @@ export default function AdminProductImportPage() {
                             </td>
                             <td className="py-2 px-3 font-mono">{err.sku}</td>
                             <td className="py-2 px-3">{err.field}</td>
-                            <td className="py-2 px-3 text-[#DC2626]">{err.message}</td>
+                            <td className="py-2 px-3 text-[var(--admin-red)]">
+                              {err.message}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -278,7 +289,7 @@ export default function AdminProductImportPage() {
                         <th className="py-2 px-3">Product</th>
                         <th className="py-2 px-3">Category</th>
                         <th className="py-2 px-3">Option</th>
-                        <th className="py-2 px-3 text-right">Price (Rs)</th>
+                        <th className="py-2 px-3 text-right">Price (₹)</th>
                         <th className="py-2 px-3 text-right">Stock</th>
                         <th className="py-2 px-3">HSN / GST</th>
                       </tr>
@@ -295,9 +306,11 @@ export default function AdminProductImportPage() {
                             {r.colour} / {r.sizeOrSpec}
                           </td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {r.priceRs.toLocaleString("en-IN")}
+                            ₹{r.priceRs.toLocaleString("en-IN")}
                           </td>
-                          <td className="py-2 px-3 text-right tabular-nums">{r.stockQty}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">
+                            {r.stockQty}
+                          </td>
                           <td className="py-2 px-3 tabular-nums">
                             {r.hsnCode} ({r.gstRatePercent}%)
                           </td>

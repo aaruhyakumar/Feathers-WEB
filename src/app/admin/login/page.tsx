@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, KeyRound, Lock, ShieldCheck } from "lucide-react";
-import { ADMIN_API_MODE, getAdminApiClient } from "@/lib/api/client";
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock } from "lucide-react";
+import { getAdminApiClient } from "@/lib/api/client";
 import { LoginFormSchema, type LoginFormInput } from "@/lib/api/types";
 import { useAdminAuth } from "@/components/admin/AdminProviders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export default function AdminLoginPage() {
+function AdminLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/admin";
@@ -21,6 +21,7 @@ export default function AdminLoginPage() {
 
   const [serverError, setServerError] = useState<string | null>(null);
   const [needs2fa, setNeeds2fa] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
@@ -28,7 +29,6 @@ export default function AdminLoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormInput>({
     resolver: zodResolver(LoginFormSchema),
@@ -56,252 +56,270 @@ export default function AdminLoginPage() {
     }
   };
 
-  const fillRoleEmail = (
-    role: "owner" | "manager" | "staff" | "viewer"
-  ) => {
-    setServerError(null);
-    setValue("email", `${role}@feathersbadminton.in`);
-    setValue("password", "");
-    setValue("totpCode", "");
-    setNeeds2fa(role === "owner");
-  };
-
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--admin-bg)] text-[var(--admin-text)]">
-      {/* Left Brand Panel */}
-      <div className="hidden lg:flex lg:col-span-5 bg-[#111111] text-white p-12 flex-col justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#FFD60A] text-[#111111] flex items-center justify-center font-bold text-xs">
-            FB
-          </div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight">FEATHERS</div>
-            <div className="text-[11px] text-[#9ca3af]">Badminton Ops</div>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD60A] text-[#111111] text-xs font-semibold">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Owner 2FA &amp; RBAC Protected
-          </span>
-          <h2 className="text-3xl font-semibold tracking-tight leading-snug">
-            Run products, stock, orders, customers &amp; GST invoices in one
-            place.
-          </h2>
-          <p className="text-sm text-[#9ca3af] leading-relaxed max-w-md">
-            Built for speed on shop-floor PCs (1366×768) and tablets (1024px),
-            backed by a typed API layer with 200 products, 500 orders, 80
-            customers, and 3 tournaments.
-          </p>
-        </div>
-
-        <div className="text-xs text-[#9ca3af]">
-          5-Attempt Lockout · 30-Min Inactivity Timeout · Audit Logged
-        </div>
-      </div>
-
-      {/* Right Sign-In Card */}
-      <div className="lg:col-span-7 flex flex-col justify-between p-6 sm:p-12">
-        <div className="flex items-center justify-between">
-          <span className="lg:hidden font-semibold text-sm">
-            FEATHERS · ADMIN
-          </span>
-          <Link
-            href="/"
-            className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+    <div className="min-h-screen bg-[#161B19] p-0 md:p-3 flex">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 md:rounded-[24px] overflow-hidden bg-[var(--admin-bg)] text-[var(--admin-text)]">
+        {/* Left Midnight Brand Panel */}
+        <div className="hidden lg:flex lg:col-span-5 bg-[#161B19] text-[#F8F9F5] p-12 flex-col justify-between relative overflow-hidden">
+          {/* Subtle badminton court lines */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 420 420"
+            className="absolute -right-24 -bottom-24 w-[380px] h-[380px] text-[#D4ED91]/10 pointer-events-none"
+            fill="none"
           >
-            Back to Storefront
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+            <rect
+              x="24"
+              y="24"
+              width="372"
+              height="372"
+              rx="16"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <line
+              x1="210"
+              y1="24"
+              x2="210"
+              y2="396"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <line
+              x1="24"
+              y1="140"
+              x2="396"
+              y2="140"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <circle cx="210" cy="210" r="56" stroke="currentColor" strokeWidth="2" />
+          </svg>
+
+          <div className="flex items-center gap-3 relative z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#D4ED91] text-[#161B19] flex items-center justify-center font-bold text-xs tracking-tight">
+              FB
+            </div>
+            <div>
+              <div className="text-sm font-semibold tracking-tight">FEATHERS</div>
+              <div className="text-[11px] text-[#9AA69F]">Badminton Commerce</div>
+            </div>
+          </div>
+
+          <div className="space-y-4 relative z-10">
+            <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#232A26] border border-white/10 text-[#D4ED91] text-xs font-semibold">
+              FEATHERS Workspace
+            </span>
+            <h2 className="text-3xl font-semibold tracking-tight leading-snug">
+              Orders, catalogue, inventory, and GST billing in one operations hub.
+            </h2>
+            <p className="text-sm text-[#A5B1AA] leading-relaxed max-w-md">
+              Signed-in store staff manage fulfilment pipelines, SKU stock levels,
+              returns, and GST adjustments with role-scoped access.
+            </p>
+          </div>
+
+          <div className="text-xs text-[#879087] relative z-10">
+            Feathers Badminton · Internal Operations
+          </div>
         </div>
 
-        <div className="w-full max-w-md mx-auto my-auto admin-card p-8">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--admin-muted)] mb-2">
-            <Lock className="w-3.5 h-3.5" />
-            Admin Sign In
-          </div>
-          <h1 className="admin-page-title text-[var(--admin-text)] mb-1">
-            Welcome back
-          </h1>
-          <p className="text-sm text-[var(--admin-muted)] mb-6">
-            Sign in with your staff or owner account.
-          </p>
-
-          {serverError && (
-            <div
-              role="alert"
-              className="mb-4 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 text-[#DC2626] px-4 py-3 text-xs font-medium"
-            >
-              {serverError}
+        {/* Right Porcelain Authentication Workspace */}
+        <div className="lg:col-span-7 flex flex-col justify-between p-6 sm:p-12 bg-[var(--admin-bg)]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 lg:hidden">
+              <span className="w-7 h-7 rounded-lg bg-[#D4ED91] text-[#161B19] flex items-center justify-center font-bold text-[11px]">
+                FB
+              </span>
+              <span className="font-semibold text-sm">FEATHERS</span>
             </div>
-          )}
+            <Link
+              href="/"
+              className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-[var(--admin-secondary)] hover:text-[var(--admin-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4ED91] rounded-lg px-2 py-1"
+            >
+              Back to Storefront
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
 
-          {!forgotOpen ? (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-xs font-medium text-[var(--admin-text)] mb-1.5"
-                >
-                  Email
-                </label>
-                <Input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  {...register("email")}
-                />
-                {errors.email && (
-                  <p className="text-xs text-[#DC2626] mt-1">
-                    {errors.email.message}
-                  </p>
-                )}
+          <div className="w-full max-w-md mx-auto my-auto admin-card p-7 sm:p-8">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--admin-muted)] mb-2">
+              <Lock className="w-3.5 h-3.5" />
+              Staff Sign In
+            </div>
+            <h1 className="admin-h1 text-[var(--admin-text)] mb-1">
+              Welcome back
+            </h1>
+            <p className="text-[13px] text-[var(--admin-secondary)] mb-6">
+              Sign in with your authorized store operator credentials.
+            </p>
+
+            {serverError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-[var(--admin-red-border)] bg-[var(--admin-red-bg)] text-[var(--admin-red)] px-4 py-3 text-xs font-medium"
+              >
+                {serverError}
               </div>
+            )}
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-medium text-[var(--admin-text)]"
-                  >
-                    Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setForgotOpen(true)}
-                    className="text-xs text-[var(--admin-muted)] hover:text-[var(--admin-text)] underline"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-                <Input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  {...register("password")}
-                />
-                {errors.password && (
-                  <p className="text-xs text-[#DC2626] mt-1">
-                    {errors.password.message}
-                  </p>
-                )}
-              </div>
-
-              {needs2fa && (
+            {!forgotOpen ? (
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 <div>
                   <label
-                    htmlFor="login-totp"
-                    className="flex items-center gap-1.5 text-xs font-medium text-[var(--admin-text)] mb-1.5"
+                    htmlFor="login-email"
+                    className="block text-xs font-medium text-[var(--admin-text)] mb-1.5"
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    Owner 2FA Code (optional for staff)
+                    Work Email
                   </label>
                   <Input
-                    id="login-totp"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="123456"
-                    className="font-mono tracking-[0.2em]"
-                    {...register("totpCode")}
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="name@feathersbadminton.in"
+                    {...register("email")}
                   />
+                  {errors.email && (
+                    <p className="text-xs text-[var(--admin-red)] mt-1">
+                      {errors.email.message}
+                    </p>
+                  )}
                 </div>
-              )}
 
-              <Button
-                type="submit"
-                variant="accent"
-                disabled={isSubmitting}
-                className="w-full h-10"
-              >
-                {isSubmitting ? "Signing In..." : "Sign In"}
-              </Button>
-            </form>
-          ) : (
-            <div className="space-y-4">
-              <p className="text-xs text-[var(--admin-muted)]">
-                Enter your staff email and we will notify the Store Owner to
-                reset your access.
-              </p>
-              <Input
-                type="email"
-                value={forgotEmail}
-                onChange={(e) => setForgotEmail(e.target.value)}
-                placeholder="staff@feathersbadminton.in"
-              />
-              {forgotMsg && (
-                <p className="text-xs text-[#16A34A] font-medium">{forgotMsg}</p>
-              )}
-              <div className="flex gap-2">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-medium text-[var(--admin-text)]"
+                    >
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setForgotOpen(true)}
+                      className="text-xs text-[var(--admin-secondary)] hover:text-[var(--admin-text)] underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      className="pr-10"
+                      {...register("password")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--admin-muted)] hover:text-[var(--admin-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4ED91]"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {errors.password && (
+                    <p className="text-xs text-[var(--admin-red)] mt-1">
+                      {errors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                {needs2fa && (
+                  <div>
+                    <label
+                      htmlFor="login-totp"
+                      className="flex items-center gap-1.5 text-xs font-medium text-[var(--admin-text)] mb-1.5"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Verification Code
+                    </label>
+                    <Input
+                      id="login-totp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="Enter verification code"
+                      className="font-mono tracking-[0.2em]"
+                      {...register("totpCode")}
+                    />
+                  </div>
+                )}
+
                 <Button
-                  type="button"
+                  type="submit"
                   variant="accent"
-                  className="flex-1"
-                  onClick={async () => {
-                    const res = await api.auth.forgotPassword(forgotEmail);
-                    setForgotMsg(res.message);
-                  }}
-                >
-                  Send Reset Request
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setForgotOpen(false)}
-                >
-                  Back
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Role Email Hints (no secrets stored in client bundle) */}
-          <div className="mt-6 pt-5 border-t border-[var(--admin-border)]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--admin-muted)] mb-2.5">
-              {ADMIN_API_MODE === "mock"
-                ? "Static Preview · One-Click Demo Sign In"
-                : "Select Role Account Email"}
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {(["owner", "manager", "staff", "viewer"] as const).map((r) => (
-                <Button
-                  key={r}
-                  type="button"
-                  variant={ADMIN_API_MODE === "mock" ? "accent" : "outline"}
-                  size="sm"
                   disabled={isSubmitting}
-                  onClick={async () => {
-                    if (ADMIN_API_MODE === "mock" && api.auth.loginAsDemoRole) {
-                      setServerError(null);
-                      try {
-                        await api.auth.loginAsDemoRole(r);
-                        await refetchSession();
-                        const safeNext =
-                          nextPath === "/admin" || nextPath.startsWith("/admin/")
-                            ? nextPath
-                            : "/admin";
-                        router.push(safeNext);
-                      } catch (err) {
-                        setServerError((err as Error).message);
-                      }
-                    } else {
-                      fillRoleEmail(r);
-                    }
-                  }}
-                  className="capitalize"
+                  className="w-full h-10 mt-1"
                 >
-                  {r}
+                  {isSubmitting ? "Signing In..." : "Sign In"}
                 </Button>
-              ))}
-            </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-[var(--admin-secondary)]">
+                  Enter your work email and we will submit a password reset request
+                  to your store administrator.
+                </p>
+                <Input
+                  type="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="name@feathersbadminton.in"
+                />
+                {forgotMsg && (
+                  <p className="text-xs text-[var(--admin-green)] font-medium">
+                    {forgotMsg}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="accent"
+                    className="flex-1"
+                    onClick={async () => {
+                      const res = await api.auth.forgotPassword(forgotEmail);
+                      setForgotMsg(res.message);
+                    }}
+                  >
+                    Request Reset
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setForgotOpen(false)}
+                  >
+                    Back
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
 
-        <div className="text-center text-xs text-[var(--admin-muted)]">
-          Feathers Badminton · Milestone 1 Foundation
+          <div className="text-center text-xs text-[var(--admin-muted)]">
+            Feathers Badminton · Operations Console
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#161B19] flex items-center justify-center text-sm text-[#F8F9F5]">
+          Loading sign-in...
+        </div>
+      }
+    >
+      <AdminLoginContent />
+    </Suspense>
   );
 }

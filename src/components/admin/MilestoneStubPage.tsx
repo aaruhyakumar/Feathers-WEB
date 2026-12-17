@@ -43,7 +43,7 @@ export function MilestoneStubPage({
             </>
           ) : (
             <>
-              <span className="inline-flex px-3 py-1 rounded-full bg-[#FFD60A] text-[#111111] text-xs font-semibold">
+              <span className="inline-flex px-3 py-1 rounded-full bg-[#D4ED91] text-[#161B19] text-xs font-semibold">
                 Milestone {milestoneNumber}
               </span>
               <h2 className="text-xl font-semibold text-[var(--admin-text)]">

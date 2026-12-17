@@ -11,13 +11,18 @@ import {
   ArrowLeft,
   ArrowUp,
   ImagePlus,
+  Info,
+  Package,
   Plus,
   Trash2,
   UploadCloud,
 } from "lucide-react";
 import { getAdminApiClient } from "@/lib/api/client";
 import type { Product } from "@/lib/api/types";
+import { formatInr } from "@/lib/format";
 import { useAdminAuth } from "@/components/admin/AdminProviders";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { useAdminToast } from "@/components/admin/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -86,7 +91,7 @@ const ATTRIBUTE_FIELDS: Record<
 interface UploadedImageItem {
   url: string;
   alt: string;
-  pipelineStatus: string;
+  sourceType: "url" | "local_preview";
   warning?: string;
 }
 
@@ -94,6 +99,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
   const router = useRouter();
   const api = useMemo(() => getAdminApiClient(), []);
   const { permissions } = useAdminAuth();
+  const { pushToast } = useAdminToast();
 
   const [attributes, setAttributes] = useState<Record<string, string>>(
     () => product?.attributes ?? {}
@@ -102,9 +108,10 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     (product?.images ?? ["/hero/scene-1.jpg"]).map((url, idx) => ({
       url,
       alt: `${product?.name ?? "Badminton gear"} view ${idx + 1}`,
-      pipelineStatus: "AVIF + WebP (320 / 640 / 960 / 1440px) Ready",
+      sourceType: url.startsWith("data:") ? "local_preview" : "url",
     }))
   );
+  const [newImageUrl, setNewImageUrl] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -162,7 +169,8 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     name: "variants",
   });
 
-  const category = form.watch("category");
+  const watched = form.watch();
+  const category = watched.category ?? "racquets";
   const isDirty = form.formState.isDirty;
 
   useEffect(() => {
@@ -175,6 +183,29 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [isDirty]);
 
+  const handleAddImageUrl = () => {
+    const trimmed = newImageUrl.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith("/") && !/^https?:\/\//i.test(trimmed)) {
+      pushToast({
+        tone: "warning",
+        title: "Invalid image URL",
+        description: "Enter a root-relative path (/...) or http(s):// image URL.",
+      });
+      return;
+    }
+    if (images.length >= 10) return;
+    setImages((prev) => [
+      ...prev,
+      {
+        url: trimmed,
+        alt: `${form.getValues("name") || "Badminton product"} image ${prev.length + 1}`,
+        sourceType: "url",
+      },
+    ]);
+    setNewImageUrl("");
+  };
+
   const handleImageFiles = (files: FileList | null) => {
     if (!files) return;
     Array.from(files).forEach((file) => {
@@ -182,28 +213,20 @@ export function ProductEditorForm({ product }: { product?: Product }) {
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = String(reader.result);
-        const img = new Image();
-        img.onload = () => {
-          const warn =
-            img.width < 1600
-              ? `Uploaded ${img.width}×${img.height}px (<1600px recommended for flagship zoom)`
-              : undefined;
-          setImages((prev) =>
-            prev.length >= 10
-              ? prev
-              : [
-                  ...prev,
-                  {
-                    url: dataUrl,
-                    alt: `${form.getValues("name") || "Product"} ${file.name}`,
-                    pipelineStatus:
-                      "Generated 320 / 640 / 960 / 1440px AVIF & WebP",
-                    warning: warn,
-                  },
-                ]
-          );
-        };
-        img.src = dataUrl;
+        setImages((prev) =>
+          prev.length >= 10
+            ? prev
+            : [
+                ...prev,
+                {
+                  url: dataUrl,
+                  alt: `${form.getValues("name") || "Product"} ${file.name}`,
+                  sourceType: "local_preview",
+                  warning:
+                    "Local file preview only — backend image upload storage is unavailable and /api/admin/products rejects data: URLs. Replace with a hosted https:// or /... path before saving.",
+                },
+              ]
+        );
       };
       reader.readAsDataURL(file);
     });
@@ -257,9 +280,15 @@ export function ProductEditorForm({ product }: { product?: Product }) {
         })),
       });
       form.reset(values);
+      pushToast({
+        tone: "success",
+        title: product ? "Product saved" : "Product created",
+      });
       router.push("/admin/products");
     } catch (err) {
-      setSaveError((err as Error).message);
+      const msg = (err as Error).message;
+      setSaveError(msg);
+      pushToast({ tone: "error", title: "Save failed", description: msg });
     } finally {
       setSaving(false);
     }
@@ -268,381 +297,521 @@ export function ProductEditorForm({ product }: { product?: Product }) {
   const canEditPrices = Boolean(permissions?.canEditPrices);
   const canSeeCost = Boolean(permissions?.canViewCostAndProfit);
 
+  const previewMinPriceRs =
+    watched.variants?.length > 0
+      ? Math.min(...watched.variants.map((v) => Number(v.priceRs) || 0))
+      : 0;
+  const previewTotalStock = (watched.variants ?? []).reduce(
+    (s, v) => s + (Number(v.stockQty) || 0),
+    0
+  );
+
   return (
-    <form onSubmit={onSubmit} className="space-y-6 admin-fade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <form onSubmit={onSubmit} className="space-y-6">
+      {/* Sticky Action Bar */}
+      <div className="sticky top-[68px] z-20 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link href="/admin/products">
             <Button type="button" variant="outline" size="sm">
-              <ArrowLeft className="w-4 h-4" />
-              Back to Catalogue
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+              Catalogue
             </Button>
           </Link>
           {isDirty && (
-            <span className="text-xs font-semibold text-[#D97706]">
+            <span className="px-2 py-0.5 rounded-md bg-[var(--admin-amber-bg)] text-[var(--admin-amber)] text-xs font-semibold">
               Unsaved changes
             </span>
           )}
         </div>
 
-        <Button type="submit" variant="accent" disabled={saving}>
-          {saving ? "Saving..." : product ? "Save Product Changes" : "Create Product"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link href="/admin/products">
+            <Button type="button" variant="ghost" size="sm">
+              Cancel
+            </Button>
+          </Link>
+          <Button type="submit" variant="accent" size="sm" disabled={saving}>
+            {saving
+              ? "Saving..."
+              : product
+              ? "Save Product Changes"
+              : "Create Product"}
+          </Button>
+        </div>
       </div>
 
       {saveError && (
-        <div className="rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 text-[#DC2626] px-4 py-3 text-xs font-medium">
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--admin-red-border)] bg-[var(--admin-red-bg)] text-[var(--admin-red)] px-4 py-3 text-xs font-medium"
+        >
           {saveError}
         </div>
       )}
 
-      {/* Basics + Tax */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Basics &amp; GST Classification</CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold mb-1.5">Product Name</label>
-            <Input {...form.register("name")} placeholder="Yonex Astrox 100 ZZ Kurenai" />
-            {form.formState.errors.name && (
-              <p className="text-xs text-[#DC2626] mt-1">
-                {form.formState.errors.name.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Publish Status</label>
-            <select
-              {...form.register("status")}
-              className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
-            >
-              <option value="published">Published</option>
-              <option value="draft">Draft</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Brand</label>
-            <Input {...form.register("brand")} />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Series</label>
-            <Input {...form.register("series")} />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Category</label>
-            <select
-              {...form.register("category")}
-              className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm capitalize"
-            >
-              <option value="racquets">Racquets</option>
-              <option value="shoes">Shoes</option>
-              <option value="bags">Bags</option>
-              <option value="apparel">Apparel</option>
-              <option value="grips">Grips</option>
-              <option value="accessories">Accessories</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">HSN Code</label>
-            <Input {...form.register("hsnCode")} />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">GST Rate (%)</label>
-            <select
-              {...form.register("gstRatePercent")}
-              className="h-9 w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
-            >
-              <option value={0}>0% Exempt</option>
-              <option value={5}>5% GST</option>
-              <option value={12}>12% GST</option>
-              <option value={18}>18% GST</option>
-              <option value={28}>28% GST</option>
-            </select>
-          </div>
-          <div className="md:col-span-3">
-            <label className="block text-xs font-semibold mb-1.5">Description</label>
-            <textarea
-              {...form.register("description")}
-              rows={3}
-              className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD60A]"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Category-Specific Attributes */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="capitalize">
-            {category} Specifications
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ATTRIBUTE_FIELDS[category].map((attr) => (
-            <div key={attr.key}>
-              <label className="block text-xs font-semibold mb-1.5">{attr.label}</label>
-              <Input
-                placeholder={attr.placeholder}
-                value={attributes[attr.key] ?? ""}
-                onChange={(e) =>
-                  setAttributes((prev) => ({ ...prev, [attr.key]: e.target.value }))
-                }
-              />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      {/* Variants Matrix */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Variants ({fields.length})</CardTitle>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              append({
-                sku: `FB-VAR-${Date.now().toString().slice(-4)}`,
-                barcode: `890${Date.now().toString().slice(-10)}`,
-                colour: "Black",
-                sizeOrSpec: "Standard",
-                priceRs: 4990,
-                compareAtRs: 0,
-                costPriceRs: 3200,
-                stockQty: 5,
-                lowStockThreshold: 4,
-              })
-            }
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Variant
-          </Button>
-        </CardHeader>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="bg-[var(--admin-card-subtle)] border-b border-[var(--admin-border)]">
-              <tr>
-                <th className="py-2.5 px-3 font-semibold">SKU</th>
-                <th className="py-2.5 px-3 font-semibold">Barcode</th>
-                <th className="py-2.5 px-3 font-semibold">Colour</th>
-                <th className="py-2.5 px-3 font-semibold">Size/Spec</th>
-                <th className="py-2.5 px-3 font-semibold">Price (Rs)</th>
-                <th className="py-2.5 px-3 font-semibold">MRP (Rs)</th>
-                {canSeeCost && <th className="py-2.5 px-3 font-semibold">Cost (Rs)</th>}
-                <th className="py-2.5 px-3 font-semibold">Stock</th>
-                <th className="py-2.5 px-3 font-semibold">Threshold</th>
-                <th className="py-2.5 px-3"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--admin-border)]">
-              {fields.map((field, idx) => (
-                <tr key={field.id}>
-                  <td className="p-2 min-w-[140px]">
-                    <Input {...form.register(`variants.${idx}.sku`)} />
-                  </td>
-                  <td className="p-2 min-w-[140px]">
-                    <Input {...form.register(`variants.${idx}.barcode`)} />
-                  </td>
-                  <td className="p-2 min-w-[100px]">
-                    <Input {...form.register(`variants.${idx}.colour`)} />
-                  </td>
-                  <td className="p-2 min-w-[100px]">
-                    <Input {...form.register(`variants.${idx}.sizeOrSpec`)} />
-                  </td>
-                  <td className="p-2 w-24">
-                    <Input
-                      type="number"
-                      disabled={!canEditPrices}
-                      {...form.register(`variants.${idx}.priceRs`)}
-                    />
-                  </td>
-                  <td className="p-2 w-24">
-                    <Input
-                      type="number"
-                      disabled={!canEditPrices}
-                      {...form.register(`variants.${idx}.compareAtRs`)}
-                    />
-                  </td>
-                  {canSeeCost && (
-                    <td className="p-2 w-24">
-                      <Input
-                        type="number"
-                        {...form.register(`variants.${idx}.costPriceRs`)}
-                      />
-                    </td>
-                  )}
-                  <td className="p-2 w-20">
-                    <Input
-                      type="number"
-                      {...form.register(`variants.${idx}.stockQty`)}
-                    />
-                  </td>
-                  <td className="p-2 w-20">
-                    <Input
-                      type="number"
-                      {...form.register(`variants.${idx}.lowStockThreshold`)}
-                    />
-                  </td>
-                  <td className="p-2">
-                    {fields.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove variant ${idx + 1}`}
-                        onClick={() => remove(idx)}
-                        className="p-1.5 rounded-lg text-[#DC2626] hover:bg-[#DC2626]/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* Images + Resize Pipeline */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ImagePlus className="w-4 h-4" />
-            Product Images ({images.length}/10)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <label
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              handleImageFiles(e.dataTransfer.files);
-            }}
-            className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[var(--admin-border)] bg-[var(--admin-card-subtle)] py-6 px-4 text-center cursor-pointer hover:border-[#111111]/40 transition-colors"
-          >
-            <UploadCloud className="w-6 h-6 text-[var(--admin-muted)] mb-2" />
-            <span className="text-xs font-semibold text-[var(--admin-text)]">
-              Drag &amp; drop up to 10 product photos or click to upload
-            </span>
-            <span className="text-[11px] text-[var(--admin-muted)] mt-1">
-              Auto-generates 320 / 640 / 960 / 1440px AVIF &amp; WebP variants
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => handleImageFiles(e.target.files)}
-            />
-          </label>
-
-          <div className="space-y-2.5">
-            {images.map((img, idx) => (
-              <div
-                key={`${img.url.slice(0, 40)}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--admin-border)] p-3"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={img.url}
-                    alt={img.alt}
-                    className="w-12 h-12 rounded-lg object-cover border border-[var(--admin-border)] bg-white shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      {idx === 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#FFD60A] text-[#111111] text-[10px] font-bold">
-                          Cover Image
-                        </span>
-                      )}
-                      <span className="text-[11px] text-[#16A34A] font-medium">
-                        {img.pipelineStatus}
-                      </span>
-                    </div>
-                    {img.warning && (
-                      <div className="text-[11px] text-[#D97706]">
-                        {img.warning}
-                      </div>
-                    )}
-                    <Input
-                      aria-label={`Alt text for image ${idx + 1}`}
-                      placeholder="Image alt text..."
-                      value={img.alt}
-                      onChange={(e) =>
-                        setImages((prev) =>
-                          prev.map((it, i) =>
-                            i === idx ? { ...it, alt: e.target.value } : it
-                          )
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={idx === 0}
-                    aria-label="Move image up"
-                    onClick={() => moveImage(idx, -1)}
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={idx === images.length - 1}
-                    aria-label="Move image down"
-                    onClick={() => moveImage(idx, 1)}
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </Button>
-                  {images.length > 1 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label="Remove image"
-                      onClick={() =>
-                        setImages((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
-                    </Button>
-                  )}
-                </div>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Main Structured Form Column */}
+        <div className="xl:col-span-8 space-y-5">
+          {/* General Info + GST */}
+          <Card>
+            <CardHeader>
+              <CardTitle>General Information &amp; GST</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold mb-1.5">
+                  Product Name
+                </label>
+                <Input
+                  {...form.register("name")}
+                  placeholder="Yonex Astrox 100 ZZ Kurenai"
+                />
+                {form.formState.errors.name && (
+                  <p className="text-xs text-[var(--admin-red)] mt-1">
+                    {form.formState.errors.name.message}
+                  </p>
+                )}
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Publication Status
+                </label>
+                <select
+                  {...form.register("status")}
+                  className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
+                >
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Brand</label>
+                <Input {...form.register("brand")} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Series</label>
+                <Input {...form.register("series")} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Category
+                </label>
+                <select
+                  {...form.register("category")}
+                  className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm capitalize"
+                >
+                  <option value="racquets">Racquets</option>
+                  <option value="shoes">Shoes</option>
+                  <option value="bags">Bags</option>
+                  <option value="apparel">Apparel</option>
+                  <option value="grips">Grips</option>
+                  <option value="accessories">Accessories</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  HSN Code
+                </label>
+                <Input {...form.register("hsnCode")} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  GST Rate (%)
+                </label>
+                <select
+                  {...form.register("gstRatePercent")}
+                  className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
+                >
+                  <option value={0}>0% Exempt</option>
+                  <option value={5}>5% GST</option>
+                  <option value={12}>12% GST</option>
+                  <option value={18}>18% GST</option>
+                  <option value={28}>28% GST</option>
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-xs font-semibold mb-1.5">
+                  Description
+                </label>
+                <textarea
+                  {...form.register("description")}
+                  rows={3}
+                  className="w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#D4ED91]"
+                />
+                {form.formState.errors.description && (
+                  <p className="text-xs text-[var(--admin-red)] mt-1">
+                    {form.formState.errors.description.message}
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-      {/* SEO */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Search Engine Optimization (SEO)</CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">URL Slug</label>
-            <Input {...form.register("slug")} placeholder="yonex-astrox-100-zz" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Meta Title</label>
-            <Input {...form.register("seoTitle")} />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold mb-1.5">Meta Description</label>
-            <Input {...form.register("seoDescription")} />
-          </div>
-        </CardContent>
-      </Card>
+          {/* Badminton / Category Specs */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="capitalize">
+                {category} Specifications
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {ATTRIBUTE_FIELDS[category].map((attr) => (
+                <div key={attr.key}>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    {attr.label}
+                  </label>
+                  <Input
+                    placeholder={attr.placeholder}
+                    value={attributes[attr.key] ?? ""}
+                    onChange={(e) =>
+                      setAttributes((prev) => ({
+                        ...prev,
+                        [attr.key]: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          {/* Variants Matrix */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Variants &amp; Inventory ({fields.length})</CardTitle>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  append({
+                    sku: `FB-VAR-${Date.now().toString().slice(-4)}`,
+                    barcode: `890${Date.now().toString().slice(-10)}`,
+                    colour: "Black",
+                    sizeOrSpec: "Standard",
+                    priceRs: 4990,
+                    compareAtRs: 0,
+                    costPriceRs: 3200,
+                    stockQty: 5,
+                    lowStockThreshold: 4,
+                  })
+                }
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                Add Variant
+              </Button>
+            </CardHeader>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-[var(--admin-card-subtle)] border-b border-[var(--admin-border)]">
+                  <tr>
+                    <th className="py-2.5 px-3 font-semibold">SKU</th>
+                    <th className="py-2.5 px-3 font-semibold">Barcode</th>
+                    <th className="py-2.5 px-3 font-semibold">Colour</th>
+                    <th className="py-2.5 px-3 font-semibold">Size/Spec</th>
+                    <th className="py-2.5 px-3 font-semibold">Price (₹)</th>
+                    <th className="py-2.5 px-3 font-semibold">MRP (₹)</th>
+                    {canSeeCost && (
+                      <th className="py-2.5 px-3 font-semibold">Cost (₹)</th>
+                    )}
+                    <th className="py-2.5 px-3 font-semibold">Stock</th>
+                    <th className="py-2.5 px-3 font-semibold">Threshold</th>
+                    <th className="py-2.5 px-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--admin-border)]">
+                  {fields.map((field, idx) => (
+                    <tr key={field.id}>
+                      <td className="p-2 min-w-[130px]">
+                        <Input {...form.register(`variants.${idx}.sku`)} />
+                      </td>
+                      <td className="p-2 min-w-[130px]">
+                        <Input {...form.register(`variants.${idx}.barcode`)} />
+                      </td>
+                      <td className="p-2 min-w-[96px]">
+                        <Input {...form.register(`variants.${idx}.colour`)} />
+                      </td>
+                      <td className="p-2 min-w-[96px]">
+                        <Input {...form.register(`variants.${idx}.sizeOrSpec`)} />
+                      </td>
+                      <td className="p-2 w-24">
+                        <Input
+                          type="number"
+                          disabled={!canEditPrices}
+                          {...form.register(`variants.${idx}.priceRs`)}
+                        />
+                      </td>
+                      <td className="p-2 w-24">
+                        <Input
+                          type="number"
+                          disabled={!canEditPrices}
+                          {...form.register(`variants.${idx}.compareAtRs`)}
+                        />
+                      </td>
+                      {canSeeCost && (
+                        <td className="p-2 w-24">
+                          <Input
+                            type="number"
+                            {...form.register(`variants.${idx}.costPriceRs`)}
+                          />
+                        </td>
+                      )}
+                      <td className="p-2 w-20">
+                        <Input
+                          type="number"
+                          {...form.register(`variants.${idx}.stockQty`)}
+                        />
+                      </td>
+                      <td className="p-2 w-20">
+                        <Input
+                          type="number"
+                          {...form.register(`variants.${idx}.lowStockThreshold`)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        {fields.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove variant ${idx + 1}`}
+                            onClick={() => remove(idx)}
+                            className="p-1.5 rounded-lg text-[var(--admin-red)] hover:bg-[var(--admin-red-bg)]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* Media + Honest Upload Dependency Notice */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
+                Images &amp; Media ({images.length}/10)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-xl border border-[var(--admin-blue-border)] bg-[var(--admin-blue-bg)] px-3.5 py-2.5 text-xs text-[var(--admin-blue)] flex items-start gap-2">
+                <Info className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                <span>
+                  Backend image upload storage is not connected; saved images require valid <code>/...</code> or <code>https://</code> URLs (<code>isSafeUrl</code>). Dropped local files render as temporary previews only.
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Add hosted image URL (/hero/scene-1.jpg or https://...)"
+                  value={newImageUrl}
+                  onChange={(e) => setNewImageUrl(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddImageUrl}
+                  disabled={images.length >= 10}
+                >
+                  Add URL
+                </Button>
+              </div>
+
+              <label
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleImageFiles(e.dataTransfer.files);
+                }}
+                className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--admin-border)] bg-[var(--admin-card-subtle)] py-5 px-4 text-center cursor-pointer hover:border-[var(--admin-text)]/40 transition-colors"
+              >
+                <UploadCloud className="w-5 h-5 text-[var(--admin-muted)] mb-1.5" strokeWidth={1.75} />
+                <span className="text-xs font-semibold text-[var(--admin-text)]">
+                  Preview local image file
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => handleImageFiles(e.target.files)}
+                />
+              </label>
+
+              <div className="space-y-2.5">
+                {images.map((img, idx) => (
+                  <div
+                    key={`${img.url.slice(0, 40)}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--admin-border)] p-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.url}
+                        alt={img.alt}
+                        className="w-12 h-12 rounded-lg object-cover border border-[var(--admin-border)] bg-white shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {idx === 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#D4ED91] text-[#161B19] text-[10px] font-bold">
+                              Cover Image
+                            </span>
+                          )}
+                          <span className="text-[11px] font-mono text-[var(--admin-muted)] truncate max-w-[260px]">
+                            {img.sourceType === "local_preview"
+                              ? "Unsaved local data: preview"
+                              : img.url}
+                          </span>
+                        </div>
+                        {img.warning && (
+                          <div className="text-[11px] text-[var(--admin-amber)]">
+                            {img.warning}
+                          </div>
+                        )}
+                        <Input
+                          aria-label={`Alt text for image ${idx + 1}`}
+                          placeholder="Image alt text..."
+                          value={img.alt}
+                          onChange={(e) =>
+                            setImages((prev) =>
+                              prev.map((it, i) =>
+                                i === idx ? { ...it, alt: e.target.value } : it
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={idx === 0}
+                        aria-label="Move image up"
+                        onClick={() => moveImage(idx, -1)}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={idx === images.length - 1}
+                        aria-label="Move image down"
+                        onClick={() => moveImage(idx, 1)}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </Button>
+                      {images.length > 1 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label="Remove image"
+                          onClick={() =>
+                            setImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          <Trash2
+                            className="w-3.5 h-3.5 text-[var(--admin-red)]"
+                            strokeWidth={1.75}
+                          />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* SEO */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Search Engine Optimization (SEO)</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  URL Slug
+                </label>
+                <Input
+                  {...form.register("slug")}
+                  placeholder="yonex-astrox-100-zz"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Meta Title
+                </label>
+                <Input {...form.register("seoTitle")} />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold mb-1.5">
+                  Meta Description
+                </label>
+                <Input {...form.register("seoDescription")} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Live Preview Column */}
+        <div className="xl:col-span-4 space-y-5 xl:sticky xl:top-[132px]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Live Catalogue Preview</CardTitle>
+              <StatusBadge status={watched.status ?? "draft"} />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="aspect-[16/10] rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card-subtle)] flex items-center justify-center overflow-hidden">
+                {images[0]?.url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={images[0].url}
+                    alt={watched.name || "Preview"}
+                    className="w-full h-full object-contain p-3"
+                  />
+                ) : (
+                  <Package
+                    className="w-8 h-8 text-[var(--admin-muted)]"
+                    strokeWidth={1.5}
+                  />
+                )}
+              </div>
+
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--admin-secondary)]">
+                  {watched.brand || "Brand"} · {watched.series || "Series"} ·{" "}
+                  {category}
+                </div>
+                <div className="text-base font-semibold text-[var(--admin-text)] mt-0.5">
+                  {watched.name || "Untitled Product"}
+                </div>
+                <p className="text-xs text-[var(--admin-secondary)] mt-1 line-clamp-2">
+                  {watched.description || "Product summary appears here."}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-[var(--admin-border)] flex items-center justify-between text-sm">
+                <span className="font-bold tabular-nums">
+                  {formatInr(Math.round(previewMinPriceRs * 100))}
+                </span>
+                <span className="text-xs text-[var(--admin-secondary)] tabular-nums">
+                  {previewTotalStock} total stock ·{" "}
+                  {watched.variants?.length ?? 0} SKU(s)
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </form>
   );
 }

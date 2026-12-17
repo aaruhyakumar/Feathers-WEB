@@ -3,27 +3,29 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-text)] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#161B19] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--admin-bg)] disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         default:
-          "bg-[#111111] text-white hover:bg-[#27272a]",
+          "bg-[var(--admin-btn-primary-bg)] text-[var(--admin-btn-primary-fg)] hover:bg-[var(--admin-btn-primary-hover)]",
+        secondary:
+          "bg-[var(--admin-hover)] text-[var(--admin-text)] border border-[var(--admin-border)] hover:bg-[var(--admin-border)]/70",
         accent:
-          "bg-[#FFD60A] text-[#111111] hover:bg-[#f2ca00] font-semibold",
+          "bg-[#D4ED91] text-[#161B19] hover:bg-[#C5E276] font-semibold",
         outline:
-          "border border-[var(--admin-border)] bg-[var(--admin-card)] text-[var(--admin-text)] hover:bg-[var(--admin-card-subtle)]",
+          "border border-[var(--admin-border)] bg-[var(--admin-card)] text-[var(--admin-text)] hover:bg-[var(--admin-hover)]",
         ghost:
-          "text-[var(--admin-text)] hover:bg-[var(--admin-card-subtle)]",
+          "text-[var(--admin-text)] hover:bg-[var(--admin-hover)]",
         destructive:
-          "bg-[#DC2626] text-white hover:bg-[#b91c1c]",
+          "bg-[#B91C1C] text-white hover:bg-[#991B1B]",
         danger:
-          "bg-[#DC2626] text-white hover:bg-[#b91c1c]",
+          "bg-[#B91C1C] text-white hover:bg-[#991B1B]",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-10 px-5",
+        default: "h-9 px-3.5 py-2",
+        sm: "h-8 px-3 rounded-lg text-xs",
+        lg: "h-10 px-4.5",
         icon: "h-9 w-9",
       },
     },

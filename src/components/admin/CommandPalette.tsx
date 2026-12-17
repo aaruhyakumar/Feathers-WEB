@@ -47,15 +47,15 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center pt-[12vh] p-4"
+      className="fixed inset-0 z-50 bg-[#161B19]/60 flex items-start justify-center pt-[12vh] p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-[18px] border border-[var(--admin-border)] bg-[var(--admin-card)] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-card)] shadow-xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--admin-border)]">
-          <Search className="w-4 h-4 text-[var(--admin-muted)]" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[var(--admin-muted)]" strokeWidth={1.75} aria-hidden="true" />
           <input
             autoFocus
             type="search"
@@ -69,21 +69,21 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="p-1 rounded-lg text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+            className="p-1 rounded-xl text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-card-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4ED91]"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
 
         <div className="max-h-[420px] overflow-y-auto p-3 space-y-4">
           {!query.trim() ? (
             <div className="py-8 text-center text-xs text-[var(--admin-muted)] space-y-1">
-              <p>Type an order number (e.g. FB-10001), phone, SKU, or customer name.</p>
+              <p>Type an order number, phone, SKU, or customer name.</p>
               <p>Press Esc to close.</p>
             </div>
           ) : isFetching ? (
             <div className="py-6 text-center text-xs text-[var(--admin-muted)]">
-              Searching across 500 orders, 200 products, and 80 customers...
+              Searching orders, products, and customers...
             </div>
           ) : (
             <>

@@ -12,32 +12,39 @@ import {
 import { ADMIN_STATUS_CONFIG, type StatusIconKey, type StatusSemanticTone } from "@/config/admin";
 
 const TONE_STYLES: Record<StatusSemanticTone, string> = {
-  green: "bg-[#16A34A]/10 text-[#16A34A] border-[#16A34A]/25",
-  amber: "bg-[#D97706]/10 text-[#D97706] border-[#D97706]/25",
-  red: "bg-[#DC2626]/10 text-[#DC2626] border-[#DC2626]/25",
-  blue: "bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/25",
-  grey: "bg-[#6B7280]/10 text-[#6B7280] border-[#6B7280]/25",
+  green:
+    "bg-[var(--admin-green-bg)] text-[var(--admin-green)] border-[var(--admin-green-border)]",
+  amber:
+    "bg-[var(--admin-amber-bg)] text-[var(--admin-amber)] border-[var(--admin-amber-border)]",
+  red: "bg-[var(--admin-red-bg)] text-[var(--admin-red)] border-[var(--admin-red-border)]",
+  blue:
+    "bg-[var(--admin-blue-bg)] text-[var(--admin-blue)] border-[var(--admin-blue-border)]",
+  lavender:
+    "bg-[var(--admin-lavender-bg)] text-[var(--admin-lavender-fg)] border-[var(--admin-lavender-border)]",
+  grey:
+    "bg-[var(--admin-grey-bg)] text-[var(--admin-grey)] border-[var(--admin-grey-border)]",
 };
 
 function renderIcon(key: StatusIconKey) {
   const cls = "w-3.5 h-3.5 shrink-0";
+  const sw = 1.75;
   switch (key) {
     case "check":
-      return <CheckCircle2 className={cls} aria-hidden="true" />;
+      return <CheckCircle2 className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "clock":
-      return <Clock className={cls} aria-hidden="true" />;
+      return <Clock className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "alert":
-      return <AlertTriangle className={cls} aria-hidden="true" />;
+      return <AlertTriangle className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "x":
-      return <XCircle className={cls} aria-hidden="true" />;
+      return <XCircle className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "package":
-      return <Package className={cls} aria-hidden="true" />;
+      return <Package className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "truck":
-      return <Truck className={cls} aria-hidden="true" />;
+      return <Truck className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "file":
-      return <FileText className={cls} aria-hidden="true" />;
+      return <FileText className={cls} strokeWidth={sw} aria-hidden="true" />;
     case "rotate":
-      return <RotateCcw className={cls} aria-hidden="true" />;
+      return <RotateCcw className={cls} strokeWidth={sw} aria-hidden="true" />;
   }
 }
 
@@ -58,7 +65,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium border whitespace-nowrap ${TONE_STYLES[cfg.tone]}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[12px] font-medium border whitespace-nowrap ${TONE_STYLES[cfg.tone]}`}
     >
       {renderIcon(cfg.icon)}
       <span>{customLabel ?? labelOverride ?? cfg.label}</span>

@@ -357,9 +357,10 @@ export type DashboardChartRange = "day" | "week" | "month";
 
 export interface DashboardStatMetric {
   value: number;
-  yesterdayValue: number;
-  deltaPercent: number;
+  yesterdayValue: number | null;
+  deltaPercent: number | null;
   trend: "up" | "down" | "flat";
+  comparisonLabel?: string;
 }
 
 export interface DashboardChartPoint {
