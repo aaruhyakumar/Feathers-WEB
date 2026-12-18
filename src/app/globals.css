@@ -3,9 +3,25 @@
 :root {
   --color-white: #ffffff;
   --color-black: #000000;
+  --brand-ink: #111c28;
+  --brand-ink-strong: #162332;
+  --brand-ink-hover: #0b131c;
+  --brand-ink-muted: #475569;
+  --brand-surface-white: #ffffff;
+  --brand-surface-subtle: #f7f8fa;
+  --brand-surface-muted: #f4f5f7;
+  --brand-surface-stage: #eef0f4;
+  --brand-dark-bg: #1b1f24;
+  --brand-dark-card: #232830;
+  --brand-dark-elevated: #2a3038;
+  --brand-dark-text-muted: #cbd5e1;
+  --brand-dark-text-subtle: #94a3b8;
+  --brand-border-light: rgba(17, 28, 40, 0.1);
+  --brand-border-dark: rgba(255, 255, 255, 0.12);
   --ease-main: cubic-bezier(0.22, 1, 0.36, 1);
   --side-padding: clamp(18px, 4vw, 56px);
   --max-width: 1400px;
+  --panel-radius: 28px;
   --card-radius: 24px;
   --button-radius: 999px;
   --section-padding-y: clamp(72px, 8vw, 132px);
@@ -33,6 +49,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+  scroll-padding-top: 148px;
 }
 
 body {
@@ -76,6 +93,106 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.14em;
   font-variant-numeric: tabular-nums;
+}
+
+/* Standardized Homepage Typography Hierarchy */
+.section-eyebrow {
+  font-family: var(--font-inter), "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--brand-ink-muted);
+}
+
+.section-title {
+  font-family: var(--font-inter-tight), "Inter Tight", sans-serif;
+  font-weight: 700;
+  font-size: clamp(26px, 2.8vw, 40px);
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+}
+
+.section-subtitle {
+  font-family: var(--font-inter), "Inter", sans-serif;
+  font-weight: 400;
+  font-size: clamp(15px, 1.05vw, 17px);
+  line-height: 1.55;
+  color: var(--brand-ink-muted);
+}
+
+.card-title {
+  font-family: var(--font-inter-tight), "Inter Tight", sans-serif;
+  font-weight: 600;
+  font-size: clamp(17px, 1.35vw, 21px);
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+}
+
+/* Standardized Brand CTA Buttons */
+.btn-brand-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 44px;
+  padding-left: 1.75rem;
+  padding-right: 1.75rem;
+  border-radius: var(--button-radius);
+  background-color: var(--brand-ink-strong);
+  color: #ffffff;
+  font-family: var(--font-inter), "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  transition: background-color 240ms var(--ease-main), transform 240ms var(--ease-main), box-shadow 240ms var(--ease-main);
+}
+
+.btn-brand-primary:hover {
+  background-color: var(--brand-ink-hover);
+}
+
+.btn-brand-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 44px;
+  padding-left: 1.75rem;
+  padding-right: 1.75rem;
+  border-radius: var(--button-radius);
+  border: 1px solid rgba(22, 35, 50, 0.22);
+  background-color: rgba(255, 255, 255, 0.88);
+  color: var(--brand-ink-strong);
+  font-family: var(--font-inter), "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  transition: background-color 240ms var(--ease-main), border-color 240ms var(--ease-main), transform 240ms var(--ease-main);
+}
+
+.btn-brand-secondary:hover {
+  background-color: #ffffff;
+  border-color: var(--brand-ink-strong);
+}
+
+.btn-brand-sm {
+  height: 44px;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .btn-brand-sm {
+    height: 40px;
+  }
 }
 
 /* Layout containers */
@@ -165,6 +282,29 @@ body {
   overflow: hidden;
 }
 
+/* Unobtrusive thin scrollbar for sticky filter sidebar */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(17, 28, 40, 0.2) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 28, 40, 0.18);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 28, 40, 0.34);
+}
+
 /* ==========================================================================
    Studio Lighting, Depth & Product Shadows
    ========================================================================== */
@@ -229,6 +369,25 @@ html[data-perf="low"] .perf-blur-target,
 html[data-perf="low"] .product-shadow-light,
 html[data-perf="low"] .product-shadow-dark {
   filter: none !important;
+}
+
+@media (max-height: 520px) and (max-width: 960px) {
+  .hero-stage-shell {
+    min-height: 365px !important;
+    height: auto !important;
+  }
+  .hero-top-spacer {
+    height: 122px !important;
+  }
+  .hero-shuttle-img {
+    height: 112px !important;
+  }
+  .hero-wordmark-span {
+    font-size: clamp(36px, 9vw, 76px) !important;
+  }
+  .hero-bottom-copy {
+    padding-bottom: 14px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,16 +6,10 @@ import { usePathname } from "next/navigation";
 import { Header } from "@/components/Header";
 import { PageTransition } from "@/components/PageTransition";
 import { ScrollProgress } from "@/components/ScrollProgress";
+import { CompareFloatingBar } from "@/components/CompareFloatingBar";
+import { CartDrawer } from "@/components/CartDrawer";
 import { useMotionContext } from "@/providers/MotionProvider";
 
-const CustomCursor = dynamic(
-  () => import("@/components/CustomCursor").then((m) => m.CustomCursor),
-  { ssr: false }
-);
-const Preloader = dynamic(
-  () => import("@/components/Preloader").then((m) => m.Preloader),
-  { ssr: false }
-);
 const GrainOverlay = dynamic(
   () => import("@/components/GrainOverlay").then((m) => m.GrainOverlay),
   { ssr: false }
@@ -29,28 +23,30 @@ const ClickSpark = dynamic(
 function ChromeInner() {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
+  const isCheckoutRoute = pathname?.startsWith("/checkout") ?? false;
+  const hideChrome = isAdminRoute || isCheckoutRoute;
   const { setPreloaderDone } = useMotionContext();
 
   useEffect(() => {
-    if (isAdminRoute) {
+    document.documentElement.classList.remove("has-custom-cursor");
+    if (hideChrome) {
       setPreloaderDone(true);
-      document.documentElement.classList.remove("has-custom-cursor");
     }
-  }, [isAdminRoute, setPreloaderDone]);
+  }, [hideChrome, setPreloaderDone]);
 
-  if (isAdminRoute) {
+  if (hideChrome) {
     return null;
   }
 
   return (
     <>
-      <Preloader />
       <PageTransition />
       <ScrollProgress />
       <GrainOverlay />
       <ClickSpark />
-      <CustomCursor />
       <Header />
+      <CompareFloatingBar />
+      <CartDrawer />
     </>
   );
 }

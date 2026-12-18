@@ -42,7 +42,9 @@ function createDbState(): DbState {
     };
   }
 
-  let dataDir = path.join(process.cwd(), ".data", "feathers-pg");
+  let dataDir =
+    process.env.PGLITE_DATA_DIR?.trim() ||
+    path.join(process.cwd(), ".data", "feathers-pg");
   try {
     fs.mkdirSync(dataDir, { recursive: true });
   } catch {

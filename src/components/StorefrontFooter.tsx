@@ -71,7 +71,7 @@ function FooterInner() {
   const pathname = usePathname();
   const [openSection, setOpenSection] = useState<string | null>("care");
 
-  if (pathname?.startsWith("/admin")) {
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) {
     return null;
   }
 
@@ -82,13 +82,13 @@ function FooterInner() {
   return (
     <footer
       data-theme="dark"
-      className="bg-[#1B1F24] text-white border-t border-white/10 pt-10 pb-7 sm:pt-12 sm:pb-8"
+      className="bg-[var(--brand-dark-bg)] text-white border-t border-white/10 pt-10 pb-7 sm:pt-12 sm:pb-8"
     >
       <div className="site-container">
-        {/* Top Main Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 pb-8">
+        {/* Top Main Grid: 1-col mobile accordions, balanced 2-row grid on tablet, 5-column horizontal layout on desktop */}
+        <div className="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-6 lg:gap-8 pb-8">
           {/* Brand Wordmark & Tagline */}
-          <div className="md:col-span-3 flex flex-col justify-between gap-4 pb-4 md:pb-0 border-b border-white/10 md:border-b-0">
+          <div className="md:col-span-3 md:order-1 lg:order-none lg:col-span-3 flex flex-col justify-between gap-4 pb-4 md:pb-2 lg:pb-0 border-b border-white/10 lg:border-b-0 min-w-0">
             <div className="space-y-2">
               <TransitionLink
                 href="/"
@@ -101,9 +101,9 @@ function FooterInner() {
               </p>
             </div>
 
-            <div className="text-xs text-white/60 space-y-1">
+            <div className="text-xs text-[var(--brand-dark-text-subtle)] space-y-1">
               <p>Feathers Badminton Pvt. Ltd.</p>
-              <p className="font-mono text-[11px] text-white/55">
+              <p className="text-[11px] tabular-nums">
                 GSTIN: 29AAACF1234K1Z9
               </p>
             </div>
@@ -115,7 +115,7 @@ function FooterInner() {
             return (
               <div
                 key={group.id}
-                className="md:col-span-2 border-b border-white/10 md:border-b-0 pb-3 md:pb-0"
+                className="md:col-span-2 md:order-3 lg:order-none lg:col-span-2 border-b border-white/10 md:border-b-0 pb-3 md:pb-0 min-w-0"
               >
                 {/* Mobile Accordion Trigger */}
                 <button
@@ -123,7 +123,7 @@ function FooterInner() {
                   onClick={() => toggleMobileSection(group.id)}
                   aria-expanded={isOpen}
                   aria-controls={`footer-group-${group.id}`}
-                  className="md:hidden w-full py-1.5 flex items-center justify-between text-left text-xs font-semibold uppercase tracking-[0.14em] text-white"
+                  className="md:hidden w-full min-h-[44px] py-2 flex items-center justify-between text-left text-xs font-semibold uppercase tracking-[0.14em] text-white"
                 >
                   <span>{group.title}</span>
                   <ChevronDown
@@ -149,7 +149,8 @@ function FooterInner() {
                     <li key={link.href + link.label}>
                       <TransitionLink
                         href={link.href}
-                        className="text-[#CBD5E1] hover:text-white transition-colors inline-block"
+                        prefetch={false}
+                        className="text-[var(--brand-dark-text-muted)] hover:text-white transition-colors inline-block"
                       >
                         {link.label}
                       </TransitionLink>
@@ -161,13 +162,13 @@ function FooterInner() {
           })}
 
           {/* Contact Us Column */}
-          <div className="md:col-span-3">
+          <div className="md:col-span-3 md:order-2 lg:order-none lg:col-span-3 pb-1 md:pb-2 lg:pb-0 border-b border-white/10 lg:border-b-0 md:border-b min-w-0">
             <button
               type="button"
               onClick={() => toggleMobileSection("contact")}
               aria-expanded={openSection === "contact"}
               aria-controls="footer-group-contact"
-              className="md:hidden w-full py-1.5 flex items-center justify-between text-left text-xs font-semibold uppercase tracking-[0.14em] text-white"
+              className="md:hidden w-full min-h-[44px] py-2 flex items-center justify-between text-left text-xs font-semibold uppercase tracking-[0.14em] text-white"
             >
               <span>Contact Us</span>
               <ChevronDown
@@ -190,7 +191,7 @@ function FooterInner() {
             >
               <a
                 href="mailto:support@feathersbadminton.in"
-                className="flex items-center gap-2 hover:text-white transition-colors whitespace-nowrap"
+                className="flex items-center gap-2 hover:text-white transition-colors break-words min-w-0"
               >
                 <Mail size={14} className="shrink-0 text-white/60" />
                 <span>support@feathersbadminton.in</span>
@@ -202,11 +203,11 @@ function FooterInner() {
                 <Phone size={14} className="shrink-0 text-white/60" />
                 <span>+91 98000 10001</span>
               </a>
-              <div className="flex items-start gap-2 text-xs text-white/70 leading-relaxed">
+              <div className="flex items-start gap-2 text-xs text-[var(--brand-dark-text-subtle)] leading-relaxed">
                 <MapPin size={14} className="shrink-0 text-white/60 mt-0.5" />
                 <span>100ft Road, Indiranagar, Bengaluru 560038</span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-white/70">
+              <div className="flex items-center gap-2 text-xs text-[var(--brand-dark-text-subtle)]">
                 <Clock size={14} className="shrink-0 text-white/60" />
                 <span>Daily · 10:00 AM – 8:30 PM IST</span>
               </div>
@@ -218,14 +219,14 @@ function FooterInner() {
         <div className="border-t border-white/10 pt-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Payments */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/65 mr-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--brand-dark-text-subtle)] mr-1">
               <ShieldCheck size={14} className="text-emerald-400" />
               <span>Supported Payments:</span>
             </span>
             {PAYMENT_METHODS.map((method) => (
               <span
                 key={method}
-                className="px-2.5 py-1 rounded-md border border-white/15 bg-white/[0.04] text-[11px] font-medium text-white/85"
+                className="px-2.5 py-1 rounded-md border border-white/15 bg-white/[0.04] text-[11px] font-medium text-white/90"
               >
                 {method}
               </span>
@@ -233,31 +234,21 @@ function FooterInner() {
           </div>
 
           {/* Copyright & Legal Links */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-white/65">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--brand-dark-text-subtle)]">
             <span>&copy; 2026 Feathers Badminton Pvt. Ltd.</span>
             <TransitionLink
               href="/policies/privacy"
+              prefetch={false}
               className="hover:text-white transition-colors"
             >
               Privacy Policy
             </TransitionLink>
             <TransitionLink
               href="/policies/terms"
+              prefetch={false}
               className="hover:text-white transition-colors"
             >
               Terms of Service
-            </TransitionLink>
-            <TransitionLink
-              href="/policies/shipping"
-              className="hover:text-white transition-colors"
-            >
-              Shipping
-            </TransitionLink>
-            <TransitionLink
-              href="/policies/returns"
-              className="hover:text-white transition-colors"
-            >
-              Returns &amp; Refunds
             </TransitionLink>
           </div>
         </div>

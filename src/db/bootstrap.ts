@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { PRODUCTS } from "@/data/products";
 import { hashPassword } from "@/lib/password";
 import { getDbState, resetCorruptedPgliteState, schema } from "./index";
@@ -282,7 +282,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity integer NOT NULL,
   unit_price_paise integer NOT NULL,
   gst_paise integer NOT NULL DEFAULT 0,
-  total_paise integer NOT NULL
+  total_paise integer NOT NULL,
+  customization_json jsonb
 );
 
 CREATE TABLE IF NOT EXISTS store_settings (
@@ -292,6 +293,8 @@ CREATE TABLE IF NOT EXISTS store_settings (
   cod_allowed_pincodes jsonb NOT NULL DEFAULT '[]'::jsonb,
   free_shipping_threshold_paise integer NOT NULL DEFAULT 499900,
   default_shipping_paise integer NOT NULL DEFAULT 14900,
+  custom_stringing_enabled boolean NOT NULL DEFAULT false,
+  custom_stringing_charge_paise integer,
   default_safety_buffer integer NOT NULL DEFAULT 1,
   reservation_minutes integer NOT NULL DEFAULT 15,
   billing_mode billing_mode NOT NULL DEFAULT 'case_b_allocated',
@@ -322,10 +325,13 @@ CREATE INDEX IF NOT EXISTS products_status_category_idx ON products(status, cate
 CREATE INDEX IF NOT EXISTS product_variants_product_idx ON product_variants(product_id);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_paise integer NOT NULL DEFAULT 0;
 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS cost_price_paise integer;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS customization_json jsonb;
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at);
 CREATE INDEX IF NOT EXISTS orders_status_payment_idx ON orders(status, payment_status);
 CREATE INDEX IF NOT EXISTS order_items_order_idx ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS order_items_variant_idx ON order_items(variant_id);
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS custom_stringing_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS custom_stringing_charge_paise integer;
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS seller_name text NOT NULL DEFAULT 'Feathers Badminton Pvt. Ltd.';
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS seller_gstin text NOT NULL DEFAULT '29AAACF1234K1Z9';
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS seller_state text NOT NULL DEFAULT 'Karnataka';
@@ -975,14 +981,37 @@ CREATE TABLE IF NOT EXISTS customer_wishlists (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   collection_id uuid REFERENCES wishlist_collections(id) ON DELETE CASCADE,
   product_slug text NOT NULL,
+  saved_price_paise integer,
+  preferred_colour text,
+  preferred_size text,
   alert_back_in_stock boolean NOT NULL DEFAULT false,
   alert_price_drop boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS collection_id uuid REFERENCES wishlist_collections(id) ON DELETE CASCADE;
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS saved_price_paise integer;
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS preferred_colour text;
+ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS preferred_size text;
 ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_back_in_stock boolean NOT NULL DEFAULT false;
 ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_price_drop boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS customer_cart_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  signature text NOT NULL,
+  slug text NOT NULL,
+  variant_id text,
+  sku text,
+  colour text NOT NULL DEFAULT 'Standard',
+  size text NOT NULL DEFAULT 'Standard',
+  quantity integer NOT NULL DEFAULT 1,
+  stringing_json jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS customer_cart_user_sig_idx ON customer_cart_items(user_id, signature);
 
 CREATE UNIQUE INDEX IF NOT EXISTS customer_wishlists_user_slug_idx
   ON customer_wishlists(user_id, product_slug);
@@ -1198,10 +1227,28 @@ async function seedDatabaseIfEmpty() {
       codAllowedPincodes: [],
       freeShippingThresholdPaise: 499900,
       defaultShippingPaise: 14900,
+      customStringingEnabled: true,
+      customStringingChargePaise: 20000,
       defaultSafetyBuffer: 1,
       reservationMinutes: 15,
       billingMode: "case_b_allocated",
     });
+  } else {
+    // Initialize default ₹200 stringing fee only if the singleton has never been configured
+    await db
+      .update(schema.storeSettings)
+      .set({
+        customStringingEnabled: true,
+        customStringingChargePaise: 20000,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.storeSettings.id, 1),
+          eq(schema.storeSettings.customStringingEnabled, false),
+          isNull(schema.storeSettings.customStringingChargePaise)
+        )
+      );
   }
 
   const isProd = process.env.NODE_ENV === "production";
@@ -1743,6 +1790,47 @@ async function seedDatabaseIfEmpty() {
   }
 }
 
+async function syncVerifiedRacketSpecs() {
+  const { db } = getDbState();
+  const racketSeeds = new Map(
+    PRODUCTS.filter((p) => p.category === "racquets").map((p) => [p.slug, p.specs])
+  );
+  const rows = await db
+    .select({
+      id: schema.products.id,
+      slug: schema.products.slug,
+      specs: schema.products.specs,
+    })
+    .from(schema.products)
+    .where(eq(schema.products.category, "racquets"));
+
+  for (const row of rows) {
+    const seedSpecs = racketSeeds.get(row.slug);
+    if (!seedSpecs) continue;
+    const needsFactory =
+      !row.specs.factoryStringing && Boolean(seedSpecs.factoryStringing);
+    const needsTensionMap =
+      !row.specs.variantTensionLimits && Boolean(seedSpecs.variantTensionLimits);
+    if (!needsFactory && !needsTensionMap) continue;
+
+    await db
+      .update(schema.products)
+      .set({
+        specs: {
+          ...row.specs,
+          ...(needsFactory
+            ? { factoryStringing: seedSpecs.factoryStringing }
+            : {}),
+          ...(needsTensionMap
+            ? { variantTensionLimits: seedSpecs.variantTensionLimits }
+            : {}),
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.products.id, row.id));
+  }
+}
+
 export async function ensureDbReady(): Promise<void> {
   const state = getDbState();
   if (!state.readyPromise) {
@@ -1764,6 +1852,7 @@ export async function ensureDbReady(): Promise<void> {
         }
       }
       await seedDatabaseIfEmpty();
+      await syncVerifiedRacketSpecs();
     })().catch((err) => {
       getDbState().readyPromise = null;
       throw err;

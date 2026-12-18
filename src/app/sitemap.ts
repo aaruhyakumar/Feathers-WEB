@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/guides", changeFrequency: "weekly", priority: 0.85 },
     { path: "/racket-finder", changeFrequency: "weekly", priority: 0.8 },
     { path: "/court-kit-builder", changeFrequency: "weekly", priority: 0.8 },
+    { path: "/studio", changeFrequency: "weekly", priority: 0.8 },
     { path: "/tournaments", changeFrequency: "weekly", priority: 0.75 },
     { path: "/policies/shipping", changeFrequency: "monthly", priority: 0.4 },
     { path: "/policies/returns", changeFrequency: "monthly", priority: 0.4 },

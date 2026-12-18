@@ -5,6 +5,7 @@ import { assetUrl } from "@/config/site";
 import { BUYING_GUIDES, type BuyingGuideArticle } from "@/data/guides";
 import { PRODUCTS, formatINR } from "@/data/products";
 import { TransitionLink } from "@/components/TransitionLink";
+import { GuideFaqAccordion } from "@/components/GuideFaqAccordion";
 
 export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
   const productMap = new Map(PRODUCTS.map((p) => [p.slug, p]));
@@ -85,16 +86,16 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
         </div>
 
         <div className="lg:col-span-5">
-          <div className="rounded-2xl border border-black/10 bg-[#F5F6F8] h-[250px] sm:h-[300px] p-6 flex items-center justify-center">
+          <div className="rounded-2xl border border-[#111C28]/10 bg-[radial-gradient(circle_at_center,#D4DCE7_0%,#E7ECF2_100%)] h-[250px] sm:h-[300px] p-3 flex items-center justify-center overflow-hidden">
             <Image
               src={assetUrl(guide.coverImage)}
               alt={guide.coverImageAlt}
-              width={420}
-              height={420}
-              sizes="(max-width: 1024px) 82vw, 360px"
+              width={480}
+              height={480}
+              sizes="(max-width: 1024px) 86vw, 400px"
               priority
-              quality={82}
-              className="max-h-full max-w-[85%] w-auto h-auto object-contain"
+              quality={84}
+              className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_22px_rgba(17,28,40,0.26)]"
             />
           </div>
         </div>
@@ -103,12 +104,12 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
       {/* Main Layout: Table of Contents Sidebar + Readable Article Body */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* Table of Contents */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-[92px] space-y-5">
+        <aside className="lg:col-span-4 lg:sticky lg:top-[112px] space-y-5">
           <nav
             aria-label="Table of contents"
-            className="rounded-2xl border border-black/10 bg-[#F8F9FA] p-5 space-y-3"
+            className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-5 space-y-3"
           >
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#475569] block">
               Table of Contents
             </span>
             <ol className="space-y-2 text-[13px]">
@@ -161,8 +162,8 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
           </nav>
 
           {/* Interactive Tool Callout */}
-          <div className="rounded-2xl border border-black/12 bg-black text-white p-5 space-y-3">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60 block">
+          <div className="rounded-2xl border border-[#162332] bg-[#162332] text-white p-5 space-y-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70 block">
               NEED A PERSONALIZED MATCH?
             </span>
             <p className="text-[14px] font-semibold leading-snug">
@@ -192,7 +193,7 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
             <section
               key={section.id}
               id={section.id}
-              className="scroll-mt-24 space-y-4 pb-8 border-b border-black/10"
+              className="scroll-mt-[148px] sm:scroll-mt-[152px] space-y-4 pb-8 border-b border-black/10"
             >
               <h2
                 className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-black leading-snug"
@@ -296,10 +297,10 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
             <section
               id="guide-faq"
               aria-label="Frequently Asked Questions"
-              className="scroll-mt-24 space-y-4 pb-8 border-b border-black/10"
+              className="scroll-mt-[148px] sm:scroll-mt-[152px] space-y-4 pb-8 border-b border-[#111C28]/10"
             >
               <h2
-                className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-black"
+                className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#111C28]"
                 style={{
                   fontFamily:
                     'var(--font-inter-tight), "Inter Tight", sans-serif',
@@ -308,21 +309,7 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
                 Frequently Asked Questions
               </h2>
 
-              <div className="space-y-3">
-                {guide.faqs.map((faq) => (
-                  <div
-                    key={faq.question}
-                    className="rounded-xl border border-black/10 bg-[#F8F9FA] p-5 space-y-1.5"
-                  >
-                    <h3 className="text-[15.5px] font-semibold text-black">
-                      {faq.question}
-                    </h3>
-                    <p className="text-[14px] text-black/72 leading-relaxed">
-                      {faq.answer}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <GuideFaqAccordion items={guide.faqs} />
             </section>
           )}
         </div>
@@ -333,7 +320,7 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
         <section
           id="recommended-gear"
           aria-label="Verified Feathers products matching this guide"
-          className="scroll-mt-24 pt-6 border-t border-black/12 space-y-5"
+          className="scroll-mt-[148px] sm:scroll-mt-[152px] pt-6 border-t border-black/12 space-y-5"
         >
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
@@ -367,17 +354,17 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
                 href={`/products/${product.slug}`}
                 className="group rounded-xl border border-black/10 bg-white hover:border-black/40 transition-colors p-3.5 flex flex-col justify-between gap-3"
               >
-                <div className="h-[140px] rounded-lg bg-[#F5F6F8] p-3 flex items-center justify-center overflow-hidden">
+                <div className="h-[140px] rounded-lg bg-[radial-gradient(circle_at_center,#D4DCE7_0%,#E7ECF2_100%)] p-1.5 flex items-center justify-center overflow-hidden">
                   {product.front ? (
                     <Image
                       src={assetUrl(product.front)}
                       alt={`${product.brand} ${product.name}`}
-                      width={240}
-                      height={240}
-                      sizes="(max-width: 640px) 44vw, 180px"
-                      quality={78}
+                      width={280}
+                      height={280}
+                      sizes="(max-width: 640px) 46vw, 210px"
+                      quality={82}
                       loading="lazy"
-                      className="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
+                      className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_10px_16px_rgba(17,28,40,0.22)] transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-black/50 text-center">

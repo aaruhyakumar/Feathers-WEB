@@ -105,7 +105,7 @@ export default function ProductPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[96px] pb-16"
+      className="min-h-screen bg-white text-black pt-[96px] pb-12"
     >
       <Suspense
         fallback={

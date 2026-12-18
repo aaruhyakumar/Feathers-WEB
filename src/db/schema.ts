@@ -150,6 +150,11 @@ export interface AddressSnapshot {
   gstin?: string;
 }
 
+export interface VariantTensionBound {
+  minLbs: number;
+  maxLbs: number;
+}
+
 export interface ProductSpecsJson {
   weight: string;
   balance: string;
@@ -157,6 +162,7 @@ export interface ProductSpecsJson {
   level: string;
   playStyle?: string;
   accessoryGroup?: string;
+  minTensionLbs?: number;
   maxTensionLbs?: number;
   recommendedTension?: string;
   material?: string;
@@ -168,6 +174,22 @@ export interface ProductSpecsJson {
   gripType?: string;
   spec?: string;
   attributes?: Record<string, string>;
+  factoryStringing?: "unstrung" | "strung";
+  variantTensionLimits?: Record<string, VariantTensionBound>;
+}
+
+export interface OrderItemCustomizationSnapshot {
+  mode: "custom";
+  stringProductId: string;
+  stringSlug: string;
+  stringVariantId: string;
+  stringSku: string;
+  stringName: string;
+  stringThickness: string;
+  tensionLbs: number;
+  racketUnitPricePaise: number;
+  stringUnitPricePaise: number;
+  stringingChargePaise: number;
 }
 
 export const users = pgTable("users", {
@@ -449,6 +471,7 @@ export const orderItems = pgTable("order_items", {
   costPricePaise: integer("cost_price_paise"),
   gstPaise: integer("gst_paise").notNull().default(0),
   totalPaise: integer("total_paise").notNull(),
+  customizationJson: jsonb("customization_json").$type<OrderItemCustomizationSnapshot | null>(),
 });
 
 export interface HsnRateSettingJson {
@@ -476,6 +499,10 @@ export const storeSettings = pgTable("store_settings", {
     .notNull()
     .default(14900),
   localDeliveryPincodes: text("local_delivery_pincodes").notNull().default("560038,560008,560001"),
+  customStringingEnabled: boolean("custom_stringing_enabled")
+    .notNull()
+    .default(false),
+  customStringingChargePaise: integer("custom_stringing_charge_paise"),
   defaultSafetyBuffer: integer("default_safety_buffer").notNull().default(1),
   reservationMinutes: integer("reservation_minutes").notNull().default(15),
   returnWindowDays: integer("return_window_days").notNull().default(14),
@@ -1478,6 +1505,9 @@ export const customerWishlists = pgTable(
       onDelete: "cascade",
     }),
     productSlug: text("product_slug").notNull(),
+    savedPricePaise: integer("saved_price_paise"),
+    preferredColour: text("preferred_colour"),
+    preferredSize: text("preferred_size"),
     alertBackInStock: boolean("alert_back_in_stock").notNull().default(false),
     alertPriceDrop: boolean("alert_price_drop").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -1485,6 +1515,43 @@ export const customerWishlists = pgTable(
       .defaultNow(),
   },
   (t) => [uniqueIndex("customer_wishlists_user_slug_idx").on(t.userId, t.productSlug)]
+);
+
+export interface StoredCartStringingJson {
+  mode: "custom" | "standard";
+  stringSlug?: string;
+  stringVariantId?: string;
+  stringSku?: string;
+  stringName?: string;
+  stringGauge?: string;
+  stringPrice?: number;
+  tensionLbs?: number | null;
+  serviceCharge?: number | null;
+}
+
+export const customerCartItems = pgTable(
+  "customer_cart_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    signature: text("signature").notNull(),
+    slug: text("slug").notNull(),
+    variantId: text("variant_id"),
+    sku: text("sku"),
+    colour: text("colour").notNull().default("Standard"),
+    size: text("size").notNull().default("Standard"),
+    quantity: integer("quantity").notNull().default(1),
+    stringingJson: jsonb("stringing_json").$type<StoredCartStringingJson | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_cart_user_sig_idx").on(t.userId, t.signature)]
 );
 
 export const customerAddresses = pgTable("customer_addresses", {

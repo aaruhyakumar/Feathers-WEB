@@ -159,8 +159,8 @@ export function GuidesHubClient() {
                 onClick={() => setSelectedCategory(cat)}
                 className={`h-9 px-4 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
                   active
-                    ? "bg-black text-white border-black font-semibold"
-                    : "bg-white text-black/80 border-black/15 hover:border-black hover:text-black"
+                    ? "bg-[#162332] text-white border-[#162332] font-semibold"
+                    : "bg-white text-[#111C28] border-[#111C28]/15 hover:border-[#111C28]"
                 }`}
               >
                 <span>{cat === "All" ? "All Guides" : cat}</span>
@@ -185,7 +185,7 @@ export function GuidesHubClient() {
       {showFeaturedBanner && (
         <section
           aria-label="Featured badminton buying guide"
-          className="rounded-3xl border border-black/14 bg-[#0B0C0F] text-white overflow-hidden grid grid-cols-1 lg:grid-cols-12"
+          className="rounded-2xl border border-[#162332] bg-[#162332] text-white overflow-hidden grid grid-cols-1 lg:grid-cols-12"
         >
           <div className="lg:col-span-7 p-7 sm:p-10 lg:p-12 flex flex-col justify-between gap-6">
             <div className="space-y-4">
@@ -231,16 +231,16 @@ export function GuidesHubClient() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#151820] to-[#08090B] flex items-center justify-center p-8 min-h-[260px] lg:min-h-[340px]">
+          <div className="lg:col-span-5 bg-[radial-gradient(circle_at_center,#D4DCE7_0%,#E7ECF2_100%)] flex items-center justify-center p-4 sm:p-5 min-h-[260px] lg:min-h-[340px]">
             <Image
               src={assetUrl(featuredGuide.coverImage)}
               alt={featuredGuide.coverImageAlt}
-              width={420}
-              height={420}
-              sizes="(max-width: 1024px) 80vw, 360px"
+              width={460}
+              height={460}
+              sizes="(max-width: 1024px) 84vw, 400px"
               priority
-              quality={82}
-              className="max-h-[280px] w-auto h-auto object-contain"
+              quality={84}
+              className="max-h-[310px] lg:max-h-[325px] max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_22px_rgba(17,28,40,0.24)]"
             />
           </div>
         </section>
@@ -273,32 +273,32 @@ export function GuidesHubClient() {
             {filteredGuides.map((guide) => (
               <article
                 key={guide.slug}
-                className="group rounded-2xl border border-black/12 bg-white hover:border-black/45 transition-colors flex flex-col justify-between overflow-hidden"
+                className="group rounded-2xl border border-[#111C28]/12 bg-white hover:border-[#111C28]/45 transition-colors flex flex-col justify-between h-full overflow-hidden"
               >
-                <div>
+                <div className="flex-1 flex flex-col">
                   <TransitionLink
                     href={`/guides/${guide.slug}`}
-                    className="block h-[200px] bg-[#F5F6F8] p-5 flex items-center justify-center overflow-hidden"
+                    className="h-[200px] shrink-0 bg-[radial-gradient(circle_at_center,#D4DCE7_0%,#E7ECF2_100%)] border-b border-[#111C28]/8 p-1.5 flex items-center justify-center overflow-hidden"
                   >
                     <Image
                       src={assetUrl(guide.coverImage)}
                       alt={guide.coverImageAlt}
-                      width={320}
-                      height={320}
-                      sizes="(max-width: 768px) 80vw, 260px"
-                      quality={78}
+                      width={380}
+                      height={380}
+                      sizes="(max-width: 768px) 85vw, 320px"
+                      quality={82}
                       loading="lazy"
-                      className="max-h-full max-w-[82%] w-auto h-auto object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                      className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_22px_rgba(17,28,40,0.28)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
                     />
                   </TransitionLink>
 
-                  <div className="p-6 space-y-3">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50">
+                  <div className="p-6 flex-1 flex flex-col space-y-3">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#475569]">
                       <span>{guide.category}</span>
                       <span>{guide.readingTime}</span>
                     </div>
 
-                    <h2 className="text-[19px] font-bold tracking-[-0.02em] leading-snug text-black">
+                    <h2 className="text-[19px] font-bold tracking-[-0.02em] leading-snug text-[#111C28]">
                       <TransitionLink
                         href={`/guides/${guide.slug}`}
                         className="hover:underline underline-offset-4"
@@ -307,21 +307,21 @@ export function GuidesHubClient() {
                       </TransitionLink>
                     </h2>
 
-                    <p className="text-[13.5px] text-black/68 leading-relaxed line-clamp-3">
+                    <p className="text-[13.5px] text-[#475569] leading-relaxed line-clamp-3">
                       {guide.excerpt}
                     </p>
                   </div>
                 </div>
 
-                <div className="px-6 pb-6 pt-3 border-t border-black/8 flex items-center justify-between">
+                <div className="px-6 pb-6 pt-3.5 border-t border-[#111C28]/8 flex items-center justify-between shrink-0">
                   <TransitionLink
                     href={`/guides/${guide.slug}`}
-                    className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-black group-hover:gap-3 transition-all"
+                    className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#162332] group-hover:gap-3 transition-all"
                   >
                     <span>Read Guide</span>
                     <ArrowRight size={14} />
                   </TransitionLink>
-                  <span className="text-[11px] text-black/45">
+                  <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
                     {guide.faqs.length} FAQs
                   </span>
                 </div>
@@ -386,17 +386,17 @@ export function GuidesHubClient() {
               href={`/products/${product.slug}`}
               className="group rounded-xl border border-black/10 bg-white hover:border-black/40 transition-colors p-3.5 flex flex-col justify-between gap-2.5"
             >
-              <div className="h-[135px] rounded-lg bg-[#F5F6F8] p-3 flex items-center justify-center overflow-hidden">
+              <div className="h-[135px] rounded-lg bg-[radial-gradient(circle_at_center,#D4DCE7_0%,#E7ECF2_100%)] p-1.5 flex items-center justify-center overflow-hidden">
                 {product.front ? (
                   <Image
                     src={assetUrl(product.front)}
                     alt={`${product.brand} ${product.name}`}
-                    width={240}
-                    height={240}
-                    sizes="(max-width: 640px) 44vw, 180px"
-                    quality={78}
+                    width={280}
+                    height={280}
+                    sizes="(max-width: 640px) 46vw, 210px"
+                    quality={82}
                     loading="lazy"
-                    className="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
+                    className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_10px_16px_rgba(17,28,40,0.22)] transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
                   <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-black/50 text-center">

@@ -21,12 +21,10 @@ const nextConfig: NextConfig = {
         serverExternalPackages: ["@electric-sql/pglite", "pg"],
         images: {
           formats: ["image/avif", "image/webp"],
+          qualities: [50, 75, 80, 82, 85, 88],
           deviceSizes: [640, 750, 828, 1080, 1200, 1920],
           imageSizes: [64, 96, 128, 256, 384],
           minimumCacheTTL: 2592000,
-        },
-        experimental: {
-          turbopackPluginRuntimeStrategy: "forceWorkerThreads" as const,
         },
         async headers() {
           return [

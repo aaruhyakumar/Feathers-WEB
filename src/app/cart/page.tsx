@@ -1,22 +1,68 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Heart,
+  Loader2,
   Minus,
   Plus,
+  RotateCcw,
+  ShoppingBag,
+  SlidersHorizontal,
+  Tag,
   Trash2,
-  CheckCircle2,
-  ShieldCheck,
-  AlertTriangle,
+  Truck,
+  X,
 } from "lucide-react";
 import {
+  BagItemInput,
   getBagItemSignature,
   useMotionContext,
 } from "@/providers/MotionProvider";
-import { formatINR } from "@/data/products";
+import { formatINR, PRODUCTS } from "@/data/products";
 import { TransitionLink } from "@/components/TransitionLink";
+import { AccessoryArtwork } from "@/components/AccessoryArtwork";
+import { CartItemEditor } from "@/components/CartItemEditor";
+import {
+  readStoredCoupon,
+  type StoredAppliedCoupon,
+  validateCouponWithServer,
+  writeStoredCoupon,
+} from "@/lib/checkoutCoupon";
+import type {
+  RevalidatedCartItem,
+  RevalidatedCartSummary,
+} from "@/lib/server/cart";
+
+const STATIC_BY_SLUG = new Map(PRODUCTS.map((p) => [p.slug, p]));
+
+function buildBagPdpHref(slug: string, colour?: string, size?: string): string {
+  const qs = new URLSearchParams();
+  if (colour && colour !== "Standard") qs.set("colour", colour);
+  if (size && size !== "Standard") qs.set("size", size);
+  const str = qs.toString();
+  return str ? `/products/${slug}?${str}` : `/products/${slug}`;
+}
+
+function getPageThumbClass(category?: string): string {
+  if (category === "shoes" || category === "bags") {
+    return "w-28 sm:w-32 h-24 sm:h-28";
+  }
+  if (category === "racquets") {
+    return "w-24 sm:w-28 h-32 sm:h-36";
+  }
+  return "w-24 sm:w-28 h-28 sm:h-32";
+}
 
 interface CheckoutOptions {
+  serviceable?: boolean;
   codEnabled: boolean;
   codMaxOrderPaise: number;
   codEligibleForPincode: boolean;
@@ -25,53 +71,43 @@ interface CheckoutOptions {
   estimatedDays: string | null;
 }
 
-interface SavedCustomerAddress {
-  id: string;
-  label: string;
-  fullName: string;
-  phone: string;
-  line1: string;
-  line2: string;
-  city: string;
-  state: string;
-  pincode: string;
-  gstin: string;
-  isDefault: boolean;
-  isDefaultBilling?: boolean;
-}
-
-interface PlacedOrder {
-  id: string;
-  orderNumber: string;
-  checkoutRef?: string | null;
-  status: string;
-  paymentMethod: "upi" | "netbanking" | "card" | "cod";
-  paymentStatus: string;
-  totalPaise: number;
-  gstPaise: number;
-  shippingPaise: number;
-  discountPaise: number;
-  reservedUntil?: string | null;
-}
-
-function makeAttemptKey(): string {
-  return `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-export default function CartCheckoutPage() {
+export default function CartPage() {
+  const router = useRouter();
   const {
     bagItems,
-    cartSummary,
-    cartError,
-    clearCartError,
-    refreshCart,
-    applyCartCoupon,
-    removeCartCoupon,
+    bagHydrated,
+    bagSyncError,
+    clearBagSyncError,
     updateBagQuantity,
+    replaceBagItem,
     removeFromBag,
-    clearBag,
-    customerUser,
+    restoreBagItem,
+    wishlistSlugs,
+    restoreWishlistSlug,
   } = useMotionContext();
+
+  const [revalidated, setRevalidated] =
+    useState<RevalidatedCartSummary | null>(null);
+  const [validating, setValidating] = useState(false);
+  const [validateError, setValidateError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+
+  const [editingSig, setEditingSig] = useState<string | null>(null);
+  const [expandedStringing, setExpandedStringing] = useState<
+    Record<string, boolean>
+  >({});
+  const [removedBanner, setRemovedBanner] = useState<{
+    item: BagItemInput;
+    index: number;
+    label: string;
+  } | null>(null);
+  const [movedNotice, setMovedNotice] = useState<string | null>(null);
+  const [checkoutBlockingError, setCheckoutBlockingError] = useState<
+    string | null
+  >(null);
+
+  const summaryCtaRef = useRef<HTMLButtonElement>(null);
+  const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
 
   const [options, setOptions] = useState<CheckoutOptions>({
     codEnabled: true,
@@ -79,1128 +115,1136 @@ export default function CartCheckoutPage() {
     codEligibleForPincode: true,
     freeShippingThresholdPaise: 499900,
     defaultShippingPaise: 14900,
-    estimatedDays: null,
+    estimatedDays: "3–5",
   });
 
-  // Saved addresses for signed-in users
-  const [fetchedAddresses, setFetchedAddresses] = useState<SavedCustomerAddress[]>([]);
-  const savedAddresses = useMemo(
-    () => (customerUser ? fetchedAddresses : []),
-    [customerUser, fetchedAddresses]
-  );
-  const [selectedShippingId, setSelectedShippingId] = useState<string>("");
-  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
-  const [selectedBillingId, setSelectedBillingId] = useState<string>("");
-  const [billingFullName, setBillingFullName] = useState("");
-  const [billingPhone, setBillingPhone] = useState("");
-  const [billingLine1, setBillingLine1] = useState("");
-  const [billingCity, setBillingCity] = useState("");
-  const [billingState, setBillingState] = useState("");
-  const [billingPincode, setBillingPincode] = useState("");
-  const [billingGstin, setBillingGstin] = useState("");
-
-  // Coupon state
+  // Coupon state (synced via sessionStorage so /checkout inherits active coupon)
   const [couponInput, setCouponInput] = useState("");
-  const [couponMsg, setCouponMsg] = useState<string | null>(null);
-  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponApplying, setCouponApplying] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] =
+    useState<StoredAppliedCoupon | null>(null);
+  const [couponMsg, setCouponMsg] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const couponRestoredRef = useRef(false);
 
-  // Customer & Shipping Address
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [line1, setLine1] = useState("");
-  const [city, setCity] = useState("");
-  const [stateName, setStateName] = useState("");
-  const [pincode, setPincode] = useState("");
-  const [gstin, setGstin] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<
-    "upi" | "netbanking" | "card" | "cod"
-  >("upi");
-
-  const [confirmPriceChanges, setConfirmPriceChanges] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
-  const [gatewayBusy, setGatewayBusy] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
-
-  // Stable per-attempt idempotency key so duplicate clicks never double-order
-  const idempotencyKeyRef = useRef<string>("");
-
-  const applyAddressToShippingFields = (addr: SavedCustomerAddress) => {
-    setFullName(addr.fullName);
-    setPhone(addr.phone);
-    setLine1(addr.line1);
-    setCity(addr.city);
-    setStateName(addr.state);
-    setPincode(addr.pincode);
-    setGstin(addr.gstin || "");
-  };
-
+  // Restore saved coupon once hydrated
   useEffect(() => {
-    if (!customerUser) {
-      return;
+    if (!bagHydrated || couponRestoredRef.current) return;
+    couponRestoredRef.current = true;
+    const stored = readStoredCoupon();
+    if (!stored) return;
+    const raf = window.requestAnimationFrame(() => {
+      setAppliedCoupon(stored);
+      setCouponInput(stored.code);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [bagHydrated]);
+
+  // Redirect legacy ?checkout=1 deep links straight to /checkout
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "1") {
+      router.replace("/checkout");
+    }
+  }, [router]);
+
+  // Revalidate every cart item live with server pricing, stock & stringing rules
+  useEffect(() => {
+    if (!bagHydrated) return;
+    if (bagItems.length === 0) {
+      const raf = window.requestAnimationFrame(() => {
+        setRevalidated(null);
+        setValidateError(false);
+        setValidating(false);
+        setAppliedCoupon(null);
+        setCouponMsg(null);
+        writeStoredCoupon(null);
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
 
-    let active = true;
-    fetch("/api/customer/addresses")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (!active) return;
-        setEmail((prev) => prev || customerUser.email || "");
-        setFullName((prev) => prev || customerUser.name || "");
-        setPhone((prev) => prev || customerUser.phone || "");
-        if (!Array.isArray(json?.addresses)) return;
-        const list = json.addresses as SavedCustomerAddress[];
-        setFetchedAddresses(list);
-        const defShip = list.find((a) => a.isDefault) ?? list[0];
-        if (defShip && !line1) {
-          setSelectedShippingId(defShip.id);
-          applyAddressToShippingFields(defShip);
+    const controller = new AbortController();
+    const raf = window.requestAnimationFrame(() => {
+      setValidating(true);
+      setValidateError(false);
+    });
+
+    fetch("/api/cart/revalidate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        items: bagItems.map((it) => ({
+          slug: it.slug,
+          variantId: it.variantId,
+          sku: it.sku,
+          colour: it.colour,
+          size: it.size,
+          quantity: it.quantity,
+          clientPriceInr: it.price,
+          stringing: it.stringing ?? null,
+        })),
+      }),
+    })
+      .then(async (res) => {
+        if (controller.signal.aborted) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = (await res.json()) as RevalidatedCartSummary;
+        if (!controller.signal.aborted) {
+          setRevalidated(json);
+          setValidateError(false);
+          setCheckoutBlockingError(null);
         }
-        const defBill = list.find((a) => a.isDefaultBilling) ?? defShip;
-        if (defBill) setSelectedBillingId(defBill.id);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setValidateError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setValidating(false);
+      });
+
     return () => {
-      active = false;
+      window.cancelAnimationFrame(raf);
+      controller.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customerUser]);
+  }, [bagHydrated, bagItems, retryTick]);
 
-  // Reset per-attempt idempotency key only when cart or checkout details change
-  const itemsSignatureKey = useMemo(
-    () =>
-      bagItems
-        .map((i) => `${getBagItemSignature(i)}x${i.quantity}`)
-        .join("|"),
-    [bagItems]
-  );
+  // Mobile sticky checkout bar visibility tracking
+  useEffect(() => {
+    const updateSticky = () => {
+      const btn = summaryCtaRef.current;
+      if (!btn) {
+        setShowMobileStickyBar(false);
+        return;
+      }
+      const rect = btn.getBoundingClientRect();
+      setShowMobileStickyBar(
+        bagItems.length > 0 &&
+          (rect.bottom < 72 || rect.top > window.innerHeight - 20)
+      );
+    };
+    const raf = window.requestAnimationFrame(updateSticky);
+    window.addEventListener("scroll", updateSticky, { passive: true });
+    window.addEventListener("resize", updateSticky, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", updateSticky);
+      window.removeEventListener("resize", updateSticky);
+    };
+  }, [bagItems.length]);
 
   useEffect(() => {
-    idempotencyKeyRef.current = makeAttemptKey();
-  }, [
-    itemsSignatureKey,
-    pincode,
-    paymentMethod,
-    cartSummary?.couponCode,
-    billingSameAsShipping,
-  ]);
-
-  const itemsTotalPaise = useMemo(() => {
-    if (cartSummary) return cartSummary.subtotalPaise;
-    return bagItems.reduce(
-      (sum, item) =>
-        sum + (item.unitPricePaise ?? item.price * 100) * item.quantity,
-      0
-    );
-  }, [bagItems, cartSummary]);
-
-  const discountPaise = cartSummary?.discountPaise ?? 0;
-  const discountedTotalPaise = Math.max(0, itemsTotalPaise - discountPaise);
-  const shippingPaise = useMemo(() => {
-    if (cartSummary) return cartSummary.shippingPaise;
-    if (bagItems.length === 0) return 0;
-    return discountedTotalPaise >= options.freeShippingThresholdPaise
-      ? 0
-      : options.defaultShippingPaise;
-  }, [
-    bagItems.length,
-    cartSummary,
-    discountedTotalPaise,
-    options.defaultShippingPaise,
-    options.freeShippingThresholdPaise,
-  ]);
-
-  const grandTotalPaise = cartSummary?.totalPaise ?? discountedTotalPaise + shippingPaise;
-  const remainingForFreeShip =
-    cartSummary?.remainingForFreeShippingPaise ??
-    Math.max(0, options.freeShippingThresholdPaise - discountedTotalPaise);
-  const freeShipThresholdPaise =
-    cartSummary?.freeShippingThresholdPaise ?? options.freeShippingThresholdPaise;
-
-  useEffect(() => {
-    const cleanPin = /^[1-9]\d{5}$/.test(pincode.trim()) ? pincode.trim() : "";
-    fetch(
-      `/api/checkout/options?pincode=${encodeURIComponent(
-        cleanPin
-      )}&subtotalPaise=${discountedTotalPaise}`
-    )
+    fetch("/api/checkout/options")
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         if (json) setOptions(json);
       })
       .catch(() => {});
-  }, [pincode, discountedTotalPaise]);
+  }, []);
 
+  // Keep applied coupon synchronized with live bag changes
+  const activeCouponCode = appliedCoupon?.code ?? null;
   useEffect(() => {
-    if (
-      !placedOrder ||
-      placedOrder.status !== "pending_payment" ||
-      !placedOrder.reservedUntil
-    ) {
-      return;
+    if (!bagHydrated || bagItems.length === 0 || !activeCouponCode) return;
+    const controller = new AbortController();
+    validateCouponWithServer(activeCouponCode, bagItems, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.valid) {
+          setAppliedCoupon(res.coupon);
+          writeStoredCoupon(res.coupon);
+          setCouponMsg({
+            type: "ok",
+            text: `Applied ${res.coupon.code}: saved ${formatINR(
+              Math.round(res.coupon.discountPaise / 100)
+            )}`,
+          });
+        } else {
+          setAppliedCoupon(null);
+          writeStoredCoupon(null);
+          setCouponMsg({ type: "error", text: res.error });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [bagHydrated, bagItems, activeCouponCode]);
+
+  const revalidatedByIndex = useMemo(() => {
+    const map = new Map<number, RevalidatedCartItem>();
+    if (revalidated?.items) {
+      for (const item of revalidated.items) {
+        map.set(item.index, item);
+      }
     }
-    const targetMs = new Date(placedOrder.reservedUntil).getTime();
-    const tick = () => {
-      const diff = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
-      setSecondsLeft(diff);
-    };
-    const initTimer = window.setTimeout(tick, 0);
-    const id = window.setInterval(tick, 1000);
-    return () => {
-      window.clearTimeout(initTimer);
-      window.clearInterval(id);
-    };
-  }, [placedOrder]);
+    return map;
+  }, [revalidated]);
 
-  const effectiveSecondsLeft =
-    placedOrder?.status === "pending_payment" && placedOrder.reservedUntil
-      ? secondsLeft
-      : null;
+  // Authoritative totals (merchandiseSubtotalPaise + stringingTotalPaise === itemsSubtotalPaise; never double-counted)
+  const merchandiseSubtotalPaise = revalidated
+    ? revalidated.merchandiseSubtotalPaise
+    : bagItems.reduce(
+        (sum, item) => sum + (item.racketPrice ?? item.price) * 100 * item.quantity,
+        0
+      );
 
-  const codAllowedForOrder =
-    options.codEnabled &&
-    options.codEligibleForPincode &&
-    (options.codMaxOrderPaise === 0 ||
-      grandTotalPaise <= options.codMaxOrderPaise);
+  const stringingTotalPaise = revalidated
+    ? revalidated.stringingTotalPaise
+    : bagItems.reduce(
+        (sum, item) =>
+          sum +
+          ((item.stringing?.mode === "custom"
+            ? (item.stringing.stringPrice ?? 0) +
+              (item.stringing.serviceCharge ?? 0)
+            : 0) *
+            100 *
+            item.quantity),
+        0
+      );
 
-  const hasPriceChanges = (cartSummary?.priceChanges?.length ?? 0) > 0;
-  const hasUnavailableItems = Boolean(cartSummary?.hasUnavailableItems);
+  const itemsTotalPaise = revalidated
+    ? revalidated.itemsSubtotalPaise
+    : bagItems.reduce((sum, item) => sum + item.price * 100 * item.quantity, 0);
+
+  const totalSavingsPaise = revalidated?.totalSavingsPaise ?? 0;
+  const estimatedGstPaise =
+    revalidated?.estimatedGstPaise ??
+    Math.round((itemsTotalPaise * 1200) / (10000 + 1200));
+
+  const discountPaise = appliedCoupon?.discountPaise ?? 0;
+  const discountedTotalPaise = Math.max(0, itemsTotalPaise - discountPaise);
+
+  const freeShippingThresholdPaise =
+    revalidated?.freeShippingThresholdPaise ?? options.freeShippingThresholdPaise;
+  const defaultShippingPaise =
+    revalidated?.defaultShippingPaise ?? options.defaultShippingPaise;
+
+  const shippingPaise =
+    bagItems.length === 0
+      ? 0
+      : discountedTotalPaise >= freeShippingThresholdPaise
+      ? 0
+      : defaultShippingPaise;
+  const grandTotalPaise = discountedTotalPaise + shippingPaise;
+  const remainingForFreeShip = Math.max(
+    0,
+    freeShippingThresholdPaise - discountedTotalPaise
+  );
 
   const handleApplyCoupon = async () => {
-    if (!couponInput.trim() || bagItems.length === 0) return;
+    const clean = couponInput.trim();
+    if (!clean || bagItems.length === 0) return;
+    setCouponApplying(true);
     setCouponMsg(null);
-    setCouponBusy(true);
     try {
-      const result = await applyCartCoupon(couponInput.trim());
-      if (!result.ok) {
-        setCouponMsg(result.error || "Coupon not applicable.");
+      const res = await validateCouponWithServer(clean, bagItems);
+      if (!res.valid) {
+        setAppliedCoupon(null);
+        writeStoredCoupon(null);
+        setCouponMsg({
+          type: "error",
+          text: res.error,
+        });
         return;
       }
-      setCouponMsg(`Applied ${couponInput.trim().toUpperCase()}.`);
+      setAppliedCoupon(res.coupon);
+      writeStoredCoupon(res.coupon);
+      setCouponMsg({
+        type: "ok",
+        text: `Applied ${res.coupon.code}: saved ${formatINR(
+          Math.round(res.coupon.discountPaise / 100)
+        )}`,
+      });
+    } catch {
+      setCouponMsg({
+        type: "error",
+        text: "Unable to validate coupon right now. Please try again.",
+      });
     } finally {
-      setCouponBusy(false);
+      setCouponApplying(false);
     }
   };
 
-  const handleRemoveCoupon = async () => {
-    setCouponBusy(true);
-    try {
-      await removeCartCoupon();
-      setCouponInput("");
-      setCouponMsg(null);
-    } finally {
-      setCouponBusy(false);
-    }
+  const handleRemoveItem = (idx: number, item: BagItemInput, label: string) => {
+    setRemovedBanner({ item, index: idx, label });
+    setMovedNotice(null);
+    removeFromBag(idx);
   };
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (bagItems.length === 0 || submitting || hasUnavailableItems) return;
-    if (hasPriceChanges && !confirmPriceChanges) {
-      setError(
-        "Item prices updated since you added them. Please review the updated total and confirm to continue."
-      );
-      return;
+  const handleUndoRemove = () => {
+    if (!removedBanner) return;
+    restoreBagItem(removedBanner.item, removedBanner.index);
+    setRemovedBanner(null);
+  };
+
+  const handleMoveToWishlist = async (
+    idx: number,
+    item: BagItemInput,
+    displayName: string
+  ) => {
+    const alreadySaved = wishlistSlugs.includes(item.slug);
+    if (!alreadySaved) {
+      await restoreWishlistSlug(item.slug);
     }
+    removeFromBag(idx);
+    setRemovedBanner(null);
+    setMovedNotice(`${displayName} moved to your wishlist.`);
+    window.setTimeout(() => setMovedNotice(null), 3200);
+  };
 
-    setError(null);
-    clearCartError();
-    setSubmitting(true);
+  const handleProceedToCheckout = async () => {
+    if (bagItems.length === 0) return;
+    setCheckoutBlockingError(null);
 
-    const attemptKey = idempotencyKeyRef.current || makeAttemptKey();
-    idempotencyKeyRef.current = attemptKey;
-
+    // Revalidate live server inventory and custom stringing before navigating to /checkout
+    setValidating(true);
     try {
-      const useSavedShipping =
-        Boolean(selectedShippingId) &&
-        savedAddresses.some(
-          (a) =>
-            a.id === selectedShippingId &&
-            a.fullName === fullName &&
-            a.line1 === line1 &&
-            a.pincode === pincode
-        );
-
-      const res = await fetch("/api/checkout", {
+      const res = await fetch("/api/cart/revalidate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          idempotencyKey: attemptKey,
-          customerName: fullName,
-          customerEmail: email,
-          customerPhone: phone,
-          paymentMethod,
-          couponCode: cartSummary?.couponCode ?? undefined,
-          expectedTotalPaise: grandTotalPaise,
-          confirmPriceChanges,
-          ...(useSavedShipping
-            ? { shippingAddressId: selectedShippingId }
-            : {
-                shippingAddress: {
-                  fullName,
-                  phone,
-                  line1,
-                  city,
-                  state: stateName,
-                  pincode,
-                  gstin: gstin.trim() || undefined,
-                },
-              }),
-          billingSameAsShipping,
-          ...(!billingSameAsShipping
-            ? selectedBillingId &&
-              savedAddresses.some(
-                (a) =>
-                  a.id === selectedBillingId &&
-                  a.line1 === billingLine1 &&
-                  a.pincode === billingPincode
-              )
-              ? { billingAddressId: selectedBillingId }
-              : {
-                  billingAddress: {
-                    fullName: billingFullName,
-                    phone: billingPhone,
-                    line1: billingLine1,
-                    city: billingCity,
-                    state: billingState,
-                    pincode: billingPincode,
-                    gstin: billingGstin.trim() || undefined,
-                  },
-                }
-            : {}),
-          items: bagItems.map((i) => ({
-            sku: i.sku,
-            slug: i.slug,
-            colour: i.colour,
-            size: i.size,
-            quantity: i.quantity,
-            ...(typeof i.unitPriceSnapshotPaise === "number"
-              ? { unitPriceSnapshotPaise: i.unitPriceSnapshotPaise }
-              : {}),
-            ...(i.stringing
-              ? {
-                  stringing: {
-                    mode: i.stringing.mode,
-                    stringSlug: i.stringing.stringSlug,
-                    ...(typeof i.stringing.tensionLbs === "number"
-                      ? { tensionLbs: i.stringing.tensionLbs }
-                      : {}),
-                  },
-                }
-              : {}),
-            ...(i.kitContext ? { kitContext: i.kitContext } : {}),
+          items: bagItems.map((it) => ({
+            slug: it.slug,
+            variantId: it.variantId,
+            sku: it.sku,
+            colour: it.colour,
+            size: it.size,
+            quantity: it.quantity,
+            clientPriceInr: it.price,
+            stringing: it.stringing ?? null,
           })),
         }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        if (json.code === "PRICE_CHANGED") {
-          setConfirmPriceChanges(false);
-          await refreshCart(pincode.trim() || undefined);
-        }
-        setError(json.error || "Checkout failed.");
+      const json = res.ok
+        ? ((await res.json()) as RevalidatedCartSummary)
+        : null;
+      if (!json) {
+        setCheckoutBlockingError(
+          "Could not verify your shopping bag right now. Please retry."
+        );
         return;
       }
-      setPlacedOrder(json.order);
-      if (paymentMethod === "cod") {
-        clearBag();
+      setRevalidated(json);
+      if (json.hasBlockingIssues) {
+        setCheckoutBlockingError(
+          "Resolve unavailable, out-of-stock, or unconfigured items highlighted in your bag before checkout."
+        );
+        return;
       }
+      router.push("/checkout");
     } catch {
-      setError("Network error during checkout. Your cart has been preserved.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleGatewaySimulate = async (
-    event: "payment.captured" | "payment.failed"
-  ) => {
-    if (!placedOrder) return;
-    setGatewayBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/webhooks/payments", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-feathers-sandbox": "1",
-        },
-        body: JSON.stringify({
-          event,
-          orderNumber: placedOrder.orderNumber,
-          paymentId: `pay_${placedOrder.paymentMethod}_${Date.now()}`,
-          amountPaise: placedOrder.totalPaise,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error || "Gateway webhook failed.");
-        return;
-      }
-      setPlacedOrder(json.order);
-      if (event === "payment.captured") {
-        clearBag();
-      }
-    } finally {
-      setGatewayBusy(false);
-    }
-  };
-
-  const handleRetryPaymentIntent = async () => {
-    if (!placedOrder || gatewayBusy) return;
-    setGatewayBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/payments/intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderNumber: placedOrder.orderNumber,
-          contact: email.trim() || undefined,
-          idempotencyKey: `retry_${placedOrder.orderNumber}_${Date.now()}`,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error || "Unable to restart payment for this order.");
-        return;
-      }
-      setPlacedOrder((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "pending_payment",
-              paymentStatus: "pending",
-              reservedUntil: json.intent?.expiresAt ?? prev.reservedUntil,
-            }
-          : prev
+      setCheckoutBlockingError(
+        "Network error while validating your bag. Please try again."
       );
     } finally {
-      setGatewayBusy(false);
+      setValidating(false);
     }
   };
 
-  const handleCancelCheckout = async () => {
-    if (!placedOrder || cancelling) return;
-    setCancelling(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/checkout/cancel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderNumber: placedOrder.orderNumber,
-          checkoutRef: placedOrder.checkoutRef ?? undefined,
-          customerEmail: email.trim() || undefined,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error || "Could not cancel pending checkout.");
-        return;
-      }
-      setPlacedOrder(null);
-      idempotencyKeyRef.current = makeAttemptKey();
-      await refreshCart(pincode.trim() || undefined);
-    } finally {
-      setCancelling(false);
-    }
-  };
-
-  const countdownLabel =
-    effectiveSecondsLeft !== null
-      ? `${String(Math.floor(effectiveSecondsLeft / 60)).padStart(2, "0")}:${String(
-          effectiveSecondsLeft % 60
-        ).padStart(2, "0")}`
-      : null;
+  const isLoadingBag = !bagHydrated || (validating && !revalidated && bagItems.length > 0);
+  const hasCustomStringingLine = bagItems.some(
+    (it) => it.stringing?.mode === "custom"
+  );
 
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[120px] pb-24"
+      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[138px] pb-24 sm:pb-20"
     >
-      <div className="site-container">
-        <div className="border-b border-black pb-6 mb-10 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="type-label block mb-2">
-              CHECKOUT · SERVER-VERIFIED PRICING &amp; GST
-            </span>
-            <h1 className="type-display uppercase">YOUR BAG</h1>
+      <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 space-y-6 sm:space-y-8">
+        {/* Minimal Breadcrumb & Top Bar */}
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111C28]/10">
+          <div className="space-y-1.5">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex items-center gap-1.5 text-[12px] text-[#475569]"
+            >
+              <TransitionLink
+                href="/"
+                className="hover:text-[#111C28] transition-colors"
+              >
+                Home
+              </TransitionLink>
+              <ChevronRight size={12} aria-hidden="true" />
+              <span className="text-[#111C28] font-medium">Shopping bag</span>
+            </nav>
+
+            <h1
+              className="text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] leading-[1.1] text-[#111C28]"
+              style={{
+                fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+              }}
+            >
+              Shopping bag
+            </h1>
           </div>
-          <TransitionLink href="/search" className="type-label link-underline">
-            Continue Shopping →
+
+          <TransitionLink
+            href="/search"
+            className="text-[13px] font-semibold text-[#162332] hover:underline underline-offset-4 inline-flex items-center gap-1"
+          >
+            <span>Continue shopping</span>
+            <ArrowRight size={14} />
           </TransitionLink>
         </div>
 
-        {/* Order Confirmation / Gateway Authorization State */}
-        {placedOrder ? (
-          <div className="max-w-2xl mx-auto border border-black p-8 space-y-6">
+        {/* Account Bag Sync / Revalidation Feedback */}
+        {bagSyncError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3 text-[13px] text-amber-950"
+          >
+            <span>{bagSyncError}</span>
+            <button
+              type="button"
+              onClick={clearBagSyncError}
+              aria-label="Dismiss bag error"
+              className="p-1 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {validateError && bagItems.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-950"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>
+                Unable to verify live catalogue prices and stock right now.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setRetryTick((t) => t + 1)}
+              className="h-8 px-3.5 rounded-full bg-white border border-amber-300 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw size={12} />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
+
+        {movedNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center justify-between gap-3 text-[13px] text-emerald-900"
+          >
+            <span>{movedNotice}</span>
+            <TransitionLink
+              href="/wishlist"
+              className="font-semibold underline underline-offset-2 shrink-0"
+            >
+              View wishlist →
+            </TransitionLink>
+          </div>
+        )}
+
+        {removedBanner && (
+          <div
+            role="status"
+            className="rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#111C28]"
+          >
+            <span>
+              Removed <strong>{removedBanner.label}</strong> from your bag.
+            </span>
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-6 h-6" />
-              <div>
-                <span className="type-label block">
-                  ORDER {placedOrder.orderNumber}
-                </span>
-                <h2 className="type-heading text-[28px]">
-                  {placedOrder.status === "paid"
-                    ? "Payment Confirmed"
-                    : placedOrder.status === "payment_failed"
-                    ? "Payment Failed — Stock Released"
-                    : placedOrder.paymentMethod === "cod"
-                    ? "COD Order Placed"
-                    : "Complete Online Payment"}
-                </h2>
-              </div>
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="bg-black text-white px-4 py-3 text-xs font-mono"
+              <button
+                type="button"
+                onClick={handleUndoRemove}
+                className="font-semibold text-[#162332] underline underline-offset-4 cursor-pointer"
               >
-                {error}
-              </div>
-            )}
-
-            <div className="border border-black/20 p-4 text-sm font-mono space-y-1.5">
-              <div className="flex justify-between">
-                <span>Order Status</span>
-                <span className="uppercase">
-                  {placedOrder.status.replace("_", " ")}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Payment Method</span>
-                <span className="uppercase">
-                  {placedOrder.paymentMethod} ({placedOrder.paymentStatus})
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Included GST</span>
-                <span>{formatINR(Math.round(placedOrder.gstPaise / 100))}</span>
-              </div>
-              <div className="flex justify-between font-semibold pt-2 border-t border-black/15">
-                <span>Total Amount</span>
-                <span>{formatINR(Math.round(placedOrder.totalPaise / 100))}</span>
-              </div>
-            </div>
-
-            {placedOrder.status === "pending_payment" &&
-              placedOrder.paymentMethod !== "cod" && (
-                <div className="border border-black p-5 space-y-4 bg-black/[0.02]">
-                  <div className="flex items-center justify-between gap-2 font-mono text-xs uppercase">
-                    <span className="inline-flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4" />
-                      Stock Reservation Hold
-                    </span>
-                    {countdownLabel && (
-                      <span>
-                        {effectiveSecondsLeft === 0
-                          ? "Reservation Expired"
-                          : `Expires in ${countdownLabel}`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-black/75">
-                    Your gear is reserved for 15 minutes while payment is authorized.
-                    Your bag stays intact until payment succeeds.
-                  </p>
-                  <div className="flex flex-wrap gap-3">
-                    {process.env.NODE_ENV !== "production" && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={gatewayBusy || effectiveSecondsLeft === 0}
-                          onClick={() => handleGatewaySimulate("payment.captured")}
-                          className="btn-solid-black px-6 py-3 type-label"
-                        >
-                          {gatewayBusy ? "Verifying..." : "Authorize & Capture Payment"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={gatewayBusy}
-                          onClick={() => handleGatewaySimulate("payment.failed")}
-                          className="px-6 py-3 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
-                        >
-                          Simulate Failed Payment
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      disabled={cancelling}
-                      onClick={handleCancelCheckout}
-                      className="px-5 py-3 rounded-full border border-black/30 type-label hover:border-black transition-colors"
-                    >
-                      {cancelling ? "Releasing..." : "Cancel & Return to Bag"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {placedOrder.status === "payment_failed" && (
-              <div className="border border-black/30 p-4 text-xs font-mono space-y-3">
-                <p>
-                  Payment did not complete. Your stock reservation and coupon were
-                  released, and your bag items are still preserved.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  {process.env.NODE_ENV !== "production" && (
-                    <button
-                      type="button"
-                      disabled={gatewayBusy}
-                      onClick={handleRetryPaymentIntent}
-                      className="btn-solid-black px-5 py-2.5 type-label"
-                    >
-                      {gatewayBusy ? "Preparing Retry..." : "Retry Payment Attempt"}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPlacedOrder(null);
-                      idempotencyKeyRef.current = makeAttemptKey();
-                      void refreshCart(pincode.trim() || undefined);
-                    }}
-                    className="px-5 py-2.5 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
-                  >
-                    Return to Bag
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-4 pt-2">
-              <TransitionLink
-                href={`/account?order=${encodeURIComponent(
-                  placedOrder.orderNumber
-                )}&contact=${encodeURIComponent(email)}`}
-                className="btn-solid-black px-6 py-3 type-label"
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => setRemovedBanner(null)}
+                aria-label="Dismiss removed notice"
+                className="p-0.5 text-[#475569] hover:text-[#111C28] cursor-pointer"
               >
-                Track Order &amp; Invoice
-              </TransitionLink>
-              <TransitionLink
-                href="/"
-                className="px-6 py-3 rounded-full border border-black type-label"
-              >
-                Back to Storefront
-              </TransitionLink>
+                <X size={14} />
+              </button>
             </div>
           </div>
+        )}
+
+        {/* Main Bag Grid or Loading / Empty States */}
+        {isLoadingBag ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              {[1, 2].map((n) => (
+                <div
+                  key={n}
+                  className="h-36 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse"
+                />
+              ))}
+            </div>
+            <div className="lg:col-span-5 h-72 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+          </div>
         ) : bagItems.length === 0 ? (
-          <div className="border border-black rounded-[28px] p-12 text-center space-y-4">
-            <p className="type-heading text-[28px]">YOUR BAG IS EMPTY</p>
-            <p className="type-body text-black/70">
-              Explore tournament rackets, court footwear, and bags.
-            </p>
+          <div className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] py-16 px-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-white border border-[#111C28]/10 mx-auto flex items-center justify-center text-[#162332]">
+              <ShoppingBag size={20} />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-[22px] font-bold text-[#111C28]">
+                Your bag is empty
+              </h2>
+              <p className="text-[14px] text-[#475569]">
+                Find the right gear for your next game.
+              </p>
+            </div>
             <TransitionLink
               href="/search"
-              className="btn-solid-black px-7 py-3.5 type-label inline-flex"
+              className="h-11 px-6 rounded-xl bg-[#162332] hover:bg-[#0B131C] text-white text-[13.5px] font-semibold inline-flex items-center justify-center transition-colors"
             >
-              Browse Catalogue
+              Explore products
             </TransitionLink>
           </div>
         ) : (
-          <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
-            {/* Left Bag Items & Coupon */}
-            <div className="col-span-12 lg:col-span-7 space-y-6">
-              {cartError && (
-                <div
-                  role="alert"
-                  className="border border-black bg-black text-white px-4 py-3 text-xs font-mono flex items-center justify-between gap-3"
-                >
-                  <span>{cartError}</span>
-                  <button
-                    type="button"
-                    onClick={clearCartError}
-                    className="underline uppercase"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-
-              {hasUnavailableItems && (
-                <div
-                  role="alert"
-                  className="border border-black p-4 text-xs font-mono space-y-1 bg-black/[0.03]"
-                >
-                  <div className="flex items-center gap-2 font-semibold uppercase">
-                    <AlertTriangle className="w-4 h-4" />
-                    Action Required: Item Availability Changed
-                  </div>
-                  {(cartSummary?.warnings ?? []).map((w) => (
-                    <p key={w}>{w}</p>
-                  ))}
-                </div>
-              )}
-
-              {hasPriceChanges && (
-                <div className="border border-black p-4 text-xs font-mono space-y-2 bg-black/[0.02]">
-                  <p className="font-semibold uppercase">
-                    Prices Updated Since You Added Items
-                  </p>
-                  {(cartSummary?.priceChanges ?? []).map((pc) => (
-                    <p key={pc.sku}>
-                      {pc.productName}:{" "}
-                      {formatINR(Math.round(pc.previousUnitPricePaise / 100))} →{" "}
-                      {formatINR(Math.round(pc.currentUnitPricePaise / 100))}
-                    </p>
-                  ))}
-                  <label className="inline-flex items-center gap-2 pt-1">
-                    <input
-                      type="checkbox"
-                      checked={confirmPriceChanges}
-                      onChange={(e) => setConfirmPriceChanges(e.target.checked)}
-                    />
-                    <span>I confirm the updated live pricing and total</span>
-                  </label>
-                </div>
-              )}
-
-              {/* Free shipping bar */}
-              <div className="border border-black p-4 text-xs font-mono">
-                {remainingForFreeShip === 0 ? (
-                  <span>FREE INSURED COURT SHIPPING UNLOCKED</span>
-                ) : (
-                  <span>
-                    ADD {formatINR(Math.round(remainingForFreeShip / 100))} MORE FOR
-                    FREE SHIPPING (ORDERS{" "}
-                    {formatINR(Math.round(freeShipThresholdPaise / 100))}+)
-                  </span>
-                )}
-              </div>
-
-              <div className="divide-y divide-black/15 border border-black/15 rounded-2xl overflow-hidden bg-white">
-                {bagItems.map((item, idx) => {
-                  const unitInr = Math.round(
-                    (item.unitPricePaise ?? item.price * 100) / 100
-                  );
-                  return (
-                    <div
-                      key={getBagItemSignature(item)}
-                      className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {item.image && (
-                          <TransitionLink
-                            href={`/products/${item.slug}`}
-                            className="w-12 h-14 rounded-lg bg-[#F5F6F8] border border-black/10 p-1.5 flex items-center justify-center shrink-0 overflow-hidden"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.image}
-                              alt={item.name}
-                              className="max-h-[84%] max-w-[84%] object-contain"
-                            />
-                          </TransitionLink>
-                        )}
-                        <div className="space-y-0.5 min-w-0">
-                          <span className="type-label text-black/60 block">
-                            {item.brand} {item.sku ? `· ${item.sku}` : ""}
-                          </span>
-                          <h2 className="font-semibold text-[15px] sm:text-base truncate">
-                            {item.name}
-                          </h2>
-                          <p className="text-xs font-mono text-black/70">
-                            {item.colour} · {item.size} · {formatINR(unitInr)} each
-                          </p>
-                          {item.kitContext?.slot && (
-                            <p className="text-[11px] font-mono text-black/70">
-                              Court Kit Slot: {item.kitContext.slot}
-                            </p>
-                          )}
-                          {item.issue && (
-                            <p className="text-[11px] font-mono text-red-700">
-                              {item.issue}
-                            </p>
-                          )}
-                          {item.stringing && item.stringing.mode === "custom" && (
-                            <p className="text-[11px] font-mono text-black/80 bg-black/[0.04] inline-block px-2.5 py-1 border border-black/15 mt-1">
-                              Custom Stringing:{" "}
-                              {item.stringing.stringName ?? "String"}
-                              {item.stringing.tensionLbs
-                                ? ` · ${item.stringing.tensionLbs} lbs`
-                                : ""}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <div className="flex items-center border border-black rounded-full px-3 py-1.5 gap-3">
-                          <button
-                            type="button"
-                            aria-label="Decrease quantity"
-                            onClick={() =>
-                              updateBagQuantity(idx, item.quantity - 1)
-                            }
-                          >
-                            <Minus size={13} />
-                          </button>
-                          <span className="font-mono text-xs tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Increase quantity"
-                            onClick={() =>
-                              updateBagQuantity(idx, item.quantity + 1)
-                            }
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </div>
-
-                        <span className="font-mono font-semibold tabular-nums min-w-[80px] text-right">
-                          {formatINR(unitInr * item.quantity)}
-                        </span>
-
-                        <button
-                          type="button"
-                          aria-label={`Remove ${item.name}`}
-                          onClick={() => removeFromBag(idx)}
-                          className="p-2 border border-black/25 hover:border-black"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Coupon Box */}
-              <div className="border border-black p-5 space-y-2">
-                <span className="type-label block">
-                  Apply Offer Code (Try WELCOME10 or COURT500)
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder="ENTER COUPON CODE"
-                    className="flex-1 border border-black px-3.5 py-2 text-xs font-mono uppercase"
-                  />
-                  <button
-                    type="button"
-                    disabled={couponBusy}
-                    onClick={handleApplyCoupon}
-                    className="px-5 py-2 bg-black text-white type-label"
-                  >
-                    {couponBusy ? "..." : "Apply"}
-                  </button>
-                  {cartSummary?.couponCode && (
-                    <button
-                      type="button"
-                      disabled={couponBusy}
-                      onClick={handleRemoveCoupon}
-                      className="px-4 py-2 border border-black type-label"
-                    >
-                      Remove
-                    </button>
+          <div className="space-y-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* LEFT SECTION — Bag Items */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* Free Shipping Threshold Status */}
+                <div className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] px-4 py-3 flex items-center gap-3 text-[13px] text-[#111C28]">
+                  <Truck size={16} className="text-[#162332] shrink-0" />
+                  {remainingForFreeShip === 0 ? (
+                    <span className="font-medium text-emerald-800">
+                      Free shipping unlocked on this order.
+                    </span>
+                  ) : (
+                    <span>
+                      Add{" "}
+                      <strong>
+                        {formatINR(Math.round(remainingForFreeShip / 100))}
+                      </strong>{" "}
+                      more for free shipping (orders{" "}
+                      {formatINR(
+                        Math.round(freeShippingThresholdPaise / 100)
+                      )}
+                      +).
+                    </span>
                   )}
                 </div>
-                {(couponMsg || cartSummary?.couponError) && (
-                  <p className="text-xs font-mono text-black/80">
-                    {cartSummary?.couponError || couponMsg}
-                  </p>
-                )}
-              </div>
-            </div>
 
-            {/* Right Address & Payment Form */}
-            <form
-              onSubmit={handlePlaceOrder}
-              className="col-span-12 lg:col-span-5 border border-black p-6 space-y-5"
-            >
-              <h2 className="font-mono text-xs uppercase tracking-[0.12em] font-semibold pb-3 border-b border-black">
-                Shipping, GST &amp; Payment
-              </h2>
+                {/* Items List */}
+                <div className="space-y-3.5">
+                  {bagItems.map((item, idx) => {
+                    const sig = getBagItemSignature(item);
+                    const live = revalidatedByIndex.get(idx);
+                    const staticFallback = STATIC_BY_SLUG.get(item.slug);
+                    const displayBrand = live?.brand ?? item.brand;
+                    const displaySeries = live?.series ?? staticFallback?.series;
+                    const displayName = live?.name ?? item.name;
+                    const displayColour = live?.colour ?? item.colour;
+                    const displaySize = live?.size ?? item.size;
+                    const displayImage = live?.image ?? item.image ?? "";
 
-              {error && (
-                <div
-                  role="alert"
-                  className="bg-black text-white px-4 py-3 text-xs font-mono"
-                >
-                  {error}
-                </div>
-              )}
+                    const baseUnitInr = live
+                      ? Math.round(live.unitBasePricePaise / 100)
+                      : item.racketPrice ?? item.price;
+                    const configuredUnitInr = live
+                      ? Math.round(live.configuredUnitPricePaise / 100)
+                      : item.price;
+                    const compareUnitInr = live?.compareAtPricePaise
+                      ? Math.round(live.compareAtPricePaise / 100)
+                      : null;
+                    const itemSavingsInr = compareUnitInr
+                      ? (compareUnitInr - baseUnitInr) * item.quantity
+                      : 0;
 
-              {savedAddresses.length > 0 && (
-                <div className="space-y-1.5 text-xs font-mono">
-                  <label className="type-label block">Saved Shipping Address</label>
-                  <select
-                    value={selectedShippingId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setSelectedShippingId(id);
-                      const found = savedAddresses.find((a) => a.id === id);
-                      if (found) applyAddressToShippingFields(found);
-                    }}
-                    className="w-full border border-black px-3 py-2 bg-white"
-                  >
-                    {savedAddresses.map((addr) => (
-                      <option key={addr.id} value={addr.id}>
-                        {addr.label} · {addr.fullName} ({addr.pincode})
-                        {addr.isDefault ? " [Default]" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                    const isRacketItem =
+                      live?.isRacket ??
+                      (item.category === "racquets" ||
+                        item.stringing?.mode === "custom" ||
+                        /\b[2-6]U\b/i.test(item.size));
 
-              <div className="space-y-3 text-sm">
-                <input
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Full Name *"
-                  className="w-full border border-black px-3.5 py-2.5"
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email for Invoice *"
-                    className="w-full border border-black px-3.5 py-2.5"
-                  />
-                  <input
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Phone (+91) *"
-                    className="w-full border border-black px-3.5 py-2.5 font-mono"
-                  />
-                </div>
-                <input
-                  required
-                  value={line1}
-                  onChange={(e) => setLine1(e.target.value)}
-                  placeholder="Street Address / Flat / Building *"
-                  className="w-full border border-black px-3.5 py-2.5"
-                />
-                <div className="grid grid-cols-3 gap-3">
-                  <input
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="City *"
-                    className="w-full border border-black px-3.5 py-2.5"
-                  />
-                  <input
-                    required
-                    value={stateName}
-                    onChange={(e) => setStateName(e.target.value)}
-                    placeholder="State *"
-                    className="w-full border border-black px-3.5 py-2.5"
-                  />
-                  <input
-                    required
-                    maxLength={6}
-                    value={pincode}
-                    onChange={(e) =>
-                      setPincode(e.target.value.replace(/\D/g, ""))
-                    }
-                    placeholder="PIN *"
-                    className="w-full border border-black px-3.5 py-2.5 font-mono"
-                  />
-                </div>
-                <input
-                  value={gstin}
-                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                  placeholder="Optional Business GSTIN (for B2B Tax Invoice)"
-                  className="w-full border border-black/40 px-3.5 py-2 font-mono text-xs"
-                />
+                    const maxAllowedQty = live ? live.maxAllowedQuantity : 20;
+                    const canIncrement =
+                      live && live.maxAllowedQuantity > 0
+                        ? item.quantity < maxAllowedQty
+                        : item.quantity < 20;
 
-                <label className="inline-flex items-center gap-2 text-xs font-mono pt-1">
-                  <input
-                    type="checkbox"
-                    checked={billingSameAsShipping}
-                    onChange={(e) => setBillingSameAsShipping(e.target.checked)}
-                  />
-                  <span>Billing address same as shipping</span>
-                </label>
+                    const isEditingThis = editingSig === sig;
+                    const isStringExpanded = expandedStringing[sig] ?? true;
 
-                {!billingSameAsShipping && (
-                  <div className="border border-black/25 p-3.5 space-y-2.5">
-                    <span className="type-label block">Billing Address</span>
-                    {savedAddresses.length > 0 && (
-                      <select
-                        value={selectedBillingId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setSelectedBillingId(id);
-                          const found = savedAddresses.find((a) => a.id === id);
-                          if (found) {
-                            setBillingFullName(found.fullName);
-                            setBillingPhone(found.phone);
-                            setBillingLine1(found.line1);
-                            setBillingCity(found.city);
-                            setBillingState(found.state);
-                            setBillingPincode(found.pincode);
-                            setBillingGstin(found.gstin || "");
+                    const stockBadge =
+                      live?.status === "unavailable"
+                        ? {
+                            label: "Unavailable",
+                            cls: "bg-red-50 text-red-700 border-red-200",
                           }
-                        }}
-                        className="w-full border border-black/40 px-3 py-2 text-xs font-mono bg-white"
-                      >
-                        <option value="">Enter billing address below...</option>
-                        {savedAddresses.map((addr) => (
-                          <option key={addr.id} value={addr.id}>
-                            {addr.label} · {addr.fullName} ({addr.pincode})
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <input
-                      required={!billingSameAsShipping}
-                      value={billingFullName}
-                      onChange={(e) => setBillingFullName(e.target.value)}
-                      placeholder="Billing Name *"
-                      className="w-full border border-black/40 px-3 py-2 text-xs"
-                    />
-                    <input
-                      required={!billingSameAsShipping}
-                      value={billingPhone}
-                      onChange={(e) => setBillingPhone(e.target.value)}
-                      placeholder="Billing Phone *"
-                      className="w-full border border-black/40 px-3 py-2 text-xs font-mono"
-                    />
-                    <input
-                      required={!billingSameAsShipping}
-                      value={billingLine1}
-                      onChange={(e) => setBillingLine1(e.target.value)}
-                      placeholder="Billing Street Address *"
-                      className="w-full border border-black/40 px-3 py-2 text-xs"
-                    />
-                    <div className="grid grid-cols-3 gap-2">
-                      <input
-                        required={!billingSameAsShipping}
-                        value={billingCity}
-                        onChange={(e) => setBillingCity(e.target.value)}
-                        placeholder="City *"
-                        className="w-full border border-black/40 px-3 py-2 text-xs"
-                      />
-                      <input
-                        required={!billingSameAsShipping}
-                        value={billingState}
-                        onChange={(e) => setBillingState(e.target.value)}
-                        placeholder="State *"
-                        className="w-full border border-black/40 px-3 py-2 text-xs"
-                      />
-                      <input
-                        required={!billingSameAsShipping}
-                        maxLength={6}
-                        value={billingPincode}
-                        onChange={(e) =>
-                          setBillingPincode(e.target.value.replace(/\D/g, ""))
-                        }
-                        placeholder="PIN *"
-                        className="w-full border border-black/40 px-3 py-2 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
+                        : live?.status === "out_of_stock"
+                        ? {
+                            label: "Out of stock",
+                            cls: "bg-red-50 text-red-700 border-red-200",
+                          }
+                        : live?.status === "low_stock"
+                        ? {
+                            label: `Low stock · ${live.maxAllowedQuantity} left`,
+                            cls: "bg-amber-50 text-amber-800 border-amber-200",
+                          }
+                        : {
+                            label: "In stock",
+                            cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                          };
 
-              {/* Payment Methods */}
-              <div className="space-y-2">
-                <span className="type-label block">Payment Method</span>
-                <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                  {(["upi", "netbanking", "card", "cod"] as const).map((m) => {
-                    const disabled = m === "cod" && !codAllowedForOrder;
                     return (
-                      <button
-                        key={m}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => setPaymentMethod(m)}
-                        className={`py-2.5 px-3 border uppercase text-left transition-colors ${
-                          disabled
-                            ? "border-black/20 text-black/35 cursor-not-allowed"
-                            : paymentMethod === m
-                            ? "bg-black text-white border-black"
-                            : "bg-white text-black border-black"
-                        }`}
+                      <article
+                        key={sig}
+                        className="rounded-2xl border border-[#111C28]/10 bg-white p-4 sm:p-5 space-y-3.5"
                       >
-                        {m === "upi"
-                          ? "UPI Instant"
-                          : m === "netbanking"
-                          ? "Net Banking"
-                          : m === "card"
-                          ? "Card"
-                          : disabled
-                          ? "COD Unavailable"
-                          : "Cash on Delivery"}
-                      </button>
+                        {(() => {
+                          const itemCategory =
+                            live?.category ??
+                            item.category ??
+                            staticFallback?.category;
+                          const pdpHref = buildBagPdpHref(
+                            item.slug,
+                            displayColour,
+                            displaySize
+                          );
+                          const thumbClass = getPageThumbClass(itemCategory);
+                          return (
+                            <div className="flex flex-col sm:flex-row gap-4">
+                              {/* Product Thumbnail */}
+                              <TransitionLink
+                                href={pdpHref}
+                                className={`relative ${thumbClass} rounded-xl bg-[#F2F4F7] border border-[#111C28]/[0.07] p-2 flex items-center justify-center shrink-0 overflow-hidden`}
+                              >
+                                {displayImage ? (
+                                  <Image
+                                    src={displayImage}
+                                    alt={displayName}
+                                    fill
+                                    sizes="(max-width: 640px) 112px, 128px"
+                                    className="object-contain object-center p-1.5"
+                                  />
+                                ) : staticFallback ? (
+                                  <AccessoryArtwork
+                                    product={staticFallback}
+                                    className="max-h-full max-w-full"
+                                  />
+                                ) : (
+                                  <ShoppingBag
+                                    size={22}
+                                    className="text-[#475569]"
+                                  />
+                                )}
+                              </TransitionLink>
+
+                              {/* Details, Price & Actions */}
+                              <div className="flex-1 min-w-0 space-y-2">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0 space-y-0.5">
+                                    <span className="text-[12px] font-medium text-[#475569] block">
+                                      {displayBrand}
+                                      {displaySeries
+                                        ? ` · ${displaySeries}`
+                                        : ""}
+                                    </span>
+                                    <h2 className="text-[16px] sm:text-[17px] font-bold text-[#111C28]">
+                                      <TransitionLink
+                                        href={pdpHref}
+                                        className="hover:underline underline-offset-2"
+                                      >
+                                        {displayName}
+                                      </TransitionLink>
+                                    </h2>
+                                    <p className="text-[12.5px] text-[#475569]">
+                                      {[displayColour, displaySize]
+                                        .filter((v) => v && v !== "Standard")
+                                        .join(" · ") || "Standard"}
+                                    </p>
+                                  </div>
+
+                              <span
+                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${stockBadge.cls}`}
+                              >
+                                {stockBadge.label}
+                              </span>
+                            </div>
+
+                            {/* Pricing & Savings */}
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 pt-0.5">
+                              <div className="flex flex-wrap items-baseline gap-2">
+                                <span className="text-[15px] font-bold text-[#111C28] tabular-nums">
+                                  {formatINR(configuredUnitInr)}
+                                </span>
+                                {compareUnitInr &&
+                                  !item.stringing?.mode && (
+                                    <span className="text-[12.5px] text-[#64748B] line-through tabular-nums">
+                                      {formatINR(compareUnitInr)}
+                                    </span>
+                                  )}
+                                {itemSavingsInr > 0 && (
+                                  <span className="text-[11.5px] font-semibold text-emerald-700">
+                                    Save {formatINR(itemSavingsInr)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <span className="text-[16px] font-bold text-[#111C28] tabular-nums">
+                                {formatINR(configuredUnitInr * item.quantity)}
+                              </span>
+                            </div>
+
+                            {/* Server Price Changed Notice */}
+                            {live?.priceChanged &&
+                              live.previousUnitPriceInr !== null && (
+                                <p className="text-[11.5px] font-medium text-[#162332] bg-[#F2F4F7] rounded-lg px-2.5 py-1.5">
+                                  Price updated from{" "}
+                                  {formatINR(live.previousUnitPriceInr)} to{" "}
+                                  {formatINR(configuredUnitInr)} based on live
+                                  catalogue pricing.
+                                </p>
+                              )}
+
+                            {/* Stock / Variant / Configuration Alert */}
+                            {live?.issueMessage && (
+                              <p
+                                role="alert"
+                                className="text-[12px] font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+                              >
+                                {live.issueMessage}
+                              </p>
+                            )}
+
+                            {/* Expandable Custom Stringing Details */}
+                            {item.stringing && item.stringing.mode === "custom" && (
+                              <div className="rounded-xl bg-[#F7F8FA] border border-[#111C28]/10 px-3.5 py-2.5 text-[12px]">
+                                <button
+                                  type="button"
+                                  aria-expanded={isStringExpanded}
+                                  onClick={() =>
+                                    setExpandedStringing((prev) => ({
+                                      ...prev,
+                                      [sig]: !isStringExpanded,
+                                    }))
+                                  }
+                                  className="w-full flex items-center justify-between gap-2 text-left font-semibold text-[#111C28] cursor-pointer"
+                                >
+                                  <span>Custom stringing</span>
+                                  {isStringExpanded ? (
+                                    <ChevronUp
+                                      size={14}
+                                      className="text-[#475569]"
+                                    />
+                                  ) : (
+                                    <ChevronDown
+                                      size={14}
+                                      className="text-[#475569]"
+                                    />
+                                  )}
+                                </button>
+
+                                {isStringExpanded && (
+                                  <div className="mt-2 pt-2 border-t border-[#111C28]/8 space-y-1 text-[#475569]">
+                                    <p className="font-semibold text-[#111C28]">
+                                      {live?.stringing?.stringName ??
+                                        item.stringing.stringName}{" "}
+                                      ·{" "}
+                                      {live?.stringing?.tensionLbs ??
+                                        item.stringing.tensionLbs}{" "}
+                                      lbs
+                                    </p>
+                                    <div className="flex flex-wrap justify-between gap-2 tabular-nums">
+                                      <span>
+                                        String:{" "}
+                                        {formatINR(
+                                          live
+                                            ? Math.round(
+                                                live.stringPricePaise / 100
+                                              )
+                                            : item.stringing.stringPrice ?? 0
+                                        )}
+                                      </span>
+                                      <span>
+                                        Service:{" "}
+                                        {(live
+                                          ? Math.round(
+                                              live.serviceChargePaise / 100
+                                            )
+                                          : item.stringing.serviceCharge ?? 0) ===
+                                        0
+                                          ? "Free"
+                                          : formatINR(
+                                              live
+                                                ? Math.round(
+                                                    live.serviceChargePaise /
+                                                      100
+                                                  )
+                                                : item.stringing
+                                                    .serviceCharge ?? 0
+                                            )}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap justify-between gap-2 pt-1 border-t border-[#111C28]/8 text-[11.5px] tabular-nums">
+                                      <span>
+                                        Racket: {formatINR(baseUnitInr)}
+                                      </span>
+                                      <span className="font-semibold text-[#111C28]">
+                                        Configured unit price:{" "}
+                                        {formatINR(configuredUnitInr)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Controls Row: Quantity, Edit Options, Move to Wishlist, Remove */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                              <div className="flex items-center gap-3">
+                                <div className="h-9 inline-flex items-center border border-[#111C28]/18 rounded-xl bg-white px-2 gap-2">
+                                  <button
+                                    type="button"
+                                    aria-label={`Decrease quantity for ${displayName}`}
+                                    disabled={item.quantity <= 1}
+                                    onClick={() =>
+                                      updateBagQuantity(idx, item.quantity - 1)
+                                    }
+                                    className="w-6 h-6 rounded flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                                  >
+                                    <Minus size={13} />
+                                  </button>
+                                  <span className="text-[13px] font-semibold tabular-nums w-5 text-center text-[#111C28]">
+                                    {item.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Increase quantity for ${displayName}`}
+                                    disabled={!canIncrement}
+                                    onClick={() =>
+                                      updateBagQuantity(idx, item.quantity + 1)
+                                    }
+                                    className="w-6 h-6 rounded flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                                  >
+                                    <Plus size={13} />
+                                  </button>
+                                </div>
+
+                                {((live?.availableVariants.length ?? 0) > 1 ||
+                                  isRacketItem) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingSig(
+                                        isEditingThis ? null : sig
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#162332] hover:underline underline-offset-4 cursor-pointer"
+                                  >
+                                    <SlidersHorizontal
+                                      size={12}
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {isEditingThis
+                                        ? "Close editor"
+                                        : "Edit options"}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-3 text-[12px]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleMoveToWishlist(
+                                      idx,
+                                      item,
+                                      displayName
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 font-medium text-[#475569] hover:text-[#111C28] cursor-pointer transition-colors"
+                                >
+                                  <Heart size={13} />
+                                  <span>Move to wishlist</span>
+                                </button>
+
+                                <span
+                                  className="text-[#111C28]/15"
+                                  aria-hidden="true"
+                                >
+                                  |
+                                </span>
+
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${displayName}`}
+                                  onClick={() =>
+                                    handleRemoveItem(idx, item, displayName)
+                                  }
+                                  className="inline-flex items-center gap-1 font-medium text-[#475569] hover:text-red-700 cursor-pointer transition-colors"
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                          );
+                        })()}
+
+                        {/* Inline Variant & Custom Stringing Editor */}
+                        {isEditingThis && (
+                          <CartItemEditor
+                            item={item}
+                            availableVariants={live?.availableVariants ?? []}
+                            isRacket={isRacketItem}
+                            onSave={(updated) => {
+                              replaceBagItem(idx, updated);
+                              setEditingSig(null);
+                            }}
+                            onCancel={() => setEditingSig(null)}
+                          />
+                        )}
+                      </article>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Order Totals */}
-              <div className="border-t border-black pt-4 space-y-1.5 text-xs font-mono">
-                <div className="flex justify-between">
-                  <span>Items Total (Incl. GST)</span>
-                  <span>{formatINR(Math.round(itemsTotalPaise / 100))}</span>
-                </div>
-                {(cartSummary?.mrpSavingsPaise ?? 0) > 0 && (
-                  <div className="flex justify-between text-black/70">
-                    <span>MRP Savings</span>
-                    <span>
-                      -
-                      {formatINR(
-                        Math.round((cartSummary?.mrpSavingsPaise ?? 0) / 100)
-                      )}
-                    </span>
+              {/* RIGHT SECTION — Sticky Order Summary */}
+              <aside className="lg:col-span-5 lg:sticky lg:top-[96px]">
+                <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 sm:p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#111C28]/10">
+                    <h2
+                      className="text-[19px] font-bold tracking-[-0.02em] text-[#111C28]"
+                      style={{
+                        fontFamily:
+                          'var(--font-inter-tight), "Inter Tight", sans-serif',
+                      }}
+                    >
+                      Order summary
+                    </h2>
+                    {validating && (
+                      <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#475569]">
+                        <Loader2 size={12} className="animate-spin" />
+                        <span>Updating...</span>
+                      </span>
+                    )}
                   </div>
-                )}
-                {discountPaise > 0 && (
-                  <div className="flex justify-between">
-                    <span>Coupon ({cartSummary?.couponCode})</span>
-                    <span>-{formatINR(Math.round(discountPaise / 100))}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>
-                    Shipping
-                    {options.estimatedDays ? ` (${options.estimatedDays} days)` : ""}
-                  </span>
-                  <span>
-                    {shippingPaise === 0
-                      ? "FREE"
-                      : formatINR(Math.round(shippingPaise / 100))}
-                  </span>
-                </div>
-                <div className="flex justify-between font-semibold text-sm pt-2 border-t border-black/20">
-                  <span>Payable Total</span>
-                  <span>{formatINR(Math.round(grandTotalPaise / 100))}</span>
-                </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={submitting || hasUnavailableItems}
-                className="w-full btn-solid-black py-3.5 type-label disabled:opacity-50"
-              >
-                {submitting
-                  ? "Reserving Stock..."
-                  : hasUnavailableItems
-                  ? "Resolve Unavailable Items"
-                  : paymentMethod === "cod"
-                  ? "Place COD Order"
-                  : "Proceed to Pay"}
-              </button>
-            </form>
+                  {/* Coupon Box */}
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="bag-coupon-input"
+                      className="text-[12px] font-semibold text-[#111C28] flex items-center gap-1.5"
+                    >
+                      <Tag size={13} className="text-[#162332]" />
+                      <span>Apply coupon</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="bag-coupon-input"
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value)}
+                        placeholder="Enter coupon code"
+                        className="flex-1 h-10 rounded-xl border border-[#111C28]/18 bg-white px-3 text-[13px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+                      />
+                      <button
+                        type="button"
+                        disabled={couponApplying || !couponInput.trim()}
+                        onClick={handleApplyCoupon}
+                        className="h-10 px-4 rounded-xl bg-[#162332] hover:bg-[#0B131C] text-white text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+                      >
+                        {couponApplying ? "Checking..." : "Apply coupon"}
+                      </button>
+                    </div>
+
+                    {couponMsg && (
+                      <div
+                        className={`flex items-center justify-between gap-2 text-[12px] ${
+                          couponMsg.type === "error"
+                            ? "text-red-700"
+                            : "text-emerald-700 font-medium"
+                        }`}
+                      >
+                        <span>{couponMsg.text}</span>
+                        {appliedCoupon && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setCouponMsg(null);
+                              writeStoredCoupon(null);
+                            }}
+                            className="text-[11.5px] underline underline-offset-2 text-[#475569] hover:text-[#111C28] cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Itemized Breakdown */}
+                  <div className="space-y-2.5 pt-2 border-t border-[#111C28]/10 text-[13px]">
+                    {totalSavingsPaise > 0 ? (
+                      <>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#475569]">
+                            Original merchandise value
+                          </span>
+                          <span className="font-medium text-[#64748B] line-through tabular-nums">
+                            {formatINR(
+                              Math.round(
+                                (merchandiseSubtotalPaise + totalSavingsPaise) /
+                                  100
+                              )
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between gap-3 text-emerald-700">
+                          <span>Product savings</span>
+                          <span className="font-semibold tabular-nums">
+                            -{formatINR(Math.round(totalSavingsPaise / 100))}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#111C28] font-medium">
+                            Discounted merchandise subtotal
+                          </span>
+                          <span className="font-semibold text-[#111C28] tabular-nums">
+                            {formatINR(
+                              Math.round(merchandiseSubtotalPaise / 100)
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between gap-3">
+                        <span className="text-[#475569]">
+                          Merchandise subtotal
+                        </span>
+                        <span className="font-semibold text-[#111C28] tabular-nums">
+                          {formatINR(
+                            Math.round(merchandiseSubtotalPaise / 100)
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {(stringingTotalPaise > 0 || hasCustomStringingLine) && (
+                      <div className="flex justify-between gap-3">
+                        <span className="text-[#475569]">
+                          Custom stringing (strings &amp; service)
+                        </span>
+                        <span className="font-semibold text-[#111C28] tabular-nums">
+                          {formatINR(Math.round(stringingTotalPaise / 100))}
+                        </span>
+                      </div>
+                    )}
+
+                    {discountPaise > 0 && (
+                      <div className="flex justify-between gap-3 text-emerald-700">
+                        <span>Coupon discount ({appliedCoupon?.code})</span>
+                        <span className="font-semibold tabular-nums">
+                          -{formatINR(Math.round(discountPaise / 100))}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#475569]">
+                        Shipping
+                        {options.estimatedDays
+                          ? ` (${options.estimatedDays} business days)`
+                          : ""}
+                      </span>
+                      <span className="font-semibold text-[#111C28] tabular-nums">
+                        {shippingPaise === 0
+                          ? "Free"
+                          : formatINR(Math.round(shippingPaise / 100))}
+                      </span>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#111C28]/12 space-y-1">
+                      <div className="flex justify-between gap-3 text-[16px] font-bold text-[#111C28]">
+                        <span>Estimated total</span>
+                        <span className="tabular-nums">
+                          {formatINR(Math.round(grandTotalPaise / 100))}
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-[#64748B] tabular-nums">
+                        Includes{" "}
+                        {formatINR(Math.round(estimatedGstPaise / 100))} in GST
+                        (no extra tax added)
+                      </p>
+                    </div>
+                  </div>
+
+                  {checkoutBlockingError && (
+                    <p
+                      role="alert"
+                      className="text-[12.5px] font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
+                    >
+                      {checkoutBlockingError}
+                    </p>
+                  )}
+
+                  <div className="pt-1">
+                    <button
+                      ref={summaryCtaRef}
+                      type="button"
+                      disabled={validating || Boolean(revalidated?.hasBlockingIssues)}
+                      onClick={handleProceedToCheckout}
+                      className="w-full h-12 px-5 rounded-xl bg-[#162332] hover:bg-[#0B131C] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <span>Proceed to checkout</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  </div>
+
+                  <p className="text-[11.5px] text-[#64748B] leading-relaxed">
+                    Final shipping and Cash on Delivery availability are
+                    confirmed on server-verified checkout by PIN code.
+                  </p>
+                </div>
+              </aside>
+            </div>
           </div>
         )}
       </div>
+
+      {/* Compact Sticky Mobile Checkout Bar */}
+      {bagItems.length > 0 && showMobileStickyBar && (
+        <div
+          aria-label="Mobile bag checkout bar"
+          className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur border-t border-[#111C28]/12 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(17,28,40,0.06)]"
+        >
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-medium text-[#475569]">
+              Estimated total
+            </p>
+            <p className="text-[16px] font-bold text-[#111C28] tabular-nums">
+              {formatINR(Math.round(grandTotalPaise / 100))}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={validating || Boolean(revalidated?.hasBlockingIssues)}
+            onClick={handleProceedToCheckout}
+            className="h-11 px-5 rounded-xl bg-[#162332] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-45"
+          >
+            <span>Proceed to checkout</span>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

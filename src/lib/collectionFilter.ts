@@ -6,7 +6,8 @@ export type SortOption =
   | "price_asc"
   | "price_desc"
   | "name_asc"
-  | "rating_desc";
+  | "rating_desc"
+  | "discount_desc";
 
 export interface FilterableVariant {
   id: string;
@@ -19,6 +20,7 @@ export interface FilterableVariant {
   pricePaise: number;
   inStock: boolean;
   availableOnline: number;
+  lowStockThreshold?: number;
 }
 
 export interface FilterableProduct {
@@ -42,6 +44,24 @@ export interface FilterableProduct {
     level: string;
     playStyle?: string;
     accessoryGroup?: string;
+    factoryStringing?: string;
+    minTensionLbs?: number;
+    maxTensionLbs?: number;
+    recommendedTension?: string;
+    variantTensionLimits?: Record<string, { minLbs: number; maxLbs: number }>;
+    frameMaterial?: string;
+    shaftMaterial?: string;
+    cushioning?: string;
+    stability?: string;
+    fit?: string;
+    outsole?: string;
+    upperMaterial?: string;
+    dimensions?: string;
+    compartments?: string;
+    material?: string;
+    shoeCompartment?: string;
+    thermalProtection?: string;
+    intendedUsage?: string;
   };
   images: string[];
   variants: FilterableVariant[];
@@ -62,6 +82,7 @@ export interface CollectionFilterState {
   flexes: string[];
   levels: string[];
   playStyles: string[];
+  gripSizes: string[];
   sizes: string[];
   cms: string[];
   colours: string[];
@@ -82,6 +103,7 @@ export interface CollectionFacets {
   flexes: Record<string, number>;
   levels: Record<string, number>;
   playStyles: Record<string, number>;
+  gripSizes: Record<string, number>;
   sizes: Record<string, number>;
   cms: Record<string, number>;
   colours: Record<string, number>;
@@ -91,6 +113,7 @@ export interface CollectionFacets {
   inStockCount: number;
   totalMatched: number;
   hasRatings: boolean;
+  hasDiscounts: boolean;
 }
 
 export const SHOE_UK_TO_CM: Record<string, string> = {
@@ -125,6 +148,7 @@ export function createEmptyFilterState(
     flexes: [],
     levels: [],
     playStyles: [],
+    gripSizes: [],
     sizes: [],
     cms: [],
     colours: [],
@@ -162,6 +186,17 @@ export function extractRacquetWeightClasses(p: FilterableProduct): string[] {
     }
   }
   return Array.from(classes);
+}
+
+export function extractRacquetGripSizes(p: FilterableProduct): string[] {
+  const grips = new Set<string>();
+  for (const v of p.variants) {
+    const matches = v.sizeLabel.match(/\b(G[4-6])\b/gi);
+    if (matches) {
+      matches.forEach((m) => grips.add(m.toUpperCase()));
+    }
+  }
+  return Array.from(grips);
 }
 
 export function extractProductSizes(p: FilterableProduct): string[] {
@@ -225,6 +260,9 @@ export function parseCollectionFilterParams(
   const flexes = splitParamValues(params.get("flex"));
   const levels = splitParamValues(params.get("level"));
   const playStyles = splitParamValues(params.get("playStyle"));
+  const gripSizes = splitParamValues(params.get("grip")).map((g) =>
+    g.toUpperCase()
+  );
   const sizes = splitParamValues(params.get("size"));
   const cms = splitParamValues(params.get("cm"));
   const colours = splitParamValues(params.get("colour"));
@@ -303,6 +341,7 @@ export function parseCollectionFilterParams(
     "price_desc",
     "name_asc",
     "rating_desc",
+    "discount_desc",
   ];
 
   return {
@@ -315,6 +354,7 @@ export function parseCollectionFilterParams(
     flexes: uniqueStrings(flexes),
     levels: uniqueStrings(levels),
     playStyles: uniqueStrings(playStyles),
+    gripSizes: uniqueStrings(gripSizes),
     sizes: uniqueStrings(sizes),
     cms: uniqueStrings(cms),
     colours: uniqueStrings(colours),
@@ -344,6 +384,8 @@ export function serializeCollectionFilterParams(
   if (state.levels.length) params.set("level", state.levels.join(","));
   if (state.playStyles.length)
     params.set("playStyle", state.playStyles.join(","));
+  if (state.gripSizes.length)
+    params.set("grip", state.gripSizes.join(","));
   if (state.sizes.length) params.set("size", state.sizes.join(","));
   if (state.cms.length) params.set("cm", state.cms.join(","));
   if (state.colours.length) params.set("colour", state.colours.join(","));
@@ -370,6 +412,7 @@ export function computeFacets(
   const flexes: Record<string, number> = {};
   const levels: Record<string, number> = {};
   const playStyles: Record<string, number> = {};
+  const gripSizes: Record<string, number> = {};
   const sizes: Record<string, number> = {};
   const cms: Record<string, number> = {};
   const colours: Record<string, number> = {};
@@ -380,6 +423,7 @@ export function computeFacets(
   let maxPrice = 0;
   let inStockCount = 0;
   let hasRatings = false;
+  let hasDiscounts = false;
 
   const targetPool =
     category && category !== "all"
@@ -410,6 +454,9 @@ export function computeFacets(
         playStyles[p.specs.playStyle] =
           (playStyles[p.specs.playStyle] ?? 0) + 1;
       }
+      for (const g of extractRacquetGripSizes(p)) {
+        gripSizes[g] = (gripSizes[g] ?? 0) + 1;
+      }
     }
 
     for (const sz of extractProductSizes(p)) {
@@ -436,6 +483,9 @@ export function computeFacets(
     if ((p.ratingCount ?? 0) > 0 && p.ratingAverage != null) {
       hasRatings = true;
     }
+    if (p.compareAtPricePaise && p.compareAtPricePaise > p.pricePaise) {
+      hasDiscounts = true;
+    }
   }
 
   return {
@@ -447,6 +497,7 @@ export function computeFacets(
     flexes,
     levels,
     playStyles,
+    gripSizes,
     sizes,
     cms,
     colours,
@@ -459,6 +510,7 @@ export function computeFacets(
     inStockCount,
     totalMatched: targetPool.length,
     hasRatings,
+    hasDiscounts,
   };
 }
 
@@ -511,8 +563,31 @@ export function filterAndSortProducts(
     if (!matchesAnyCaseInsensitive(p.specs.level, state.levels)) return false;
 
     if (state.weights.length) {
-      const pWeights = extractRacquetWeightClasses(p);
-      if (!arrayIntersectsCaseInsensitive(pWeights, state.weights)) {
+      const weightPattern = /\b([2-6]U)\b/i;
+      const weightVariants = p.variants.filter((v) => {
+        const m = v.sizeLabel.match(weightPattern);
+        return m ? state.weights.some((w) => w.toUpperCase() === m[1].toUpperCase()) : false;
+      });
+      if (weightVariants.length > 0) {
+        if (state.inStockOnly && !weightVariants.some((v) => v.inStock)) {
+          return false;
+        }
+      } else {
+        const pWeights = extractRacquetWeightClasses(p);
+        if (!arrayIntersectsCaseInsensitive(pWeights, state.weights)) {
+          return false;
+        }
+      }
+    }
+
+    if (state.gripSizes.length) {
+      const gripPattern = /\b(G[4-6])\b/i;
+      const gripVariants = p.variants.filter((v) => {
+        const m = v.sizeLabel.match(gripPattern);
+        return m ? state.gripSizes.some((g) => g.toUpperCase() === m[1].toUpperCase()) : false;
+      });
+      if (!gripVariants.length) return false;
+      if (state.inStockOnly && !gripVariants.some((v) => v.inStock)) {
         return false;
       }
     }
@@ -610,6 +685,21 @@ export function filterAndSortProducts(
     filtered = [...filtered].sort(
       (a, b) => (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0)
     );
+  } else if (state.sort === "discount_desc" && facets.hasDiscounts) {
+    filtered = [...filtered].sort((a, b) => {
+      const pctA =
+        a.compareAtPricePaise && a.compareAtPricePaise > a.pricePaise
+          ? (a.compareAtPricePaise - a.pricePaise) / a.compareAtPricePaise
+          : 0;
+      const pctB =
+        b.compareAtPricePaise && b.compareAtPricePaise > b.pricePaise
+          ? (b.compareAtPricePaise - b.pricePaise) / b.compareAtPricePaise
+          : 0;
+      if (Math.abs(pctB - pctA) > 0.0001) return pctB - pctA;
+      const saveA = a.compareAtPricePaise ? a.compareAtPricePaise - a.pricePaise : 0;
+      const saveB = b.compareAtPricePaise ? b.compareAtPricePaise - b.pricePaise : 0;
+      return saveB - saveA;
+    });
   } else {
     // Featured order: preserve curated catalog order
     filtered = [...filtered].sort((a, b) => {

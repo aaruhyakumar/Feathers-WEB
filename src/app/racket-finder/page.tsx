@@ -7,7 +7,7 @@ import { buildBreadcrumbJsonLd } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Badminton Racket Buying Guide & Smart Racket Finder | FEATHERS",
   description:
-    "How to choose a badminton racket in India: compare 3U vs 4U weights, head heavy vs head light balance, shaft flexibility, and budget in 5 guided steps.",
+    "Find the right badminton racket for your game: match playing experience, singles or doubles format, playing style, weight, balance, flex and budget.",
   keywords: [
     "how to choose a badminton racket",
     "badminton racket buying guide",
@@ -18,11 +18,24 @@ export const metadata: Metadata = {
   alternates: { canonical: "/racket-finder" },
 };
 
+function RacketFinderSkeleton() {
+  return (
+    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 space-y-6">
+      <div className="h-64 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="h-28 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+        <div className="h-28 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+        <div className="h-28 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+      </div>
+    </div>
+  );
+}
+
 export default function RacketFinderPage() {
   return (
     <div
-      data-theme="dark"
-      className="min-h-screen bg-[#080808] text-white pt-[120px] pb-24"
+      data-theme="light"
+      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-16 lg:pb-20"
     >
       <JsonLdScript
         data={buildBreadcrumbJsonLd([
@@ -30,13 +43,7 @@ export default function RacketFinderPage() {
           { name: "Smart Racket Finder", path: "/racket-finder" },
         ])}
       />
-      <Suspense
-        fallback={
-          <div className="site-container py-12 type-label text-white/60">
-            LOADING RACKET FINDER...
-          </div>
-        }
-      >
+      <Suspense fallback={<RacketFinderSkeleton />}>
         <RacketFinderClient />
       </Suspense>
     </div>

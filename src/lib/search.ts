@@ -443,15 +443,17 @@ export function getMatchingCategories(
       }
     }
 
-    const matchingCount = matchedProducts.filter((p) => {
-      if (cat.accessoryGroup) {
-        return p.specs.accessoryGroup === cat.accessoryGroup;
-      }
-      return cat.productCategories.includes(p.category.toLowerCase());
-    }).length;
+    if (score > 0) {
+      const matchingCount = matchedProducts.filter((p) => {
+        if (cat.accessoryGroup) {
+          return p.specs.accessoryGroup === cat.accessoryGroup;
+        }
+        return cat.productCategories.includes(p.category.toLowerCase());
+      }).length;
 
-    if (matchingCount > 0) {
-      score += Math.min(24, matchingCount * 3);
+      if (matchingCount > 0) {
+        score += Math.min(24, matchingCount * 3);
+      }
     }
 
     if (score >= 18) {
@@ -463,6 +465,63 @@ export function getMatchingCategories(
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((entry) => entry.item);
+}
+
+export interface SearchBrandItem {
+  id: string;
+  brand: string;
+  href: string;
+}
+
+export function getMatchingBrands(
+  query: string,
+  matchedProducts: FilterableProduct[],
+  limit = 2
+): SearchBrandItem[] {
+  const normalizedQ = normalizeSearchInput(query);
+  if (!normalizedQ || normalizedQ.length < 2) return [];
+
+  const tokens = normalizedQ.split(/\s+/).filter(Boolean);
+  const distinctBrands = Array.from(
+    new Set(matchedProducts.map((p) => p.brand).filter(Boolean))
+  );
+
+  const matched: Array<{ brand: string; score: number }> = [];
+  for (const brand of distinctBrands) {
+    const bLower = brand.toLowerCase();
+    let score = 0;
+
+    if (bLower === normalizedQ) score += 100;
+    else if (bLower.startsWith(normalizedQ)) score += 70;
+    else if (bLower.includes(normalizedQ)) score += 50;
+    else {
+      for (const t of tokens) {
+        const alts = getTokenVariants(t);
+        if (alts.some((a) => bLower === a)) score += 80;
+        else if (alts.some((a) => bLower.includes(a) && a.length >= 3)) score += 40;
+        else if (
+          t.length >= 4 &&
+          Math.abs(bLower.length - t.length) <= 2 &&
+          levenshtein(t, bLower) <= (t.length >= 6 ? 2 : 1)
+        ) {
+          score += 30;
+        }
+      }
+    }
+
+    if (score >= 30) {
+      matched.push({ brand, score });
+    }
+  }
+
+  return matched
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => ({
+      id: `brand-${entry.brand.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      brand: entry.brand,
+      href: `/search?brand=${encodeURIComponent(entry.brand)}`,
+    }));
 }
 
 const RECENT_SEARCHES_KEY = "feathers-recent-searches";

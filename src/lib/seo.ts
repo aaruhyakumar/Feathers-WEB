@@ -38,6 +38,7 @@ export const CATEGORY_SEO: Record<
     description: string;
     keywords: string[];
     displayHeading: string;
+    displayDescription: string;
   }
 > = {
   racquets: {
@@ -56,6 +57,7 @@ export const CATEGORY_SEO: Record<
       "badminton racket under 20000",
     ],
     displayHeading: "Badminton Rackets",
+    displayDescription: "Find the right racket for your playing style, from powerful smashes to fast, controlled rallies.",
   },
   shoes: {
     title: "Badminton Shoes Online India — Non-Marking Court Footwear",
@@ -69,7 +71,8 @@ export const CATEGORY_SEO: Record<
       "lightweight badminton shoes",
       "badminton shoes under 10000",
     ],
-    displayHeading: "Badminton Court Shoes",
+    displayHeading: "Badminton Shoes",
+    displayDescription: "Move confidently on court with lightweight, comfortable shoes built for grip and stability.",
   },
   bags: {
     title: "Badminton Kit Bags India — 4, 6 & 9-Racket Carry",
@@ -83,6 +86,7 @@ export const CATEGORY_SEO: Record<
       "badminton duffel bag",
     ],
     displayHeading: "Badminton Kit Bags",
+    displayDescription: "Carry everything you need for the court, from everyday practice to competitive tournaments.",
   },
   apparel: {
     title: "Badminton Apparel India — Match Jerseys & Court Socks",
@@ -96,6 +100,7 @@ export const CATEGORY_SEO: Record<
       "quick dry badminton wear",
     ],
     displayHeading: "Badminton Apparel",
+    displayDescription: "Stay comfortable on court with breathable sportswear designed for unrestricted movement.",
   },
   accessories: {
     title: "Badminton Accessories Online — Shuttles, Strings & Grips",
@@ -110,8 +115,43 @@ export const CATEGORY_SEO: Record<
       "tournament shuttlecocks",
     ],
     displayHeading: "Badminton Accessories",
+    displayDescription: "Complete your game with strings, grips, towels and everyday court essentials.",
   },
 };
+
+export const SUBCATEGORY_SEO: Record<string, { displayHeading: string; displayDescription: string }> = {
+  Shuttles: {
+    displayHeading: "Shuttlecocks",
+    displayDescription: "Find the right shuttlecocks for practice, club games and competitive matches.",
+  },
+  Strings: {
+    displayHeading: "Badminton Strings",
+    displayDescription: "Match string thickness, feel and tension to your swing speed and control.",
+  },
+  Grips: {
+    displayHeading: "Badminton Grips",
+    displayDescription: "Maintain a confident, slip-free hold across humid court sessions.",
+  },
+  "Bands & Towels": {
+    displayHeading: "Wristbands & Towels",
+    displayDescription: "Manage perspiration cleanly without breaking rhythm during matches.",
+  },
+  Bottles: {
+    displayHeading: "Court Water Bottles",
+    displayDescription: "Keep water within easy reach between games and court rotations.",
+  },
+};
+
+export function getSubcategoryDisplay(category: ProductCategory, groupParam: string | null): { displayHeading: string; displayDescription: string } | null {
+  if (category !== "accessories" || !groupParam) return null;
+  const normalizedGroup = groupParam.trim().toLowerCase();
+  for (const [key, value] of Object.entries(SUBCATEGORY_SEO)) {
+    if (key.toLowerCase() === normalizedGroup) {
+      return value;
+    }
+  }
+  return null;
+}
 
 export function normalizeCategorySlug(input: string): ProductCategory | null {
   const key = input.trim().toLowerCase();

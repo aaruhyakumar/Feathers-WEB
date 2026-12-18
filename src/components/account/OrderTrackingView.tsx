@@ -1,8 +1,22 @@
 "use client";
 
-import React from "react";
-import { Check, Download, Package, RotateCcw, Truck } from "lucide-react";
+import React, { useState } from "react";
+import Image from "next/image";
+import { Check, Download, Package, RotateCcw, ShoppingCart, Truck } from "lucide-react";
 import { formatINR } from "@/data/products";
+import type { OrderItemCustomizationSnapshot } from "@/db/schema";
+import { AccessoryArtwork } from "@/components/AccessoryArtwork";
+import { resolveOrderItemVisual } from "@/components/account/AccountOverviewPanel";
+import {
+  validateOrderItemForBuyAgain,
+  buildBuyAgainCartItem,
+  addBuyAgainToCart,
+} from "@/lib/buyAgain";
+import type { FilterableProduct } from "@/lib/collectionFilter";
+import { ReturnRequestForm } from "./ReturnRequestForm";
+import { ReturnStatusTimeline } from "./ReturnStatusTimeline";
+import { ReturnHistoryList } from "./ReturnHistoryList";
+import { RefundInformationCard } from "./RefundInformationCard";
 
 export interface CustomerOrderDetail {
   id: string;
@@ -18,30 +32,9 @@ export interface CustomerOrderDetail {
   discountPaise: number;
   totalPaise: number;
   billingInvoiceNumber: string | null;
-  invoiceAvailable?: boolean;
-  canCancel?: boolean;
-  cancelMode?: "immediate" | "request" | null;
-  canReturn?: boolean;
   courierName: string | null;
   trackingNumber: string | null;
-  trackingUrl?: string | null;
-  shipmentStatus?: string | null;
   createdAt?: string;
-  cancellation?: {
-    status: string;
-    reason: string;
-    refundRequired: boolean;
-    refundStatus: string;
-    refundAmountPaise: number;
-  } | null;
-  timeline?: Array<{
-    id: string;
-    eventType: string;
-    status: string | null;
-    actorName: string;
-    note: string;
-    createdAt: string;
-  }>;
   shippingAddress: {
     line1: string;
     city: string;
@@ -58,67 +51,55 @@ export interface CustomerOrderDetail {
     gstRateBps: number;
     quantity: number;
     totalPaise: number;
+    customization?: OrderItemCustomizationSnapshot | null;
   }>;
   returns: Array<{
     id: string;
-    returnNumber?: string | null;
     reason: string;
     status: string;
-    refundStatus?: string;
-    refundAmountPaise?: number;
-    refundedPaise?: number;
+    refundAmountPaise: number;
     createdAt: string;
-  }>;
-  creditNotes?: Array<{
-    id: string;
-    creditNoteNumber: string;
-    amountPaise: number;
-    gstPaise: number;
-    reason: string;
-    issuedAt: string;
+    updatedAt?: string;
+    adminNote?: string | null;
   }>;
 }
 
 const TRACKING_STAGES = [
   {
     key: "confirmed",
-    label: "Order Confirmed",
-    detail: "Order placed & payment/stock verified",
+    label: "Order confirmed",
+    detail: "Your order has been placed and verified",
   },
   {
     key: "processing",
-    label: "Processing & Packed",
-    detail: "Invoiced, packed & prepared for dispatch",
+    label: "Preparing",
+    detail: "Packed and ready to ship",
   },
   {
     key: "shipped",
-    label: "Shipped & In Transit",
-    detail: "Handed to courier partner for transit",
+    label: "Shipped",
+    detail: "On the way to you",
   },
   {
     key: "delivered",
     label: "Delivered",
-    detail: "Delivered to destination PIN code",
+    detail: "Order complete",
   },
 ] as const;
 
 function getCompletedStageIndex(status: string): number {
   switch (status) {
-    case "placed":
+    case "pending_payment":
+      return -1;
     case "paid":
-    case "confirmed":
       return 0;
-    case "processing":
     case "invoiced":
     case "packed":
-    case "ready_for_dispatch":
       return 1;
     case "shipped":
-    case "out_for_delivery":
       return 2;
     case "delivered":
     case "return_requested":
-    case "returned":
       return 3;
     default:
       return -1;
@@ -128,135 +109,209 @@ function getCompletedStageIndex(status: string): number {
 export function OrderTrackingView({
   order,
   allowInvoiceDownload = false,
-  onSubmitReturn,
-  returnReason,
-  onChangeReturnReason,
-  returnFeedback,
-  onSubmitCancel,
-  cancelReason,
-  onChangeCancelReason,
-  cancelFeedback,
+  liveProducts = [],
 }: {
   order: CustomerOrderDetail;
   allowInvoiceDownload?: boolean;
-  onSubmitReturn?: (e: React.FormEvent, orderNumber: string) => void;
-  returnReason?: string;
-  onChangeReturnReason?: (val: string) => void;
-  returnFeedback?: string | null;
-  onSubmitCancel?: (e: React.FormEvent, order: CustomerOrderDetail) => void;
-  cancelReason?: string;
-  onChangeCancelReason?: (val: string) => void;
-  cancelFeedback?: string | null;
+  liveProducts?: FilterableProduct[];
 }) {
+  const [buyAgainStates, setBuyAgainStates] = useState<
+    Record<string, { loading: boolean; success: boolean; error: string | null }>
+  >({});
+
+  const handleBuyAgain = async (item: CustomerOrderDetail["items"][0]) => {
+    setBuyAgainStates((prev) => ({
+      ...prev,
+      [item.id]: { loading: true, success: false, error: null },
+    }));
+
+    // Validate item availability
+    const validation = validateOrderItemForBuyAgain(item, liveProducts);
+
+    if (!validation.isValid) {
+      setBuyAgainStates((prev) => ({
+        ...prev,
+        [item.id]: {
+          loading: false,
+          success: false,
+          error: validation.reason || "Product unavailable",
+        },
+      }));
+      return;
+    }
+
+    // Build cart item with current prices
+    const cartItem = buildBuyAgainCartItem(item, validation);
+    if (!cartItem) {
+      setBuyAgainStates((prev) => ({
+        ...prev,
+        [item.id]: { loading: false, success: false, error: "Invalid item" },
+      }));
+      return;
+    }
+
+    // Add to cart
+    const result = await addBuyAgainToCart(cartItem);
+
+    if (result.success) {
+      setBuyAgainStates((prev) => ({
+        ...prev,
+        [item.id]: { loading: false, success: true, error: null },
+      }));
+      // Clear success state after 3 seconds
+      setTimeout(() => {
+        setBuyAgainStates((prev) => ({
+          ...prev,
+          [item.id]: { loading: false, success: false, error: null },
+        }));
+      }, 3000);
+    } else {
+      setBuyAgainStates((prev) => ({
+        ...prev,
+        [item.id]: { loading: false, success: false, error: result.error || "Failed to add to cart" },
+      }));
+    }
+  };
   const stageIdx = getCompletedStageIndex(order.status);
   const isException =
-    order.status === "pending_payment" ||
     order.status === "cancelled" ||
     order.status === "payment_failed" ||
-    order.status === "return_requested" ||
-    order.status === "returned";
+    order.status === "return_requested";
+
+  // Helper function to get customer-friendly payment status
+  const getPaymentStatusLabel = (): string => {
+    if (order.paymentMethod === "cod") {
+      return "Payable on delivery";
+    }
+    return order.paymentStatus.charAt(0).toUpperCase() + order.paymentStatus.slice(1);
+  };
+
+  // Helper function to format order status for display
+  const getOrderStatusLabel = (): string => {
+    const status = order.status.replaceAll("_", " ");
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  };
 
   return (
-    <div className="border border-black rounded-[24px] p-6 sm:p-8 space-y-6 bg-white">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/15 pb-5">
-        <div>
-          <span className="type-label text-black/55 block mb-1">
-            ORDER {order.orderNumber}
-            {order.createdAt
-              ? ` · ${new Date(order.createdAt).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}`
-              : ""}
-          </span>
-          <h3 className="font-semibold text-xl uppercase text-black">
-            {order.status.replaceAll("_", " ")}
-          </h3>
+    <div className="border border-black/12 rounded-2xl p-6 sm:p-8 space-y-6 bg-white">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/10 pb-6">
+        {/* Left: Order reference and status */}
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <div className="text-sm font-mono text-black/50">
+              Order {order.orderNumber}
+              {order.createdAt
+                ? ` · ${new Date(order.createdAt).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}`
+                : ""}
+            </div>
+            <h2
+              className="text-lg font-semibold text-black"
+              style={{
+                fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+              }}
+            >
+              {getOrderStatusLabel()}
+            </h2>
+          </div>
+
           {order.courierName && (
-            <p className="text-xs font-mono text-black/75 mt-1 inline-flex flex-wrap items-center gap-1.5">
-              <Truck size={13} />
+            <p className="text-sm text-black/60 inline-flex items-center gap-1.5">
+              <Truck size={14} />
               <span>
-                {order.courierName} · Tracking{" "}
-                {order.trackingNumber || "Assigned at dispatch"}
+                {order.courierName} · {order.trackingNumber ? `Tracking ${order.trackingNumber}` : "Tracking assigned at dispatch"}
               </span>
-              {order.trackingUrl && (
-                <a
-                  href={order.trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline font-semibold text-black"
-                >
-                  Open Carrier Tracking ↗
-                </a>
-              )}
             </p>
           )}
         </div>
 
-        <div className="text-left sm:text-right font-mono text-xs space-y-1">
-          <div className="font-semibold text-base text-black">
-            {formatINR(Math.round(order.totalPaise / 100))}
-          </div>
-          <div className="text-black/60 uppercase">
-            {order.paymentMethod} · Payment {order.paymentStatus}
-          </div>
-          {order.billingInvoiceNumber && (
-            <div className="text-black/60">
-              GST Invoice: {order.billingInvoiceNumber}
+        {/* Right: Total, payment status, invoice */}
+        <div className="text-left sm:text-right space-y-2.5">
+          <div>
+            <div className="text-sm text-black/50 font-mono">Order total</div>
+            <div className="text-xl font-bold text-black">
+              {formatINR(Math.round(order.totalPaise / 100))}
             </div>
-          )}
-          {allowInvoiceDownload && (order.invoiceAvailable ?? true) && (
-            <div className="pt-1.5">
+          </div>
+          <div className="space-y-1 text-sm">
+            <div className="font-mono text-black/60">
+              {order.paymentMethod.toUpperCase()}
+            </div>
+            <div className="text-black/70">
+              {getPaymentStatusLabel()}
+            </div>
+            {order.billingInvoiceNumber && (
+              <div className="text-black/50 font-mono text-xs">
+                Invoice: {order.billingInvoiceNumber}
+              </div>
+            )}
+          </div>
+          {allowInvoiceDownload && (
+            <div className="pt-1">
               <a
                 href={`/api/customer/orders/${encodeURIComponent(order.id)}/invoice`}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-black text-black hover:bg-black hover:text-white transition-colors type-label"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-black/20 text-black hover:bg-black/5 transition-colors text-xs font-semibold"
               >
                 <Download size={12} />
-                <span>Download Tax Invoice</span>
+                <span>Download invoice</span>
               </a>
             </div>
           )}
         </div>
       </div>
 
-      {/* Supported Backend Tracking Timeline */}
-      {isException ? (
-        <div className="rounded-2xl border border-black/20 bg-black/[0.03] p-4 flex items-center gap-3 text-xs font-mono text-black">
-          <RotateCcw size={15} className="shrink-0" />
-          <span>
-            Current backend order state:{" "}
-            <strong className="uppercase">
-              {order.status.replaceAll("_", " ")}
-            </strong>
-            .
-          </span>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <p className="type-label text-black/55">Delivery Progress</p>
+      {/* Delivery Progress */}
+      {!isException ? (
+        <div className="space-y-4">
+          <h3
+            className="text-sm font-semibold text-black"
+            style={{
+              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+            }}
+          >
+            Delivery progress
+          </h3>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             {TRACKING_STAGES.map((stage, idx) => {
               const reached = stageIdx >= idx;
+              const isCurrent = stageIdx === idx;
+
               return (
                 <div
                   key={stage.key}
-                  className={`rounded-2xl border p-4 space-y-1.5 ${
-                    reached
-                      ? "border-black bg-black text-white"
-                      : "border-black/15 bg-black/[0.02] text-black/55"
+                  className={`rounded-xl border p-4 space-y-2.5 ${
+                    isCurrent
+                      ? "border-black/20 bg-blue-50"
+                      : reached
+                      ? "border-black/15 bg-black/[0.02]"
+                      : "border-black/10 bg-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase">
-                      Step 0{idx + 1}
+                  <div className="flex items-start justify-between">
+                    <span className="text-[11px] font-mono text-black/40">
+                      Step {idx + 1} of 4
                     </span>
-                    {reached ? <Check size={13} /> : <Package size={13} />}
+                    <span
+                      className={`${
+                        reached ? "text-emerald-600" : isCurrent ? "text-black/40" : "text-black/20"
+                      }`}
+                    >
+                      {reached ? <Check size={14} /> : <Package size={14} />}
+                    </span>
                   </div>
-                  <div className="text-xs font-semibold">{stage.label}</div>
                   <div
-                    className={`text-[11px] leading-snug ${
-                      reached ? "text-white/75" : "text-black/45"
+                    className={`text-sm font-semibold ${
+                      isCurrent || reached ? "text-black" : "text-black/40"
+                    }`}
+                  >
+                    {stage.label}
+                  </div>
+                  <div
+                    className={`text-xs leading-relaxed ${
+                      isCurrent || reached ? "text-black/60" : "text-black/30"
                     }`}
                   >
                     {stage.detail}
@@ -265,212 +320,295 @@ export function OrderTrackingView({
               );
             })}
           </div>
-          <p className="text-[11px] font-mono text-black/50">
-            Status reflects real store order stages (Confirmed, Processing/Packed,
-            Shipped, Delivered). Dedicated courier out-for-delivery scans display
-            via your tracking number once shipped.
-          </p>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-black/15 bg-black/[0.02] p-4 flex items-start gap-3 text-sm font-mono text-black/60">
+          <RotateCcw size={16} className="shrink-0 mt-0.5" />
+          <span>
+            Order status: <strong className="text-black">{getOrderStatusLabel()}</strong>
+          </span>
         </div>
       )}
 
       {/* Items & Shipping Address */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-        <div className="space-y-2">
-          <span className="type-label text-black/60 block">Items</span>
-          <div className="divide-y divide-black/10 border border-black/15 rounded-2xl overflow-hidden text-xs font-mono">
-            {order.items.map((item) => (
-              <div
-                key={item.id}
-                className="px-4 py-3 flex items-center justify-between gap-3 bg-white"
-              >
-                <div>
-                  <div className="font-semibold text-black">
-                    {item.productName} × {item.quantity}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-3">
+          <h3
+            className="text-sm font-semibold text-black"
+            style={{
+              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+            }}
+          >
+            Items ordered
+          </h3>
+          <div className="divide-y divide-black/8 border border-black/12 rounded-xl overflow-hidden">
+            {order.items.map((item) => {
+              const buyAgainState = buyAgainStates[item.id] || {
+                loading: false,
+                success: false,
+                error: null,
+              };
+
+              return (
+                <div
+                  key={item.id}
+                  className="px-4 py-4 flex flex-col sm:flex-row gap-4 bg-white hover:bg-black/[0.01] transition-colors"
+                >
+                  {/* Product thumbnail */}
+                  <div className="w-16 h-16 rounded-lg bg-black/5 border border-black/10 p-1.5 flex items-center justify-center shrink-0 self-start">
+                    {(() => {
+                      const visual = resolveOrderItemVisual(item.sku, item.productName, liveProducts);
+                      if (visual.image && !visual.image.includes("placeholder")) {
+                        return (
+                          <Image
+                            src={visual.image}
+                            alt={item.productName}
+                            width={64}
+                            height={64}
+                            className="w-full h-full object-contain"
+                            sizes="64px"
+                          />
+                        );
+                      } else if (visual.staticProduct) {
+                        return (
+                          <AccessoryArtwork
+                            product={visual.staticProduct}
+                            className="max-h-full max-w-full"
+                          />
+                        );
+                      } else {
+                        return <Package size={20} className="text-black/40" />;
+                      }
+                    })()}
                   </div>
-                  <div className="text-black/55">
-                    {item.variantLabel} · HSN {item.hsnCode}
+
+                  {/* Product info */}
+                  <div className="flex-1 space-y-2">
+                    <div>
+                      <div className="font-semibold text-black text-sm">
+                        {item.productName}
+                      </div>
+                      <div className="text-xs text-black/60 mt-0.5">
+                        {item.variantLabel}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-black bg-black/5 px-2 py-1 rounded">
+                        Qty: {item.quantity}
+                      </span>
+                      <span className="text-xs text-black/50">·</span>
+                      <span className="text-xs text-black/50 font-mono">
+                        {formatINR(Math.round(item.totalPaise / 100))}
+                      </span>
+                    </div>
+                    {item.customization && (
+                      <div className="text-xs text-black/60 bg-blue-50 border border-blue-100 px-2 py-1.5 rounded">
+                        <strong>Custom stringing:</strong> {item.customization.stringName} at{" "}
+                        {item.customization.tensionLbs} lbs
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Buy again button */}
+                  <div className="flex-shrink-0 flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => handleBuyAgain(item)}
+                      disabled={buyAgainState.loading}
+                      className={`text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                        buyAgainState.success
+                          ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                          : buyAgainState.error
+                          ? "bg-red-100 text-red-700 border border-red-200"
+                          : "bg-black text-white border border-black hover:bg-black/85"
+                      } ${buyAgainState.loading ? "opacity-60 cursor-not-allowed" : ""}`}
+                    >
+                      {buyAgainState.success ? (
+                        <>
+                          <Check size={13} />
+                          <span>Added</span>
+                        </>
+                      ) : buyAgainState.loading ? (
+                        <>
+                          <span className="inline-block animate-spin text-sm">⟳</span>
+                          <span>Adding…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart size={13} />
+                          <span>Buy again</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
-                <span className="font-semibold text-black shrink-0">
-                  {formatINR(Math.round(item.totalPaise / 100))}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
+          {buyAgainStates[order.items[0]?.id]?.error && (
+            <div className="text-xs text-red-600 bg-red-50 border border-red-100 px-3 py-2 rounded-lg">
+              {buyAgainStates[order.items[0]?.id]?.error}
+            </div>
+          )}
         </div>
 
-        <div className="space-y-2">
-          <span className="type-label text-black/60 block">
-            Shipping Address
-          </span>
-          <div className="border border-black/15 rounded-2xl p-4 text-xs font-mono text-black/75 space-y-1">
+        <div className="space-y-3">
+          <h3
+            className="text-sm font-semibold text-black"
+            style={{
+              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+            }}
+          >
+            Shipping address
+          </h3>
+          <div className="border border-black/12 rounded-xl p-4 text-sm space-y-2 bg-black/[0.01]">
             {order.customerName && (
               <div className="font-semibold text-black">{order.customerName}</div>
             )}
-            <div>{order.shippingAddress.line1}</div>
-            <div>
-              {order.shippingAddress.city}, {order.shippingAddress.state} —{" "}
-              {order.shippingAddress.pincode}
+            <div className="text-black/70 leading-relaxed">
+              <div>{order.shippingAddress.line1}</div>
+              <div>
+                {order.shippingAddress.city}, {order.shippingAddress.state}
+              </div>
+              <div className="font-mono">{order.shippingAddress.pincode}</div>
             </div>
             {order.shippingAddress.gstin && (
-              <div className="pt-1">GSTIN: {order.shippingAddress.gstin}</div>
+              <div className="text-xs font-mono text-black/50 pt-2 border-t border-black/10">
+                GSTIN: {order.shippingAddress.gstin}
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Real Order Timeline Events */}
-      {order.timeline && order.timeline.length > 0 && (
-        <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
-          <span className="type-label text-black/60 block">Order Timeline</span>
-          <div className="space-y-2">
-            {order.timeline.map((ev) => (
-              <div
-                key={ev.id}
-                className="border border-black/10 rounded-xl px-3.5 py-2.5 flex flex-wrap justify-between gap-2 bg-black/[0.015]"
-              >
-                <span>{ev.note}</span>
-                <span className="text-black/55">
-                  {new Date(ev.createdAt).toLocaleString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-            ))}
+      {/* Financial Breakdown */}
+      <div className="border-t border-black/10 pt-5 space-y-3">
+        <h3
+          className="text-sm font-semibold text-black"
+          style={{
+            fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+          }}
+        >
+          Cost breakdown
+        </h3>
+        <div className="border border-black/12 rounded-xl p-4 text-sm space-y-2.5 bg-black/[0.01]">
+          <div className="flex justify-between">
+            <span className="text-black/60">Subtotal (before GST)</span>
+            <span className="font-semibold text-black">
+              {formatINR(Math.round(order.subtotalPaise / 100))}
+            </span>
+          </div>
+          {order.discountPaise > 0 && (
+            <div className="flex justify-between">
+              <span className="text-black/60">Discount</span>
+              <span className="font-semibold text-black">
+                −{formatINR(Math.round(order.discountPaise / 100))}
+              </span>
+            </div>
+          )}
+          {order.shippingPaise > 0 && (
+            <div className="flex justify-between">
+              <span className="text-black/60">Shipping</span>
+              <span className="font-semibold text-black">
+                {formatINR(Math.round(order.shippingPaise / 100))}
+              </span>
+            </div>
+          )}
+          {order.shippingPaise === 0 && (
+            <div className="flex justify-between">
+              <span className="text-black/60">Shipping</span>
+              <span className="font-semibold text-emerald-600">FREE</span>
+            </div>
+          )}
+          <div className="flex justify-between pt-2 border-t border-black/8">
+            <span className="text-black/60">GST (included)</span>
+            <span className="font-semibold text-black">
+              {formatINR(Math.round(order.gstPaise / 100))}
+            </span>
+          </div>
+          <div className="flex justify-between pt-2 border-t border-black/8">
+            <span className="font-semibold text-black">Total</span>
+            <span className="font-bold text-lg text-black">
+              {formatINR(Math.round(order.totalPaise / 100))}
+            </span>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Cancellation Status */}
-      {order.cancellation && (
-        <div className="border-t border-black/15 pt-4 space-y-1 text-xs font-mono">
-          <span className="type-label text-black/60 block">Cancellation &amp; Refund</span>
-          <div className="border border-black/15 rounded-xl p-3 space-y-1">
-            <div>
-              Status: <strong className="uppercase">{order.cancellation.status}</strong> ·{" "}
-              {order.cancellation.reason}
-            </div>
-            {order.cancellation.refundRequired && (
-              <div className="text-black/75">
-                Refund status: <strong className="uppercase">{order.cancellation.refundStatus.replaceAll("_", " ")}</strong> (
-                {formatINR(Math.round(order.cancellation.refundAmountPaise / 100))})
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Order Cancellation / Request (when eligible) */}
-      {onSubmitCancel &&
-        onChangeCancelReason &&
-        (order.canCancel ??
-          ["pending_payment", "placed", "paid", "confirmed", "processing", "invoiced", "packed", "ready_for_dispatch"].includes(order.status)) &&
-        !order.cancellation && (
-          <form
-            onSubmit={(e) => onSubmitCancel(e, order)}
-            className="border-t border-black/15 pt-4 space-y-2.5"
-          >
-            <label className="type-label block text-black/70">
-              {order.cancelMode === "request"
-                ? "Request Order Cancellation (Team Approval)"
-                : "Cancel Order Before Dispatch"}
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={cancelReason ?? ""}
-                onChange={(e) => onChangeCancelReason(e.target.value)}
-                placeholder="Reason for cancellation (e.g. Ordered wrong grip size)"
-                className="flex-1 min-w-[220px] border border-black/30 rounded-full px-4 py-2 text-xs font-mono focus:outline-none focus:border-black"
-              />
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
-              >
-                {order.cancelMode === "request" ? "Request Cancellation" : "Cancel Order"}
-              </button>
-            </div>
-            {cancelFeedback && (
-              <p className="text-xs font-mono text-black/75">{cancelFeedback}</p>
-            )}
-          </form>
-        )}
-
-      {/* Existing Return Requests & Credit Notes */}
+      {/* Existing Return Requests */}
       {order.returns.length > 0 && (
-        <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
-          <span className="type-label text-black/60 block">Return &amp; Refund History</span>
-          {order.returns.map((ret) => (
-            <div
-              key={ret.id}
-              className="border border-black/15 rounded-xl p-3 flex flex-wrap justify-between gap-2"
-            >
-              <span>
-                {ret.returnNumber ? `${ret.returnNumber} · ` : ""}
-                {ret.reason}
-              </span>
-              <span className="uppercase font-semibold">
-                {ret.status.replaceAll("_", " ")}
-                {ret.refundStatus && ret.refundStatus !== "not_applicable"
-                  ? ` · Refund: ${ret.refundStatus.replaceAll("_", " ")}`
-                  : ""}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+        <>
+          <ReturnHistoryList
+            returns={order.returns.map((ret) => ({
+              id: ret.id,
+              reason: ret.reason,
+              status: ret.status as "requested" | "approved" | "rejected" | "refunded_restocked",
+              refundAmountPaise: ret.refundAmountPaise,
+              createdAt: ret.createdAt,
+              updatedAt: ret.updatedAt,
+              adminNote: ret.adminNote,
+            }))}
+            expandable={true}
+          />
 
-      {order.creditNotes && order.creditNotes.length > 0 && (
-        <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
-          <span className="type-label text-black/60 block">GST Credit Notes</span>
-          {order.creditNotes.map((cn) => (
-            <div
-              key={cn.id}
-              className="border border-black/15 rounded-xl p-3 flex flex-wrap justify-between gap-2"
-            >
-              <span>
-                {cn.creditNoteNumber} · {cn.reason}
-              </span>
-              <span className="font-semibold">
-                {formatINR(Math.round(cn.amountPaise / 100))}
-              </span>
-            </div>
-          ))}
-        </div>
+          {/* Show first return's status and refund info */}
+          {order.returns[0] && (
+            <>
+              <ReturnStatusTimeline
+                status={order.returns[0].status as "requested" | "approved" | "rejected" | "refunded_restocked"}
+                createdAt={order.returns[0].createdAt}
+                updatedAt={order.returns[0].updatedAt}
+                adminNote={order.returns[0].adminNote}
+                refundAmountPaise={
+                  order.returns.find((r) => r.status === "refunded_restocked")
+                    ?.refundAmountPaise || order.returns[0].refundAmountPaise || 0
+                }
+              />
+
+              <RefundInformationCard
+                returnRequest={{
+                  id: order.returns[0].id,
+                  status: order.returns[0].status as "requested" | "approved" | "rejected" | "refunded_restocked",
+                  refundAmountPaise: order.returns[0].refundAmountPaise || order.totalPaise,
+                  createdAt: order.returns[0].createdAt,
+                  updatedAt: order.returns[0].updatedAt,
+                }}
+                orderTotalPaise={order.totalPaise}
+                orderDiscountPaise={order.discountPaise}
+              />
+            </>
+          )}
+        </>
       )}
 
       {/* Return Submission (when eligible) */}
-      {onSubmitReturn &&
-        onChangeReturnReason &&
-        ["delivered", "shipped", "invoiced"].includes(order.status) &&
+      {["delivered", "shipped", "invoiced"].includes(order.status) &&
         order.returns.length === 0 && (
-          <form
-            onSubmit={(e) => onSubmitReturn(e, order.orderNumber)}
-            className="border-t border-black/15 pt-4 space-y-2.5"
-          >
-            <label className="type-label block text-black/70">
-              Request 7-Day Return / Replacement
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={returnReason ?? ""}
-                onChange={(e) => onChangeReturnReason(e.target.value)}
-                placeholder="Reason (e.g. Size exchange needed, unused)"
-                className="flex-1 min-w-[220px] border border-black/30 rounded-full px-4 py-2 text-xs font-mono focus:outline-none focus:border-black"
-              />
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
-              >
-                Submit Return
-              </button>
+          <>
+            {/* Return Eligibility Info */}
+            <div className="border-t border-black/15 pt-4">
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-2">
+                <div className="text-[13px] font-semibold text-blue-900">
+                  Return eligible
+                </div>
+                <p className="text-[12px] text-blue-800">
+                  This order is eligible for a return. You have 7 days from delivery to
+                  request a return. Items must be unused and in original condition.
+                </p>
+              </div>
             </div>
-            {returnFeedback && (
-              <p className="text-xs font-mono text-black/75">{returnFeedback}</p>
-            )}
-          </form>
+
+            <ReturnRequestForm
+              order={order}
+              onSubmitSuccess={() => {
+                // Refresh page or update state to show new return request
+                window.location.reload();
+              }}
+              onSubmitError={(error) => {
+                console.error("Return submission error:", error);
+              }}
+            />
+          </>
         )}
     </div>
   );

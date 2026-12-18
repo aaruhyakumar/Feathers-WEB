@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { TransitionLink } from "@/components/TransitionLink";
+import { useMotionContext } from "@/providers/MotionProvider";
 import type {
   ProductReviewSummary,
   PublicProductReview,
@@ -116,44 +117,83 @@ export function ProductReviewsSection({
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const { acquireScrollLock } = useMotionContext();
 
   const onSummaryChangeRef = useRef(onSummaryChange);
-  onSummaryChangeRef.current = onSummaryChange;
+  useEffect(() => {
+    onSummaryChangeRef.current = onSummaryChange;
+  }, [onSummaryChange]);
 
-  const loadReviews = useCallback(async () => {
-    setLoading(true);
-    setFetchError(null);
-    try {
-      const qs = new URLSearchParams({ sort });
-      if (ratingFilter) {
-        qs.set("rating", String(ratingFilter));
+  const loadReviews = useCallback(
+    async (showLoader = true) => {
+      if (showLoader) setLoading(true);
+      setFetchError(null);
+      try {
+        const qs = new URLSearchParams({ sort });
+        if (ratingFilter) {
+          qs.set("rating", String(ratingFilter));
+        }
+        const res = await fetch(
+          `/api/products/${encodeURIComponent(productSlug)}/reviews?${qs.toString()}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          setFetchError(data?.error || "Could not load reviews.");
+          return;
+        }
+        const nextSummary = data.summary ?? EMPTY_SUMMARY;
+        setSummary(nextSummary);
+        onSummaryChangeRef.current?.(nextSummary);
+        setReviews(data.reviews ?? []);
+        setMyReview(data.myReview ?? null);
+        setIsAuthenticated(Boolean(data.isAuthenticated));
+        setViewerVerifiedPurchase(Boolean(data.viewerVerifiedPurchase));
+      } catch {
+        setFetchError("Unable to load customer reviews right now.");
+      } finally {
+        setLoading(false);
       }
-      const res = await fetch(
-        `/api/products/${encodeURIComponent(productSlug)}/reviews?${qs.toString()}`,
-        { cache: "no-store" }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        setFetchError(data?.error || "Could not load reviews.");
-        return;
-      }
-      const nextSummary = data.summary ?? EMPTY_SUMMARY;
-      setSummary(nextSummary);
-      onSummaryChangeRef.current?.(nextSummary);
-      setReviews(data.reviews ?? []);
-      setMyReview(data.myReview ?? null);
-      setIsAuthenticated(Boolean(data.isAuthenticated));
-      setViewerVerifiedPurchase(Boolean(data.viewerVerifiedPurchase));
-    } catch {
-      setFetchError("Unable to load customer reviews right now.");
-    } finally {
-      setLoading(false);
-    }
-  }, [productSlug, sort, ratingFilter]);
+    },
+    [productSlug, sort, ratingFilter]
+  );
 
   useEffect(() => {
-    void loadReviews();
-  }, [loadReviews]);
+    let active = true;
+    const qs = new URLSearchParams({ sort });
+    if (ratingFilter) {
+      qs.set("rating", String(ratingFilter));
+    }
+    fetch(
+      `/api/products/${encodeURIComponent(productSlug)}/reviews?${qs.toString()}`,
+      { cache: "no-store" }
+    )
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (!active) return;
+        if (!ok) {
+          setFetchError(data?.error || "Could not load reviews.");
+          return;
+        }
+        setFetchError(null);
+        const nextSummary = data.summary ?? EMPTY_SUMMARY;
+        setSummary(nextSummary);
+        onSummaryChangeRef.current?.(nextSummary);
+        setReviews(data.reviews ?? []);
+        setMyReview(data.myReview ?? null);
+        setIsAuthenticated(Boolean(data.isAuthenticated));
+        setViewerVerifiedPurchase(Boolean(data.viewerVerifiedPurchase));
+      })
+      .catch(() => {
+        if (active) setFetchError("Unable to load customer reviews right now.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [productSlug, sort, ratingFilter]);
 
   const openWriteForm = () => {
     setFormError(null);
@@ -323,125 +363,130 @@ export function ProductReviewsSection({
     }
   };
 
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const release = acquireScrollLock();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxImage(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      release();
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [lightboxImage, acquireScrollLock]);
+
+  const hasPublishedReviews = summary.totalReviews > 0;
+
   return (
     <section
       id="customer-reviews"
-      aria-label="Customer Reviews and Ratings"
-      className="pt-8 border-t border-black/10 space-y-6"
+      aria-label="Customer Reviews"
+      className="pt-8 border-t border-[#111C28]/10 space-y-5"
     >
       {/* Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block mb-1">
-            VERIFIED PLAYER FEEDBACK
-          </span>
-          <h2
-            className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-black"
-            style={{
-              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
-            }}
-          >
-            Customer Reviews
-          </h2>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <h2
+          className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#111C28]"
+          style={{
+            fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+          }}
+        >
+          Customer Reviews
+        </h2>
 
-        <div className="flex items-center gap-3">
-          {isAuthenticated ? (
-            <button
-              type="button"
-              onClick={openWriteForm}
-              className="h-10 px-4 rounded-xl bg-black text-white text-[12px] font-semibold tracking-[0.04em] hover:bg-black/85 transition-colors inline-flex items-center gap-1.5"
-            >
-              {myReview ? <Edit3 size={13} /> : <Star size={13} />}
-              <span>{myReview ? "Edit Your Review" : "Write a Review"}</span>
-            </button>
-          ) : (
-            <TransitionLink
-              href={`/account?next=${encodeURIComponent(`/products/${productSlug}`)}`}
-              className="h-10 px-4 rounded-xl border border-black text-black text-[12px] font-semibold tracking-[0.04em] hover:bg-black hover:text-white transition-colors inline-flex items-center gap-1.5"
-            >
-              <Star size={13} />
-              <span>Sign in to Write a Review</span>
-            </TransitionLink>
-          )}
-        </div>
-      </div>
-
-      {/* Rating Summary + Distribution Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 rounded-2xl border border-black/10 bg-[#FAFAFB] p-5 sm:p-6">
-        {/* Left: Average Rating or Honest Empty State */}
-        <div className="md:col-span-4 flex flex-col justify-center gap-2 md:border-r md:border-black/10 md:pr-6">
-          {summary.totalReviews > 0 && summary.averageRating !== null ? (
-            <>
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-[40px] leading-none font-bold tracking-[-0.03em] text-black tabular-nums">
-                  {summary.averageRating.toFixed(1)}
-                </span>
-                <span className="text-[13px] text-black/50 font-medium">
-                  / 5.0
-                </span>
-              </div>
-              <StarRow rating={summary.averageRating} size={16} />
-              <p className="text-[12px] text-black/60 pt-0.5">
-                Based on {summary.totalReviews} approved review
-                {summary.totalReviews === 1 ? "" : "s"} for {productName}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-[15px] font-semibold text-black">
-                Be the first to review this product.
-              </p>
-              <p className="text-[12px] text-black/55 leading-relaxed">
-                No approved reviews yet for {productName}. Share honest court
-                performance feedback after playing with it.
-              </p>
-            </>
-          )}
-        </div>
-
-        {/* Right: 5 -> 1 Star Distribution */}
-        <div className="md:col-span-8 flex flex-col justify-center gap-2">
-          {([5, 4, 3, 2, 1] as const).map((star) => {
-            const count = summary.distribution[star];
-            const pct =
-              summary.totalReviews > 0
-                ? Math.round((count / summary.totalReviews) * 100)
-                : 0;
-            const active = ratingFilter === star;
-            return (
+        {hasPublishedReviews && (
+          <div className="flex items-center gap-3">
+            {isAuthenticated ? (
               <button
-                key={star}
                 type="button"
-                disabled={count === 0 && !active}
-                onClick={() =>
-                  setRatingFilter((prev) => (prev === star ? null : star))
-                }
-                className={`w-full flex items-center gap-3 text-left rounded-lg px-2 py-1 transition-colors ${
-                  active
-                    ? "bg-black/5 ring-1 ring-black/20"
-                    : count > 0
-                    ? "hover:bg-black/[0.03]"
-                    : "opacity-45 cursor-default"
-                }`}
+                onClick={openWriteForm}
+                className="h-10 px-4 rounded-xl bg-[#162332] text-white text-[12.5px] font-semibold hover:bg-[#0B131C] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <span className="w-11 text-[12px] font-semibold text-black tabular-nums shrink-0">
-                  {star} ★
-                </span>
-                <div className="flex-1 h-2 rounded-full bg-black/10 overflow-hidden">
-                  <div
-                    className="h-full bg-black rounded-full transition-all duration-300"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <span className="w-12 text-right text-[11px] text-black/60 tabular-nums shrink-0">
-                  {count} ({pct}%)
-                </span>
+                {myReview ? <Edit3 size={13} /> : <Star size={13} />}
+                <span>{myReview ? "Edit your review" : "Write a Review"}</span>
               </button>
-            );
-          })}
-        </div>
+            ) : (
+              <TransitionLink
+                href={`/account?next=${encodeURIComponent(`/products/${productSlug}`)}`}
+                className="h-10 px-4 rounded-xl border border-[#111C28]/25 text-[#111C28] text-[12.5px] font-semibold hover:border-[#111C28] hover:bg-[#F7F8FA] transition-colors inline-flex items-center gap-1.5"
+              >
+                <Star size={13} />
+                <span>Write a Review</span>
+              </TransitionLink>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Rating Summary + Distribution Grid (Shown ONLY when genuine reviews exist) */}
+      {hasPublishedReviews && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-5 sm:p-6">
+          <div className="md:col-span-4 flex flex-col justify-center gap-2 md:border-r md:border-[#111C28]/10 md:pr-6">
+            {summary.averageRating !== null && (
+              <>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-[40px] leading-none font-bold tracking-[-0.03em] text-[#111C28] tabular-nums">
+                    {summary.averageRating.toFixed(1)}
+                  </span>
+                  <span className="text-[13px] text-[#475569] font-medium">
+                    / 5.0
+                  </span>
+                </div>
+                <StarRow rating={summary.averageRating} size={16} />
+                <p className="text-[12.5px] text-[#475569] pt-0.5">
+                  Based on {summary.totalReviews} verified review
+                  {summary.totalReviews === 1 ? "" : "s"}
+                </p>
+              </>
+            )}
+          </div>
+
+          <div className="md:col-span-8 flex flex-col justify-center gap-2">
+            {([5, 4, 3, 2, 1] as const).map((star) => {
+              const count = summary.distribution[star];
+              const pct =
+                summary.totalReviews > 0
+                  ? Math.round((count / summary.totalReviews) * 100)
+                  : 0;
+              const active = ratingFilter === star;
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  disabled={count === 0 && !active}
+                  onClick={() =>
+                    setRatingFilter((prev) => (prev === star ? null : star))
+                  }
+                  className={`w-full flex items-center gap-3 text-left rounded-lg px-2 py-1 transition-colors ${
+                    active
+                      ? "bg-[#162332]/8 ring-1 ring-[#162332]/25"
+                      : count > 0
+                      ? "hover:bg-[#111C28]/[0.04]"
+                      : "opacity-45 cursor-default"
+                  }`}
+                >
+                  <span className="w-11 text-[12px] font-semibold text-[#111C28] tabular-nums shrink-0">
+                    {star} ★
+                  </span>
+                  <div className="flex-1 h-2 rounded-full bg-[#111C28]/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[#162332] rounded-full transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="w-12 text-right text-[11px] text-[#475569] tabular-nums shrink-0">
+                    {count} ({pct}%)
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Submission Notice or Auth Status */}
       {formSuccess && (
@@ -661,94 +706,125 @@ export function ProductReviewsSection({
         </form>
       )}
 
-      {/* Sort & Star Filter Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setRatingFilter(null)}
-            className={`h-8 px-3 rounded-full text-[11px] font-semibold border transition-colors ${
-              ratingFilter === null
-                ? "bg-black text-white border-black"
-                : "bg-white text-black/70 border-black/15 hover:border-black"
-            }`}
-          >
-            All Ratings ({summary.totalReviews})
-          </button>
-          {([5, 4, 3, 2, 1] as const).map((star) => (
+      {/* Sort & Star Filter Controls (Only shown when genuine reviews exist) */}
+      {hasPublishedReviews && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              key={star}
               type="button"
-              onClick={() =>
-                setRatingFilter((prev) => (prev === star ? null : star))
-              }
-              className={`h-8 px-3 rounded-full text-[11px] font-semibold border transition-colors ${
-                ratingFilter === star
-                  ? "bg-black text-white border-black"
-                  : "bg-white text-black/70 border-black/15 hover:border-black"
+              onClick={() => setRatingFilter(null)}
+              className={`h-8 px-3 rounded-full text-[11.5px] font-medium border transition-colors ${
+                ratingFilter === null
+                  ? "bg-[#162332] text-white border-[#162332]"
+                  : "bg-white text-[#475569] border-[#111C28]/15 hover:border-[#111C28]"
               }`}
             >
-              {star} ★ ({summary.distribution[star]})
+              All ratings ({summary.totalReviews})
             </button>
-          ))}
-        </div>
+            {([5, 4, 3, 2, 1] as const).map((star) => (
+              <button
+                key={star}
+                type="button"
+                onClick={() =>
+                  setRatingFilter((prev) => (prev === star ? null : star))
+                }
+                className={`h-8 px-3 rounded-full text-[11.5px] font-medium border transition-colors ${
+                  ratingFilter === star
+                    ? "bg-[#162332] text-white border-[#162332]"
+                    : "bg-white text-[#475569] border-[#111C28]/15 hover:border-[#111C28]"
+                }`}
+              >
+                {star} ★ ({summary.distribution[star]})
+              </button>
+            ))}
+          </div>
 
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="review-sort-select"
-            className="text-[11px] font-semibold uppercase tracking-[0.08em] text-black/50"
-          >
-            Sort
-          </label>
-          <select
-            id="review-sort-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as ReviewSortOption)}
-            className="h-8 px-2.5 rounded-lg border border-black/15 bg-white text-[12px] font-medium text-black focus:outline-none focus:border-black"
-          >
-            <option value="recent">Most Recent</option>
-            <option value="highest">Highest Rated</option>
-            <option value="lowest">Lowest Rated</option>
-            <option value="helpful">Most Helpful</option>
-          </select>
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="review-sort-select"
+              className="text-[12px] font-medium text-[#475569]"
+            >
+              Sort by:
+            </label>
+            <select
+              id="review-sort-select"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ReviewSortOption)}
+              className="h-8 px-2.5 rounded-lg border border-[#111C28]/20 bg-white text-[12px] font-medium text-[#111C28] focus:outline-none focus:border-[#111C28]"
+            >
+              <option value="recent">Most recent</option>
+              <option value="highest">Highest rated</option>
+              <option value="lowest">Lowest rated</option>
+              <option value="helpful">Most helpful</option>
+            </select>
+          </div>
         </div>
-      </div>
+      )}
 
       {actionToast && (
-        <div className="rounded-lg border border-black/15 bg-[#FAFAFB] px-3.5 py-2 text-[12px] text-black flex items-center justify-between gap-2">
+        <div className="rounded-lg border border-[#111C28]/15 bg-[#F7F8FA] px-3.5 py-2 text-[12px] text-[#111C28] flex items-center justify-between gap-2">
           <span>{actionToast}</span>
           <button
             type="button"
             onClick={() => setActionToast(null)}
-            className="text-black/50 hover:text-black"
+            className="text-[#475569] hover:text-[#111C28]"
           >
             <X size={14} />
           </button>
         </div>
       )}
 
-      {/* Individual Reviews List */}
+      {/* Compact Empty State or Reviews List */}
       {loading ? (
-        <div className="py-8 text-[13px] text-black/50 flex items-center gap-2">
+        <div className="py-5 text-[13px] text-[#475569] flex items-center gap-2">
           <Loader2 size={15} className="animate-spin" />
-          <span>Loading player reviews...</span>
+          <span>Loading customer reviews...</span>
         </div>
       ) : fetchError ? (
-        <div className="py-6 text-[13px] text-red-700">{fetchError}</div>
+        <div className="py-4 text-[13px] text-red-700">{fetchError}</div>
+      ) : !hasPublishedReviews && !formOpen ? (
+        <div className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[15px] font-semibold text-[#111C28]">
+              No reviews yet
+            </p>
+            <p className="text-[13px] text-[#475569]">
+              Be the first to share your experience with this product.
+            </p>
+          </div>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={openWriteForm}
+              className="h-10 px-5 rounded-full bg-[#162332] hover:bg-[#0B131C] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer self-start sm:self-center"
+            >
+              {myReview ? <Edit3 size={13} /> : <Star size={13} />}
+              <span>{myReview ? "Edit your review" : "Write a Review"}</span>
+            </button>
+          ) : (
+            <TransitionLink
+              href={`/account?next=${encodeURIComponent(`/products/${productSlug}`)}`}
+              className="h-10 px-5 rounded-full border border-[#111C28]/25 bg-white hover:border-[#111C28] text-[#111C28] text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors self-start sm:self-center"
+            >
+              <Star size={13} />
+              <span>Write a Review</span>
+            </TransitionLink>
+          )}
+        </div>
       ) : reviews.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-black/15 p-6 text-center space-y-2">
-          <p className="text-[14px] font-semibold text-black">
+        <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 flex items-center justify-between gap-4">
+          <p className="text-[13.5px] font-medium text-[#111C28]">
             {ratingFilter
               ? `No ${ratingFilter}-star reviews yet.`
-              : "Be the first to review this product."}
+              : "No reviews match this filter."}
           </p>
           {ratingFilter && (
             <button
               type="button"
               onClick={() => setRatingFilter(null)}
-              className="text-[12px] font-semibold text-black underline underline-offset-4"
+              className="text-[12.5px] font-semibold text-[#111C28] underline underline-offset-4 cursor-pointer"
             >
-              Show all star ratings
+              Show all ratings
             </button>
           )}
         </div>

@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  GitCompareArrows,
   Heart,
   ImageOff,
   Loader2,
@@ -42,9 +43,11 @@ import {
   AssetBounds,
   AssetLoadStatus,
   computeRunwayCardFrame,
+  disposeRunwayAssetCache,
   getCachedAssetStatus,
   loadAndMeasureAsset,
 } from "@/components/runway/runwayAssets";
+import { DeviceRenderTier, getDeviceRenderTier } from "@/lib/perf";
 
 const ProductSpotlightModal = dynamic(
   () =>
@@ -99,6 +102,8 @@ export function CourtRunwaySection({
     cartCount,
     wishlistSlugs,
     toggleWishlist,
+    isCompared,
+    toggleCompare,
   } = useMotionContext();
 
   const [categoryId, setCategoryId] = useState<RunwayCategoryId>(defaultCategory);
@@ -196,6 +201,8 @@ export function CourtRunwaySection({
   const [isPlaying, setIsPlaying] = useState(true);
   const [isStageHovered, setIsStageHovered] = useState(false);
   const [isInView, setIsInView] = useState(false);
+  const [isNearView, setIsNearView] = useState(false);
+  const [renderTier, setRenderTier] = useState<DeviceRenderTier>("high");
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
     width: 760,
     height: 580,
@@ -222,14 +229,26 @@ export function CourtRunwaySection({
     targetY: 0,
   });
 
-  // Drag state
+  // Drag state with directional intent lock so vertical page scroll never conflicts with 3D swipe
   const dragRef = useRef<{
     active: boolean;
     startX: number;
+    startY: number;
     startPos: number;
     lastX: number;
     moved: boolean;
-  }>({ active: false, startX: 0, startPos: 0, lastX: 0, moved: false });
+    pointerType: string;
+    axisLock: "none" | "x" | "y";
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    startPos: 0,
+    lastX: 0,
+    moved: false,
+    pointerType: "mouse",
+    axisLock: "none",
+  });
   const [isDraggingUI, setIsDraggingUI] = useState(false);
 
   // Selected variants per product slug
@@ -266,6 +285,12 @@ export function CourtRunwaySection({
   }, []);
 
   useEffect(() => {
+    const tier = getDeviceRenderTier(reducedMotion, lowPerf);
+    const raf = requestAnimationFrame(() => setRenderTier(tier));
+    return () => cancelAnimationFrame(raf);
+  }, [reducedMotion, lowPerf]);
+
+  useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -273,6 +298,8 @@ export function CourtRunwaySection({
       if (addResetTimerRef.current !== null) {
         window.clearTimeout(addResetTimerRef.current);
       }
+      cardRefs.current = [];
+      disposeRunwayAssetCache();
     };
   }, []);
 
@@ -313,6 +340,7 @@ export function CourtRunwaySection({
   );
 
   useEffect(() => {
+    if (!isNearView) return;
     let cancelled = false;
     const urls = activeCategoryUrlsKey ? activeCategoryUrlsKey.split("|") : [];
 
@@ -336,13 +364,26 @@ export function CourtRunwaySection({
     return () => {
       cancelled = true;
     };
-  }, [activeCategoryUrlsKey]);
+  }, [activeCategoryUrlsKey, isNearView]);
 
-  // Synchronous category switch: clear stale modals/timers & lock single source of truth to slot 0
+  // Synchronous category switch: clear stale modals/timers/unused asset caches & lock source of truth to slot 0
   const handleSelectCategory = useCallback(
     (nextCat: RunwayCategoryId) => {
       if (nextCat === categoryId) return;
       const nextItems = getRunwayItems(nextCat);
+      const keepUrls = new Set(
+        nextItems
+          .map((it) => resolveRunwayImage(it.product, 0).front || it.displayImage)
+          .filter(Boolean)
+      );
+      disposeRunwayAssetCache(keepUrls);
+      setAssetStateByUrl((prev) => {
+        const next: typeof prev = {};
+        for (const u of keepUrls) {
+          if (prev[u]) next[u] = prev[u];
+        }
+        return next;
+      });
       const firstSlug = nextItems[0]?.product.slug ?? "";
       targetPosRef.current = 0;
       currentPosRef.current = 0;
@@ -398,17 +439,41 @@ export function CourtRunwaySection({
     [clearAddFeedback]
   );
 
-  // Track viewport visibility so off-screen 3D sections stay idle cleanly
+  // Track both near-viewport hydration (deferring 3D assets until scrolled near) and strict viewport playback
   useEffect(() => {
     const section = sectionRef.current;
     if (!section || typeof IntersectionObserver === "undefined") {
       inViewRef.current = true;
-      return;
+      const raf = requestAnimationFrame(() => {
+        setIsNearView(true);
+        setIsInView(true);
+      });
+      return () => cancelAnimationFrame(raf);
     }
-    // Synchronize initial visibility synchronously on mount so immediate clicks before IO callback never stall
+
     const rect = section.getBoundingClientRect();
+    const initialNear =
+      window.location.hash === `#${id}` ||
+      (rect.top < window.innerHeight + 650 && rect.bottom > -650);
     const initialVisible = rect.top < window.innerHeight + 220 && rect.bottom > -220;
     inViewRef.current = initialVisible;
+    if (initialNear || initialVisible) {
+      requestAnimationFrame(() => {
+        if (initialNear) setIsNearView(true);
+        if (initialVisible) setIsInView(true);
+      });
+    }
+
+    const nearIo = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setIsNearView(true);
+          nearIo.disconnect();
+        }
+      },
+      { rootMargin: "650px 0px" }
+    );
+    nearIo.observe(section);
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -416,14 +481,18 @@ export function CourtRunwaySection({
         inViewRef.current = visible;
         setIsInView(visible);
         if (visible) {
+          setIsNearView(true);
           wakeAnimRef.current?.();
         }
       },
       { rootMargin: "220px 0px" }
     );
     io.observe(section);
-    return () => io.disconnect();
-  }, []);
+    return () => {
+      nearIo.disconnect();
+      io.disconnect();
+    };
+  }, [id]);
 
   // Measure live stage dimensions (width + height) on mount and resize
   useEffect(() => {
@@ -487,6 +556,9 @@ export function CourtRunwaySection({
   useLayoutEffect(() => {
     itemsRef.current = items;
     cardRefs.current.length = items.length;
+    if (!isNearView || renderTier === "static") {
+      return;
+    }
 
     let rafId = 0;
     let running = false;
@@ -518,14 +590,30 @@ export function CourtRunwaySection({
         velocityRef.current = (velocityRef.current + force) * damping;
         currentPosRef.current += velocityRef.current * dt;
 
-        const tiltStep = 1 - Math.pow(0.88, dt);
-        pointerTiltRef.current.x +=
-          (pointerTiltRef.current.targetX - pointerTiltRef.current.x) * tiltStep;
-        pointerTiltRef.current.y +=
-          (pointerTiltRef.current.targetY - pointerTiltRef.current.y) * tiltStep;
+        if (renderTier === "high") {
+          const tiltStep = 1 - Math.pow(0.88, dt);
+          pointerTiltRef.current.x +=
+            (pointerTiltRef.current.targetX - pointerTiltRef.current.x) * tiltStep;
+          pointerTiltRef.current.y +=
+            (pointerTiltRef.current.targetY - pointerTiltRef.current.y) * tiltStep;
+        } else {
+          pointerTiltRef.current.x = 0;
+          pointerTiltRef.current.y = 0;
+        }
       }
 
       const maxBackLift = Math.min(16, Math.max(6, (stageHeight - 400) * 0.08));
+
+      const posDiff = Math.abs(targetPosRef.current - currentPosRef.current);
+      const tiltDiff =
+        renderTier === "high"
+          ? Math.abs(pointerTiltRef.current.targetX - pointerTiltRef.current.x) +
+            Math.abs(pointerTiltRef.current.targetY - pointerTiltRef.current.y)
+          : 0;
+      const settled =
+        reducedMotion ||
+        !inViewRef.current ||
+        (posDiff < 0.0006 && Math.abs(velocityRef.current) < 0.0006 && tiltDiff < 0.002);
 
       for (let i = 0; i < count; i++) {
         const el = cardRefs.current[i];
@@ -544,26 +632,21 @@ export function CourtRunwaySection({
         const scale = 0.50 + 0.54 * depthNorm;
         const opacity = 0.22 + 0.78 * Math.pow(depthNorm, 1.3);
         const yOffset = (1 - depthNorm) * -maxBackLift;
-        const rotateY = -Math.sin(angle) * 20 + (depthNorm > 0.88 ? pointerTiltRef.current.x * 7 : 0);
-        const rotateX = depthNorm > 0.88 ? -pointerTiltRef.current.y * 5 : 0;
+        const rotateY =
+          -Math.sin(angle) * 20 +
+          (renderTier === "high" && depthNorm > 0.88 ? pointerTiltRef.current.x * 7 : 0);
+        const rotateX =
+          renderTier === "high" && depthNorm > 0.88 ? -pointerTiltRef.current.y * 5 : 0;
         const blurPx =
-          reducedMotion || lowPerf || isCompact ? 0 : Math.max(0, (1 - depthNorm) * 4.2);
+          renderTier !== "high" || isCompact ? 0 : Math.max(0, (1 - depthNorm) * 4.2);
         const zIndex = Math.round(depthNorm * 40);
 
         el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${yOffset.toFixed(2)}px), ${(cosZ * 165).toFixed(1)}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateX(${rotateX.toFixed(2)}deg)`;
         el.style.opacity = opacity.toFixed(3);
         el.style.filter = blurPx > 0.25 ? `blur(${blurPx.toFixed(2)}px)` : "none";
         el.style.zIndex = String(zIndex);
+        el.style.willChange = settled ? "auto" : "transform, opacity";
       }
-
-      const posDiff = Math.abs(targetPosRef.current - currentPosRef.current);
-      const tiltDiff =
-        Math.abs(pointerTiltRef.current.targetX - pointerTiltRef.current.x) +
-        Math.abs(pointerTiltRef.current.targetY - pointerTiltRef.current.y);
-      const settled =
-        reducedMotion ||
-        !inViewRef.current ||
-        (posDiff < 0.0006 && Math.abs(velocityRef.current) < 0.0006 && tiltDiff < 0.002);
 
       if (!settled && document.visibilityState === "visible") {
         rafId = window.requestAnimationFrame(applyTransforms);
@@ -573,7 +656,7 @@ export function CourtRunwaySection({
     };
 
     const wake = () => {
-      if (!running) {
+      if (!running && document.visibilityState === "visible") {
         running = true;
         lastTime = performance.now();
         rafId = window.requestAnimationFrame(applyTransforms);
@@ -595,7 +678,7 @@ export function CourtRunwaySection({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [items, categoryId, stageSize.width, stageSize.height, reducedMotion, lowPerf]);
+  }, [items, categoryId, stageSize.width, stageSize.height, reducedMotion, lowPerf, isNearView, renderTier]);
 
   // Sync ref when activeIndex updates cleanly outside rAF
   useLayoutEffect(() => {
@@ -608,17 +691,22 @@ export function CourtRunwaySection({
     dragRef.current = {
       active: true,
       startX: e.clientX,
+      startY: e.clientY,
       startPos: targetPosRef.current,
       lastX: e.clientX,
       moved: false,
+      pointerType: e.pointerType || "mouse",
+      axisLock: e.pointerType === "mouse" ? "x" : "none",
     };
-    setIsDraggingUI(true);
+    if (e.pointerType === "mouse") {
+      setIsDraggingUI(true);
+    }
     wakeAnimRef.current?.();
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current;
-    if (stage && !reducedMotion) {
+    if (stage && !reducedMotion && e.pointerType === "mouse") {
       const rect = stage.getBoundingClientRect();
       const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
       const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
@@ -629,6 +717,27 @@ export function CourtRunwaySection({
 
     if (!dragRef.current.active) return;
     const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+
+    if (dragRef.current.axisLock === "none") {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        // User is scrolling vertically on touch: yield immediately to native page scroll
+        dragRef.current.active = false;
+        dragRef.current.axisLock = "y";
+        setIsDraggingUI(false);
+        targetPosRef.current = Math.round(dragRef.current.startPos);
+        wakeAnimRef.current?.();
+        return;
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+        dragRef.current.axisLock = "x";
+        setIsDraggingUI(true);
+      } else {
+        return;
+      }
+    }
+
+    if (dragRef.current.axisLock === "y") return;
     if (Math.abs(dx) > 6) {
       dragRef.current.moved = true;
     }
@@ -743,8 +852,8 @@ export function CourtRunwaySection({
       id={id}
       data-theme={theme}
       className={`relative w-full overflow-hidden scroll-mt-24 section-band ${isDark
-        ? "bg-[#1B1F24] text-white"
-        : "bg-white text-black border-t border-black/10"
+        ? "bg-[var(--brand-dark-bg)] text-white"
+        : "bg-[var(--brand-surface-white)] text-[var(--brand-ink)] border-t border-[var(--brand-border-light)]"
         }`}
     >
       {/* Clean studio lighting on matte graphite (or subtle light background grid for light bands) */}
@@ -774,7 +883,7 @@ export function CourtRunwaySection({
             <div className="max-w-2xl">
               {eyebrow && (
                 <span
-                  className={`text-[11px] font-semibold uppercase tracking-[0.18em] block mb-2.5 ${isDark ? "text-white/60" : "text-black/55"
+                  className={`section-eyebrow block mb-2 ${isDark ? "!text-[var(--brand-dark-text-subtle)]" : ""
                     }`}
                 >
                   {eyebrow}
@@ -783,10 +892,10 @@ export function CourtRunwaySection({
               <SplitBlurText
                 text={title}
                 as="h2"
-                className={`type-heading ${isDark ? "text-white" : "text-black"}`}
+                className={`section-title ${isDark ? "text-white" : "text-[var(--brand-ink)]"}`}
               />
               <p
-                className={`type-body mt-3 max-w-xl ${isDark ? "text-[#CBD5E1]" : "text-black/70"
+                className={`section-subtitle mt-3 max-w-xl ${isDark ? "!text-[var(--brand-dark-text-muted)]" : ""
                   }`}
               >
                 {description}
@@ -954,121 +1063,145 @@ export function CourtRunwaySection({
                 </span>
               </div>
 
-              {/* 3D Ring Cards (mounted synchronously with category so useLayoutEffect always applies exact 3D transforms) */}
-              <div
-                key={categoryId}
-                className="absolute inset-0"
-                style={{ transformStyle: "preserve-3d" }}
-              >
-                {items.map((item, idx) => {
-                  const isCenter = idx === activeIndex;
-                  const cIdx = colourBySlug[item.product.slug] ?? 0;
-                  const imgSrc =
-                    resolveRunwayImage(item.product, cIdx).front ||
-                    item.displayImage;
-                  const cached = getCachedAssetStatus(imgSrc);
-                  const tracked = assetStateByUrl[imgSrc];
-                  const assetStatus =
-                    !imgSrc
-                      ? "error"
-                      : cached.status !== "loading"
-                        ? cached.status
-                        : tracked?.status ?? "loading";
-                  const assetBounds = cached.bounds ?? tracked?.bounds ?? null;
-                  const frame = computeRunwayCardFrame({
-                    stageWidth: stageSize.width,
-                    stageHeight: stageSize.height,
-                    categoryId,
-                    productCategory: item.product.category,
-                    bounds: assetBounds,
-                  });
-                  const isRacket = item.product.category === "racquets";
+              {/* 3D Ring Cards (deferred until near viewport; falls back cleanly to centered active card in static tier) */}
+              {isNearView ? (
+                <div
+                  key={categoryId}
+                  className="absolute inset-0"
+                  style={renderTier === "static" ? undefined : { transformStyle: "preserve-3d" }}
+                >
+                  {items.map((item, idx) => {
+                    const isCenter = idx === activeIndex;
+                    if (renderTier === "static" && !isCenter) return null;
 
-                  return (
-                    <button
-                      key={`${categoryId}:${item.product.slug}`}
-                      ref={(el) => {
-                        cardRefs.current[idx] = el;
-                      }}
-                      type="button"
-                      onClick={() => openSpotlightFor(idx)}
-                      data-cursor={isCenter ? "view" : "drag"}
-                      data-product-slug={item.product.slug}
-                      aria-label={
-                        isCenter
-                          ? `View Product: ${item.product.name}`
-                          : `Focus ${item.product.name}`
-                      }
-                      className="absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
-                      style={{
-                        width: `${frame.boxWidth}px`,
-                        height: `${frame.boxHeight}px`,
-                        transformStyle: "preserve-3d",
-                        willChange: "transform, opacity, filter",
-                      }}
-                    >
-                      {assetStatus === "error" || !imgSrc ? (
-                        <div
-                          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center gap-2 p-4 text-center ${isDark
-                            ? "border-white/15 bg-[#262C35]/90 text-white/80"
-                            : "border-black/15 bg-white/95 text-black/80"
-                            }`}
-                        >
-                          <ImageOff size={22} className="opacity-60" />
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
-                            {item.product.brand}
-                          </span>
-                          <span className="text-xs font-medium leading-snug line-clamp-2">
-                            {item.product.name}
-                          </span>
-                        </div>
-                      ) : (
-                        <div
-                          className="relative w-full h-full flex items-center justify-center"
-                          style={{
-                            transform: `translate(${frame.offsetXPercent}%, ${frame.offsetYPercent}%)`,
-                          }}
-                        >
-                          {assetStatus === "loading" && (
-                            <div
-                              aria-label="Loading model"
-                              className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                            >
-                              <Loader2
-                                size={22}
-                                className={`animate-spin ${isDark ? "text-white/55" : "text-black/45"
-                                  }`}
-                              />
-                            </div>
-                          )}
-                          <Image
-                            key={`${item.product.slug}:${imgSrc}`}
-                            src={imgSrc}
-                            alt={`${item.product.brand} ${item.product.name} — ${item.product.specs.weight} ${item.product.specs.balance}`}
-                            width={isRacket ? 520 : 440}
-                            height={isRacket ? 680 : 440}
-                            sizes={`${Math.max(180, frame.boxWidth)}px`}
-                            quality={85}
-                            draggable={false}
-                            loading="eager"
-                            onError={() => {
-                              setAssetStateByUrl((prev) => ({
-                                ...prev,
-                                [imgSrc]: { status: "error", bounds: null },
-                              }));
-                            }}
-                            className={`max-h-full max-w-full w-auto h-auto object-contain pointer-events-none transition-opacity duration-200 ${assetStatus === "loading" ? "opacity-0" : "opacity-100"
-                              } ${isDark
-                                ? "drop-shadow-[0_26px_32px_rgba(0,0,0,0.75)]"
-                                : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
+                    const count = Math.max(1, items.length);
+                    let ringDist = Math.abs(idx - activeIndex);
+                    if (ringDist > count / 2) ringDist = count - ringDist;
+                    const isImmediateNeighbor = ringDist <= 1;
+
+                    const cIdx = colourBySlug[item.product.slug] ?? 0;
+                    const imgSrc =
+                      resolveRunwayImage(item.product, cIdx).front ||
+                      item.displayImage;
+                    const cached = getCachedAssetStatus(imgSrc);
+                    const tracked = assetStateByUrl[imgSrc];
+                    const assetStatus =
+                      !imgSrc
+                        ? "error"
+                        : cached.status !== "loading"
+                          ? cached.status
+                          : tracked?.status ?? "loading";
+                    const assetBounds = cached.bounds ?? tracked?.bounds ?? null;
+                    const frame = computeRunwayCardFrame({
+                      stageWidth: stageSize.width,
+                      stageHeight: stageSize.height,
+                      categoryId,
+                      productCategory: item.product.category,
+                      bounds: assetBounds,
+                    });
+                    const isRacket = item.product.category === "racquets";
+
+                    return (
+                      <button
+                        key={`${categoryId}:${item.product.slug}`}
+                        ref={(el) => {
+                          cardRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        onClick={() => openSpotlightFor(idx)}
+                        data-cursor={isCenter ? "view" : "drag"}
+                        data-product-slug={item.product.slug}
+                        aria-label={
+                          isCenter
+                            ? `View Product: ${item.product.name}`
+                            : `Focus ${item.product.name}`
+                        }
+                        className="absolute left-1/2 top-1/2 flex flex-col items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
+                        style={{
+                          width: `${frame.boxWidth}px`,
+                          height: `${frame.boxHeight}px`,
+                          ...(renderTier === "static"
+                            ? { transform: "translate(-50%, -50%)", zIndex: 20 }
+                            : { transformStyle: "preserve-3d" }),
+                        }}
+                      >
+                        {assetStatus === "error" || !imgSrc ? (
+                          <div
+                            className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center gap-2 p-4 text-center ${isDark
+                              ? "border-white/15 bg-[#262C35]/90 text-white/80"
+                              : "border-black/15 bg-white/95 text-black/80"
                               }`}
-                          />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                          >
+                            <ImageOff size={22} className="opacity-60" />
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
+                              {item.product.brand}
+                            </span>
+                            <span className="text-xs font-medium leading-snug line-clamp-2">
+                              {item.product.name}
+                            </span>
+                          </div>
+                        ) : (
+                          <div
+                            className="relative w-full h-full flex items-center justify-center"
+                            style={{
+                              transform: `translate(${frame.offsetXPercent}%, ${frame.offsetYPercent}%)`,
+                            }}
+                          >
+                            {assetStatus === "loading" && (
+                              <div
+                                aria-label="Loading model"
+                                className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                              >
+                                <Loader2
+                                  size={22}
+                                  className={`animate-spin ${isDark ? "text-white/55" : "text-black/45"
+                                    }`}
+                                />
+                              </div>
+                            )}
+                            <Image
+                              key={`${item.product.slug}:${imgSrc}`}
+                              src={imgSrc}
+                              alt={`${item.product.brand} ${item.product.name} — ${item.product.specs.weight} ${item.product.specs.balance}`}
+                              width={isRacket ? 520 : 440}
+                              height={isRacket ? 680 : 440}
+                              sizes={`${Math.max(180, frame.boxWidth)}px`}
+                              quality={85}
+                              draggable={false}
+                              loading={isImmediateNeighbor ? "eager" : "lazy"}
+                              onError={() => {
+                                setAssetStateByUrl((prev) => ({
+                                  ...prev,
+                                  [imgSrc]: { status: "error", bounds: null },
+                                }));
+                              }}
+                              className={`max-h-full max-w-full w-auto h-auto object-contain pointer-events-none transition-opacity duration-200 ${assetStatus === "loading" ? "opacity-0" : "opacity-100"
+                                } ${renderTier === "static"
+                                  ? ""
+                                  : isDark
+                                    ? "drop-shadow-[0_26px_32px_rgba(0,0,0,0.75)]"
+                                    : "drop-shadow-[0_22px_26px_rgba(0,0,0,0.22)]"
+                                }`}
+                            />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                >
+                  <div
+                    className={`w-48 h-64 rounded-3xl border ${isDark
+                      ? "border-white/8 bg-white/[0.02]"
+                      : "border-black/8 bg-black/[0.02]"
+                      }`}
+                  />
+                </div>
+              )}
 
               {/* Bottom Ring Controls: Prev/Next + Play/Pause + Position Selector */}
               <div className="absolute bottom-5 left-5 right-5 z-40 flex items-center justify-between gap-4">
@@ -1078,7 +1211,7 @@ export function CourtRunwaySection({
                     data-ring-control
                     onClick={() => stepRing(-1)}
                     aria-label="Previous racket"
-                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
+                    className={`w-11 h-11 lg:w-10 lg:h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
                       ? "border-white/20 bg-[#181C21]/85 text-white hover:bg-white hover:text-[#111C28]"
                       : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
                       }`}
@@ -1090,7 +1223,7 @@ export function CourtRunwaySection({
                     data-ring-control
                     onClick={() => stepRing(1)}
                     aria-label="Next racket"
-                    className={`w-10 h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
+                    className={`w-11 h-11 lg:w-10 lg:h-10 rounded-full border transition-colors flex items-center justify-center backdrop-blur-sm ${isDark
                       ? "border-white/20 bg-[#181C21]/85 text-white hover:bg-white hover:text-[#111C28]"
                       : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
                       }`}
@@ -1102,7 +1235,7 @@ export function CourtRunwaySection({
                     data-ring-control
                     onClick={() => setIsPlaying((p) => !p)}
                     aria-label={isPlaying ? "Pause rotation" : "Auto-rotate showcase"}
-                    className={`h-10 px-3.5 rounded-full border transition-colors inline-flex items-center gap-1.5 text-xs font-medium backdrop-blur-sm ${isDark
+                    className={`h-11 lg:h-10 px-3.5 rounded-full border transition-colors inline-flex items-center gap-1.5 text-xs font-medium backdrop-blur-sm ${isDark
                       ? "border-white/20 bg-[#181C21]/85 text-white/90 hover:bg-white hover:text-[#111C28]"
                       : "border-black/25 bg-white/95 text-black hover:bg-black hover:text-white"
                       }`}
@@ -1119,7 +1252,7 @@ export function CourtRunwaySection({
                   type="button"
                   data-ring-control
                   onClick={() => openSpotlightFor(activeIndex)}
-                  aria-label={`Inspect ${activeProduct.name} in 3D`}
+                  aria-label={`Quick 3D View for ${activeProduct.name}`}
                   className={`hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-full border text-xs font-semibold uppercase tracking-[0.1em] backdrop-blur-sm transition-colors ${isDark
                     ? "bg-[#181C21]/90 border-white/20 text-white hover:bg-white hover:text-[#111C28]"
                     : "bg-white/95 border-black/20 text-black hover:bg-[#162332] hover:text-white"
@@ -1129,11 +1262,11 @@ export function CourtRunwaySection({
                   <span>Quick 3D View</span>
                 </button>
 
-                {/* Position Dots */}
+                {/* Position Dots (WCAG >= 24x24px touch target) */}
                 <div
                   role="tablist"
                   aria-label="Showcase products"
-                  className={`flex items-center gap-1.5 sm:gap-2 border rounded-full px-3.5 py-2.5 backdrop-blur-sm ${isDark
+                  className={`flex items-center gap-0.5 border rounded-full px-2 py-0.5 backdrop-blur-sm ${isDark
                     ? "bg-[#181C21]/85 border-white/15"
                     : "bg-white/95 border-black/15"
                     }`}
@@ -1149,15 +1282,19 @@ export function CourtRunwaySection({
                         aria-selected={active}
                         aria-label={`Select ${item.product.name}`}
                         onClick={() => goToSlot(idx)}
-                        className={`h-1.5 rounded-full transition-all duration-300 ${active
-                          ? isDark
-                            ? "w-7 bg-white"
-                            : "w-7 bg-[#162332]"
-                          : isDark
-                            ? "w-2 bg-white/30 hover:bg-white/60"
-                            : "w-2 bg-black/25 hover:bg-black/60"
-                          }`}
-                      />
+                        className="min-w-[26px] min-h-[28px] px-1.5 py-2 flex items-center justify-center cursor-pointer"
+                      >
+                        <span
+                          className={`h-1.5 rounded-full transition-all duration-300 block ${active
+                            ? isDark
+                              ? "w-6 sm:w-7 bg-white"
+                              : "w-6 sm:w-7 bg-[#162332]"
+                            : isDark
+                              ? "w-2 bg-white/30 hover:bg-white/60"
+                              : "w-2 bg-black/25 hover:bg-black/60"
+                            }`}
+                        />
+                      </button>
                     );
                   })}
                 </div>
@@ -1199,7 +1336,7 @@ export function CourtRunwaySection({
                       ? `Remove ${activeProduct.name} from wishlist`
                       : `Save ${activeProduct.name} to wishlist`
                   }
-                  className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${wishlistSlugs.includes(activeProduct.slug)
+                  className={`w-11 h-11 lg:w-8 lg:h-8 rounded-full border flex items-center justify-center transition-colors ${wishlistSlugs.includes(activeProduct.slug)
                     ? isDark
                       ? "bg-white text-[#111C28] border-white"
                       : "bg-[#162332] text-white border-[#162332]"
@@ -1245,7 +1382,7 @@ export function CourtRunwaySection({
                         height={160}
                         sizes="80px"
                         quality={82}
-                        loading="eager"
+                        loading={isNearView ? "eager" : "lazy"}
                         onError={() =>
                           setFailedThumbKeys((prev) => ({
                             ...prev,
@@ -1259,27 +1396,27 @@ export function CourtRunwaySection({
                 </div>
                 <div className="min-w-0">
                   <span
-                    className={`text-[11px] font-semibold uppercase tracking-[0.14em] block ${isDark ? "text-white/60" : "text-black/55"
+                    className={`text-[11px] font-semibold uppercase tracking-[0.08em] block ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                       }`}
                   >
                     {activeProduct.brand}
                   </span>
                   <h3
-                    className={`font-semibold text-lg sm:text-xl leading-snug mt-0.5 line-clamp-2 ${isDark ? "text-white" : "text-black"
+                    className={`card-title mt-0.5 line-clamp-2 ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                       }`}
                   >
                     {activeProduct.name}
                   </h3>
                   <div className="flex items-baseline gap-2 mt-1">
                     <span
-                      className={`text-base sm:text-lg font-bold tabular-nums ${isDark ? "text-white" : "text-black"
+                      className={`text-base sm:text-lg font-bold tabular-nums ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                         }`}
                     >
                       {formatINR(activeProduct.price)}
                     </span>
                     {activeProduct.compareAtPrice && (
                       <span
-                        className={`text-xs line-through tabular-nums ${isDark ? "text-white/45" : "text-black/45"
+                        className={`text-xs line-through tabular-nums ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                           }`}
                       >
                         {formatINR(activeProduct.compareAtPrice)}
@@ -1298,13 +1435,13 @@ export function CourtRunwaySection({
               >
                 <div className="min-w-0">
                   <span
-                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                    className={`text-[11px] font-medium block ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                       }`}
                   >
                     {categoryId === "rackets" ? "Weight" : "Spec"}
                   </span>
                   <span
-                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                       }`}
                   >
                     {activeProduct.specs.weight}
@@ -1312,13 +1449,13 @@ export function CourtRunwaySection({
                 </div>
                 <div className="min-w-0">
                   <span
-                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                    className={`text-[11px] font-medium block ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                       }`}
                   >
                     {categoryId === "rackets" ? "Balance" : "Profile"}
                   </span>
                   <span
-                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                       }`}
                   >
                     {activeProduct.specs.balance}
@@ -1326,13 +1463,13 @@ export function CourtRunwaySection({
                 </div>
                 <div className="min-w-0">
                   <span
-                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                    className={`text-[11px] font-medium block ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                       }`}
                   >
                     {categoryId === "rackets" ? "Flex" : "Construction"}
                   </span>
                   <span
-                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                       }`}
                   >
                     {activeProduct.specs.flex}
@@ -1340,13 +1477,13 @@ export function CourtRunwaySection({
                 </div>
                 <div className="min-w-0">
                   <span
-                    className={`text-[10px] font-medium uppercase tracking-[0.08em] block ${isDark ? "text-white/50" : "text-black/50"
+                    className={`text-[11px] font-medium block ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                       }`}
                   >
                     Player Level
                   </span>
                   <span
-                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-black"
+                    className={`text-[13px] font-medium mt-0.5 truncate block ${isDark ? "text-white" : "text-[var(--brand-ink)]"
                       }`}
                   >
                     {activeProduct.specs.level}
@@ -1359,7 +1496,7 @@ export function CourtRunwaySection({
                 {activeProduct.colours.length > 0 && (
                   <div>
                     <span
-                      className={`font-mono text-[10px] uppercase tracking-[0.14em] block mb-1.5 ${isDark ? "text-white/55" : "text-black/60"
+                      className={`text-[11px] font-medium block mb-1.5 ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                         }`}
                     >
                       Colour ·{" "}
@@ -1404,7 +1541,7 @@ export function CourtRunwaySection({
                 {activeProduct.sizes.length > 0 && (
                   <div>
                     <span
-                      className={`font-mono text-[10px] uppercase tracking-[0.14em] block mb-1.5 ${isDark ? "text-white/55" : "text-black/60"
+                      className={`text-[11px] font-medium block mb-1.5 ${isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"
                         }`}
                     >
                       {categoryId === "rackets"
@@ -1428,17 +1565,17 @@ export function CourtRunwaySection({
                                 [activeProduct.slug]: s.label,
                               }));
                             }}
-                            className={`px-3 py-1 rounded-full border font-mono text-xs transition-colors ${!s.inStock
+                            className={`px-3 py-1 rounded-full border text-xs tabular-nums transition-colors ${!s.inStock
                               ? isDark
                                 ? "border-white/10 text-white/30 line-through cursor-not-allowed"
                                 : "border-black/15 text-black/30 line-through cursor-not-allowed"
                               : selected
                                 ? isDark
-                                  ? "border-white bg-white text-[#111C28] font-semibold"
-                                  : "border-black bg-black text-white font-semibold"
+                                  ? "border-white bg-white text-[var(--brand-ink)] font-semibold"
+                                  : "border-[var(--brand-ink-strong)] bg-[var(--brand-ink-strong)] text-white font-semibold"
                                 : isDark
                                   ? "border-white/25 text-white/85 hover:border-white"
-                                  : "border-black/25 text-black/85 hover:border-black"
+                                  : "border-black/25 text-[var(--brand-ink)] hover:border-black"
                               }`}
                           >
                             {s.label}
@@ -1455,9 +1592,9 @@ export function CourtRunwaySection({
                 <button
                   type="button"
                   onClick={() => setMobileSheetOpen(true)}
-                  className={`w-full py-2.5 px-4 rounded-2xl border flex items-center justify-between text-xs font-mono uppercase tracking-[0.12em] ${isDark
+                  className={`w-full min-h-[44px] py-2.5 px-4 rounded-2xl border flex items-center justify-between text-xs font-medium ${isDark
                     ? "border-white/20 bg-white/[0.04] text-white"
-                    : "border-black/25 bg-[#F8F9FB] text-black"
+                    : "border-black/25 bg-[#F8F9FB] text-[var(--brand-ink)]"
                     }`}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -1467,14 +1604,14 @@ export function CourtRunwaySection({
                       {activeSizeObj?.label}
                     </span>
                   </span>
-                  <span className={isDark ? "text-white/60" : "text-black/60"}>
+                  <span className={isDark ? "text-[var(--brand-dark-text-subtle)]" : "text-[var(--brand-ink-muted)]"}>
                     Change
                   </span>
                 </button>
               </div>
 
               {detailError && (
-                <p className="font-mono text-xs text-red-500">{detailError}</p>
+                <p className="text-xs font-medium text-red-400">{detailError}</p>
               )}
             </div>
 
@@ -1487,9 +1624,9 @@ export function CourtRunwaySection({
                 type="button"
                 disabled={!isActiveAvailable || detailAddStatus === "adding"}
                 onClick={handleDetailAddToCart}
-                className={`w-full h-10 px-5 rounded-full text-xs font-semibold uppercase tracking-[0.1em] disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${isDark
-                  ? "bg-white text-[#111C28] hover:bg-[#EDF2F7]"
-                  : "bg-[#162332] text-white hover:bg-[#1E2E42]"
+                className={`w-full h-11 lg:h-10 px-5 rounded-full text-xs font-semibold uppercase tracking-[0.06em] disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2 ${isDark
+                  ? "bg-white text-[var(--brand-ink)] hover:bg-[#EDF2F7]"
+                  : "bg-[var(--brand-ink-strong)] text-white hover:bg-[var(--brand-ink-hover)]"
                   }`}
               >
                 {detailAddStatus === "adding" ? (
@@ -1513,9 +1650,9 @@ export function CourtRunwaySection({
               <div className="grid grid-cols-2 gap-2.5">
                 <TransitionLink
                   href={`/products/${activeProduct.slug}`}
-                  className={`h-10 px-3 rounded-full border transition-colors text-[11px] sm:text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
+                  className={`h-11 lg:h-10 px-3 rounded-full border transition-colors text-xs font-semibold uppercase tracking-[0.05em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
                     ? "border-white/20 bg-transparent text-white hover:bg-white/10"
-                    : "border-black/20 bg-white text-[#162332] hover:bg-[#F3F4F6]"
+                    : "border-black/20 bg-white text-[var(--brand-ink-strong)] hover:bg-[#F3F4F6]"
                     }`}
                 >
                   <span>View Details</span>
@@ -1525,15 +1662,37 @@ export function CourtRunwaySection({
                 <button
                   type="button"
                   onClick={() => openSpotlightFor(activeIndex)}
-                  className={`h-10 px-3 rounded-full border transition-colors text-[11px] sm:text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
-                    ? "border-white/20 bg-transparent text-white/85 hover:bg-white/10 hover:text-white"
-                    : "border-black/20 bg-white text-black hover:bg-[#F3F4F6]"
+                  className={`h-11 lg:h-10 px-3 rounded-full border transition-colors text-xs font-semibold uppercase tracking-[0.05em] whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${isDark
+                    ? "border-white/20 bg-transparent text-white/90 hover:bg-white/10 hover:text-white"
+                    : "border-black/20 bg-white text-[var(--brand-ink)] hover:bg-[#F3F4F6]"
                     }`}
                 >
                   <Eye size={14} className="shrink-0" />
                   <span>3D View</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                aria-pressed={isCompared(activeProduct.slug)}
+                onClick={() => toggleCompare(activeProduct.slug)}
+                className={`w-full h-9 px-3 rounded-full border transition-colors text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                  isCompared(activeProduct.slug)
+                    ? isDark
+                      ? "border-white bg-white/15 text-white"
+                      : "border-[#162332] bg-[#162332] text-white"
+                    : isDark
+                    ? "border-white/15 bg-transparent text-white/80 hover:border-white/40 hover:text-white"
+                    : "border-black/15 bg-transparent text-[var(--brand-ink-muted)] hover:border-black hover:text-[var(--brand-ink)]"
+                }`}
+              >
+                <GitCompareArrows size={13} className="shrink-0" />
+                <span>
+                  {isCompared(activeProduct.slug)
+                    ? "Added to compare"
+                    : "Compare product"}
+                </span>
+              </button>
             </div>
           </div>
         </div>

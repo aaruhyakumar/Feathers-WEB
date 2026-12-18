@@ -19,6 +19,11 @@ export interface ProductSize {
   inStock: boolean;
 }
 
+export interface VariantTensionBound {
+  minLbs: number;
+  maxLbs: number;
+}
+
 export interface ProductSpecs {
   weight: string;
   balance: string;
@@ -26,8 +31,11 @@ export interface ProductSpecs {
   level: "Beginner" | "Intermediate" | "Advanced" | "Pro";
   playStyle?: "Attacking" | "Speed" | "Balanced";
   accessoryGroup?: "Shuttles" | "Grips" | "Strings" | "Bands" | "Bottles";
+  minTensionLbs?: number;
   maxTensionLbs?: number;
   recommendedTension?: string;
+  factoryStringing?: "unstrung" | "strung";
+  variantTensionLimits?: Record<string, VariantTensionBound>;
 }
 
 export interface Product {
@@ -91,6 +99,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Extra Stiff",
       level: "Pro",
       playStyle: "Attacking",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "light",
     badges: ["Flagship", "Pro Tour"],
@@ -121,6 +134,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Stiff",
       level: "Pro",
       playStyle: "Attacking",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "dark",
     badges: ["Doubles Rear"],
@@ -147,6 +165,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Stiff",
       level: "Pro",
       playStyle: "Balanced",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 19, maxLbs: 27 },
+        "3U": { minLbs: 20, maxLbs: 28 },
+      },
     },
     theme: "light",
     badges: ["Control Master"],
@@ -174,6 +197,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Extra Stiff",
       level: "Pro",
       playStyle: "Speed",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "dark",
     badges: ["Fastest Swing"],
@@ -200,6 +228,10 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Extra Stiff",
       level: "Advanced",
       playStyle: "Balanced",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "3U": { minLbs: 20, maxLbs: 28 },
+      },
     },
     theme: "dark",
     badges: ["Dual Frame"],
@@ -226,6 +258,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Stiff",
       level: "Pro",
       playStyle: "Attacking",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "dark",
     badges: ["Power Smash"],
@@ -252,6 +289,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Stiff",
       level: "Pro",
       playStyle: "Speed",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "light",
     badges: ["Flat Drive"],
@@ -278,6 +320,10 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Medium",
       level: "Intermediate",
       playStyle: "Balanced",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 19, maxLbs: 27 },
+      },
     },
     theme: "dark",
     badges: ["All-Court"],
@@ -304,6 +350,10 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Medium",
       level: "Advanced",
       playStyle: "Attacking",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "3U": { minLbs: 21, maxLbs: 29 },
+      },
     },
     theme: "dark",
     badges: ["Tour Favorite"],
@@ -330,6 +380,11 @@ const RAW_PRODUCTS: RawSeedProduct[] = [
       flex: "Medium",
       level: "Intermediate",
       playStyle: "Speed",
+      factoryStringing: "unstrung",
+      variantTensionLimits: {
+        "4U": { minLbs: 20, maxLbs: 28 },
+        "5U": { minLbs: 19, maxLbs: 27 },
+      },
     },
     theme: "light",
     badges: ["Whip Speed"],

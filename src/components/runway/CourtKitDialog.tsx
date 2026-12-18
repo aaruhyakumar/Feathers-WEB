@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { MOTION } from "@/config/site";
@@ -112,10 +113,14 @@ export function CourtKitDialog({ open, onClose, onNotify }: CourtKitDialogProps)
                     >
                       <div className="w-12 h-14 rounded-lg bg-white/[0.04] border border-white/15 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
                         {item.image ? (
-                          <img
+                          <Image
                             src={item.image}
                             alt={item.name}
-                            className="max-h-[84%] max-w-[84%] object-contain"
+                            width={56}
+                            height={56}
+                            sizes="56px"
+                            quality={75}
+                            className="max-h-[84%] max-w-[84%] w-auto h-auto object-contain"
                           />
                         ) : (
                           <ShoppingBag size={18} className="text-white/40" />
