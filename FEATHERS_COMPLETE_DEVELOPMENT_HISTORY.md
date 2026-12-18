@@ -225,6 +225,31 @@ All **28 Drizzle tables** exist in `src/db/schema.ts` and bootstrap idempotently
 3. **Cloud Media Storage & Optimization:** Replace large `1.0–2.3 MB` PNG files in `public/products/` with WebP/AVIF + cloud storage (Vercel Blob / S3 / Cloudinary) for Admin product images and Customer review photos (currently base64 in DB).
 4. **Live Courier / Logistics API:** Connect Delhivery/Shiprocket API for real-time PIN serviceability and live tracking numbers (currently static rules from `store_settings`).
 5. **Automated Test Suite:** No Playwright, Vitest, or Jest automated regression suite exists in `package.json`.
+6. **Customer Account Deferred Backend Capabilities (Stage 11 Backlog):**
+   - Self-service forgot-password / email password-reset token endpoint (`/api/customer/auth/*`).
+   - Verified email address change workflow (`PUT /api/customer/profile` keeps verified email read-only).
+   - Customer active session listing/revocation & optional customer 2FA.
+7. **Checkout Deferred Backend Hardening (Checkout Backlog):**
+   - Separate billing-address persistence & optional business/company name field on `orders` (`POST /api/checkout` currently reuses `shippingAddress` for `billingAddress` and persists only `shippingAddress.gstin`).
+   - CSRF same-origin enforcement (`assertSameOrigin`), strict `[1-8]` PIN serviceability check, and coupon usage rollback on expired/failed `pending_payment` orders, plus scheduled background sweep for `/api/admin/jobs/sweep`.
+8. **Brands & Offers Catalog Dependencies (Stage 14 Backlog):**
+   - Dedicated vector/PNG brand logo assets in `public/brands/` (currently absent; `/brands` uses a clean typographic Yonex badge until approved brand marks are supplied).
+   - Server-side multi-brand facet computation in `computeFacets` (`src/lib/collectionFilter.ts`) when calling `/api/products?brand=...` directly; currently compensated cleanly client-side inside `CollectionClient` when `scopedBrand` is provided.
+   - Multi-brand catalog expansion beyond Yonex (35 Yonex SKUs currently live; multi-brand `/brands` grid activates automatically when products from additional brands are published).
+9. **Smart Racket Finder Catalog Dependencies (Stage 15 Backlog):**
+   - Add entry-level (`Beginner`) rackets, `Flexible`-shaft models, and sub-₹10,000 rackets to the live racket catalogue (current 10 Yonex rackets span ₹14,790–₹18,990, Intermediate–Pro levels, and Medium/Stiff/Extra Stiff shafts; `/racket-finder` surfaces honest advisories and nearest-available budget brackets until stocked).
+   - Add an explicit `format` specification field (`Singles` / `Doubles` / `All-round`) on racket catalog records and in DB product specs so Singles/Doubles recommendations read verified manufacturer data rather than inferring from balance, playStyle, and U-weight.
+10. **Court Kit Builder Dependencies (Stage 16 Backlog):**
+   - Supply real product photography for shuttlecock tubes (`aerosensa-50-shuttle-tube`, `aerosensa-30-shuttle-tube` currently render `<AccessoryArtwork>` vector fallback cleanly).
+   - Optional future enhancement: allow in-flow custom stringing tension selection inside Step 1 (currently kit strings add as standalone string sets at standard catalogue price; customers needing installed tension customize on individual racket PDPs).
+   - Server-side `mockAdminApi` → PostgreSQL migration remains required so admin stock/price edits reflect live across `GET /api/products` and `POST /api/kits/quote`.
+11. **3D Product Studio Asset Dependencies (Stage 17 Backlog):**
+   - Supply verified `.glb` / `.gltf` 3D meshes (and optional colour-variant textures) under `public/models/` and register them in `VERIFIED_3D_MODELS` (`src/lib/studioModels.ts`). Zero genuine `.glb`/`.gltf` product assets currently exist in the repository (`GlbStudioCanvas` + Three.js `GLTFLoader`/`OrbitControls` pipeline is ready; all 35 products currently render honest multi-angle studio photography or vector artwork fallback cleanly without fake 3D claims).
+   - Supply camera photography for shuttlecock tubes (`aerosensa-50-shuttle-tube`, `aerosensa-30-shuttle-tube` currently display `<AccessoryArtwork>` specification fallback in Studio).
+12. **Supporting Pages & Policy Verification Dependencies (Stage 18 Backlog):**
+   - Owner legal/commercial confirmation required for placeholder company details (`Feathers Badminton Pvt. Ltd.`, `100ft Road, Indiranagar, Bengaluru 560038`, `+91 98000 10001`, `support@feathersbadminton.in`) used across footer, `/policies/contact`, and `/account` Support Centre, plus missing GSTIN / registered legal entity disclosures and grievance officer details.
+   - Align `POLICIES.privacy` ("PCI-DSS compliant Indian payment gateway partners") & footer `"Supported Payments: UPI · Cards · Net Banking · Cash on Delivery"` once production payment gateway integration is enabled in `/checkout` (currently COD-only at checkout).
+   - Tournament registration (`POST /api/tournaments/register`) records slot reservations without online entry-fee collection; paid entry checkout deferred to Phase 2 payment gateway integration.
 
 ---
 

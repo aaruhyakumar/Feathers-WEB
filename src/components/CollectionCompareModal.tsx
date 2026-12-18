@@ -1,19 +1,24 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Sparkles, X } from "lucide-react";
 import { MOTION } from "@/config/site";
-import { Product, formatINR } from "@/data/products";
+import { type Product } from "@/data/products";
+import { type FilterableProduct } from "@/lib/collectionFilter";
+import { MAX_COMPARE_ITEMS } from "@/lib/compareSpecs";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
-import { AccessoryArtwork } from "@/components/AccessoryArtwork";
-import { FilterableProduct } from "@/lib/collectionFilter";
+import { ComparisonMatrix } from "@/components/ComparisonMatrix";
 
 interface CollectionCompareModalProps {
   open: boolean;
   items: FilterableProduct[];
+  compareSlugs?: string[];
+  unavailableSlugs?: string[];
   catalogProducts: Product[];
+  catalogStatus?: "idle" | "loading" | "ready" | "error";
+  onRetryCatalog?: () => void;
   onClose: () => void;
   onRemove: (slug: string) => void;
   onClear: () => void;
@@ -22,20 +27,49 @@ interface CollectionCompareModalProps {
 export function CollectionCompareModal({
   open,
   items,
+  compareSlugs,
+  unavailableSlugs = [],
   catalogProducts,
+  catalogStatus = "ready",
+  onRetryCatalog = () => {},
   onClose,
   onRemove,
   onClear,
 }: CollectionCompareModalProps) {
-  const { reducedMotion, addToBag } = useMotionContext();
+  const { reducedMotion } = useMotionContext();
+  const [highlightDiffs, setHighlightDiffs] = useState(true);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const prevFocusedRef = useRef<HTMLElement | null>(null);
+
+  const effectiveSlugs =
+    compareSlugs ?? items.map((item) => item.slug);
+  const shareItemsQuery = encodeURIComponent(effectiveSlugs.join(","));
 
   useEffect(() => {
     if (!open) return;
+
+    prevFocusedRef.current = document.activeElement as HTMLElement | null;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+
+    const raf = window.requestAnimationFrame(() => {
+      closeBtnRef.current?.focus();
+    });
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocusedRef.current?.focus?.();
+    };
   }, [open, onClose]);
 
   return (
@@ -44,328 +78,146 @@ export function CollectionCompareModal({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Compare badminton equipment"
-          className="fixed inset-0 z-[92] flex items-center justify-center p-3 sm:p-6"
+          aria-labelledby="compare-modal-heading"
+          data-lenis-prevent
+          className="fixed inset-0 z-[95] flex items-center justify-center p-2.5 sm:p-6 overflow-hidden"
         >
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.78 }}
+            animate={{ opacity: 0.68 }}
             exit={{ opacity: 0 }}
             transition={{
               duration: reducedMotion ? 0.05 : MOTION.durations.micro,
               ease: MOTION.easeMotion,
             }}
             onClick={onClose}
-            className="fixed inset-0 bg-black"
+            className="fixed inset-0 bg-[#0B131C]"
           />
 
           <motion.div
             initial={
-              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.97 }
+              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }
             }
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={
-              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }
+              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }
             }
             transition={{
-              duration: reducedMotion ? 0.05 : 0.3,
+              duration: reducedMotion ? 0.05 : 0.25,
               ease: MOTION.easeMotion,
             }}
-            className="relative z-10 w-full max-w-[1140px] max-h-[90vh] bg-white text-black border border-black rounded-[28px] overflow-hidden flex flex-col"
+            className="relative z-10 w-full max-w-[1220px] max-h-[90vh] bg-white text-[#111C28] border border-[#111C28]/14 rounded-2xl shadow-[0_24px_60px_rgba(11,19,28,0.22)] overflow-hidden flex flex-col"
           >
-            {/* Header */}
-            <div className="px-6 py-5 border-b border-black flex items-center justify-between gap-4">
+            {/* Header (Non-shrinking so controls stay pinned while scrolling) */}
+            <div className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-[#111C28]/10 bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="type-label text-black/60 block">
-                  SIDE-BY-SIDE SPECIFICATION MATRIX
-                </span>
-                <h3 className="type-heading text-[24px] sm:text-[28px]">
-                  Compare Gear ({items.length}/4)
-                </h3>
+                <h2
+                  id="compare-modal-heading"
+                  className="text-[19px] sm:text-[22px] font-bold tracking-[-0.02em] text-[#111C28]"
+                  style={{
+                    fontFamily:
+                      'var(--font-inter-tight), "Inter Tight", sans-serif',
+                  }}
+                >
+                  Compare products
+                </h2>
+                <p className="text-[12px] text-[#475569]">
+                  {effectiveSlugs.length} of {MAX_COMPARE_ITEMS} products selected
+                </p>
               </div>
 
-              <div className="flex items-center gap-3">
-                {items.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {effectiveSlugs.length >= 2 && (
+                  <button
+                    type="button"
+                    aria-pressed={highlightDiffs}
+                    onClick={() => setHighlightDiffs((v) => !v)}
+                    className={`h-9 px-3.5 rounded-full border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      highlightDiffs
+                        ? "bg-[#162332] text-white border-[#162332]"
+                        : "bg-white text-[#475569] border-[#111C28]/18 hover:border-[#111C28] hover:text-[#111C28]"
+                    }`}
+                  >
+                    {highlightDiffs ? (
+                      <Check size={13} aria-hidden="true" />
+                    ) : (
+                      <Sparkles size={13} aria-hidden="true" />
+                    )}
+                    <span>Highlight differences</span>
+                  </button>
+                )}
+
+                {effectiveSlugs.length > 0 && (
+                  <TransitionLink
+                    href={
+                      shareItemsQuery
+                        ? `/compare?items=${shareItemsQuery}`
+                        : "/compare"
+                    }
+                    onClick={onClose}
+                    className="h-9 px-3.5 rounded-full border border-[#111C28]/18 bg-white text-[#111C28] hover:border-[#111C28] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Open full comparison</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </TransitionLink>
+                )}
+
+                {effectiveSlugs.length > 0 && (
                   <button
                     type="button"
                     onClick={onClear}
-                    className="type-label px-4 py-2 rounded-full border border-black/25 hover:border-black transition-colors"
+                    className="h-9 px-3.5 rounded-full border border-[#111C28]/15 bg-white text-[#475569] hover:text-[#111C28] hover:border-[#111C28] text-[12px] font-medium transition-colors cursor-pointer"
                   >
-                    Clear All
+                    Clear all
                   </button>
                 )}
+
                 <button
+                  ref={closeBtnRef}
                   type="button"
                   onClick={onClose}
-                  aria-label="Close comparison"
-                  className="w-10 h-10 rounded-full border border-black flex items-center justify-center hover:bg-black hover:text-white transition-colors"
+                  aria-label="Close comparison modal"
+                  className="w-10 h-10 rounded-full border border-[#111C28]/15 bg-white text-[#111C28] flex items-center justify-center hover:bg-[#162332] hover:text-white hover:border-[#162332] transition-colors cursor-pointer"
                 >
-                  <X size={18} strokeWidth={1.75} />
+                  <X size={17} strokeWidth={1.9} />
                 </button>
               </div>
             </div>
 
-            {/* Body */}
-            <div className="p-6 overflow-auto">
-              {items.length === 0 ? (
-                <div className="py-16 text-center space-y-3">
-                  <p className="type-heading text-[22px]">NO ITEMS SELECTED</p>
-                  <p className="type-body text-black/65">
-                    Select &ldquo;Compare&rdquo; on up to 4 products to benchmark specs side by side.
+            {/* Scrollable Body (flex-1 + min-h-0 + overflow-y-auto prevents flex clipping & scroll traps) */}
+            <div
+              data-lenis-prevent
+              tabIndex={0}
+              aria-label="Comparison details scrollable region"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 focus:outline-none"
+              style={{
+                WebkitOverflowScrolling: "touch",
+                touchAction: "pan-y pan-x",
+              }}
+            >
+              {effectiveSlugs.length === 0 ? (
+                <div className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] py-14 px-6 text-center space-y-2.5">
+                  <p className="text-[18px] font-bold text-[#111C28]">
+                    No products selected
+                  </p>
+                  <p className="text-[13.5px] text-[#475569] max-w-md mx-auto">
+                    Select &ldquo;Compare&rdquo; on up to four badminton products
+                    across categories to review specs side by side.
                   </p>
                 </div>
               ) : (
-                <div className="min-w-[640px]">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-black/15">
-                        <th className="w-40 py-3 pr-4 align-top type-label text-black/55">
-                          Product
-                        </th>
-                        {items.map((item) => {
-                          const catProd = catalogProducts.find(
-                            (p) => p.slug === item.slug
-                          );
-                          const priceInr = Math.round(item.pricePaise / 100);
-                          const compareInr =
-                            item.compareAtPricePaise &&
-                            item.compareAtPricePaise > item.pricePaise
-                              ? Math.round(item.compareAtPricePaise / 100)
-                              : null;
-
-                          return (
-                            <th
-                              key={item.slug}
-                              className="p-3 align-top min-w-[200px] border-l border-black/10"
-                            >
-                              <div className="flex items-start justify-between gap-2 mb-3">
-                                <span className="type-label text-black/60">
-                                  {item.brand} · {item.series}
-                                </span>
-                                <button
-                                  type="button"
-                                  aria-label={`Remove ${item.name} from comparison`}
-                                  onClick={() => onRemove(item.slug)}
-                                  className="p-1.5 rounded-full border border-black/20 hover:border-black"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </div>
-
-                              <TransitionLink
-                                href={`/products/${item.slug}`}
-                                onClick={onClose}
-                                className="block h-[140px] border border-black/15 rounded-2xl p-3 bg-[#F8F9FB] flex items-center justify-center mb-3"
-                              >
-                                {catProd ? (
-                                  <AccessoryArtwork
-                                    product={catProd}
-                                    className="max-h-full max-w-full"
-                                  />
-                                ) : item.images[0] ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={item.images[0]}
-                                    alt={item.name}
-                                    className="max-h-full max-w-full object-contain"
-                                  />
-                                ) : null}
-                              </TransitionLink>
-
-                              <TransitionLink
-                                href={`/products/${item.slug}`}
-                                onClick={onClose}
-                                className="font-semibold text-base block hover:underline"
-                              >
-                                {item.name}
-                              </TransitionLink>
-
-                              <div className="flex items-baseline gap-2 mt-1">
-                                <span className="font-mono text-sm font-semibold">
-                                  {formatINR(priceInr)}
-                                </span>
-                                {compareInr && (
-                                  <span className="font-mono text-xs text-black/45 line-through">
-                                    {formatINR(compareInr)}
-                                  </span>
-                                )}
-                              </div>
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-black/10 text-sm">
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Availability
-                        </td>
-                        {items.map((item) => (
-                          <td
-                            key={item.slug}
-                            className="p-3 border-l border-black/10 font-mono text-xs"
-                          >
-                            {item.inStock
-                              ? `${item.totalAvailable} in stock`
-                              : "Sold out"}
-                          </td>
-                        ))}
-                      </tr>
-
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Weight / Spec
-                        </td>
-                        {items.map((item) => (
-                          <td
-                            key={item.slug}
-                            className="p-3 border-l border-black/10 font-medium"
-                          >
-                            {item.specs.weight}
-                          </td>
-                        ))}
-                      </tr>
-
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Balance / Profile
-                        </td>
-                        {items.map((item) => (
-                          <td
-                            key={item.slug}
-                            className="p-3 border-l border-black/10 font-medium"
-                          >
-                            {item.specs.balance}
-                          </td>
-                        ))}
-                      </tr>
-
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Flex / Construction
-                        </td>
-                        {items.map((item) => (
-                          <td
-                            key={item.slug}
-                            className="p-3 border-l border-black/10 font-medium"
-                          >
-                            {item.specs.flex}
-                          </td>
-                        ))}
-                      </tr>
-
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Player Level
-                        </td>
-                        {items.map((item) => (
-                          <td
-                            key={item.slug}
-                            className="p-3 border-l border-black/10 font-medium"
-                          >
-                            {item.specs.level}
-                          </td>
-                        ))}
-                      </tr>
-
-                      {items.some((i) => i.specs.playStyle) && (
-                        <tr>
-                          <td className="py-3 pr-4 type-label text-black/55">
-                            Play Style
-                          </td>
-                          {items.map((item) => (
-                            <td
-                              key={item.slug}
-                              className="p-3 border-l border-black/10 font-medium"
-                            >
-                              {item.specs.playStyle || "—"}
-                            </td>
-                          ))}
-                        </tr>
-                      )}
-
-                      <tr>
-                        <td className="py-3 pr-4 type-label text-black/55">
-                          Available Options
-                        </td>
-                        {items.map((item) => {
-                          const sizes = Array.from(
-                            new Set(
-                              item.variants
-                                .filter((v) => v.inStock)
-                                .map((v) => v.sizeLabel)
-                            )
-                          );
-                          return (
-                            <td
-                              key={item.slug}
-                              className="p-3 border-l border-black/10 font-mono text-xs text-black/75"
-                            >
-                              {sizes.length ? sizes.join(", ") : "Out of stock"}
-                            </td>
-                          );
-                        })}
-                      </tr>
-
-                      <tr>
-                        <td className="py-4 pr-4 type-label text-black/55">
-                          Actions
-                        </td>
-                        {items.map((item) => {
-                          const firstAvailable =
-                            item.variants.find((v) => v.inStock) ??
-                            item.variants[0];
-                          const catProd = catalogProducts.find(
-                            (p) => p.slug === item.slug
-                          );
-                          return (
-                            <td
-                              key={item.slug}
-                              className="p-3 border-l border-black/10"
-                            >
-                              <div className="flex flex-col gap-2">
-                                <button
-                                  type="button"
-                                  disabled={!item.inStock || !firstAvailable}
-                                  onClick={() => {
-                                    if (!firstAvailable) return;
-                                    addToBag({
-                                      slug: item.slug,
-                                      sku: firstAvailable.sku,
-                                      name: item.name,
-                                      brand: item.brand,
-                                      price: Math.round(
-                                        firstAvailable.pricePaise / 100
-                                      ),
-                                      image:
-                                        catProd?.front || item.images[0] || "",
-                                      size: firstAvailable.sizeLabel,
-                                      colour: firstAvailable.colourName,
-                                      quantity: 1,
-                                    });
-                                  }}
-                                  className="btn-solid-black py-2.5 px-4 type-label inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
-                                >
-                                  <Plus size={13} />
-                                  <span>Add to Bag</span>
-                                </button>
-                                <TransitionLink
-                                  href={`/products/${item.slug}`}
-                                  onClick={onClose}
-                                  className="type-label py-2 inline-flex items-center justify-center gap-1.5 border border-black rounded-full hover:bg-black hover:text-white transition-colors"
-                                >
-                                  <span>Details</span>
-                                  <ArrowRight size={13} />
-                                </TransitionLink>
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <ComparisonMatrix
+                  compareSlugs={effectiveSlugs}
+                  items={items}
+                  unavailableSlugs={unavailableSlugs}
+                  catalogProducts={catalogProducts}
+                  catalogStatus={catalogStatus}
+                  onRetryCatalog={onRetryCatalog}
+                  onRemove={onRemove}
+                  highlightDiffs={highlightDiffs}
+                  onCloseContainer={onClose}
+                  variant="modal"
+                />
               )}
             </div>
           </motion.div>

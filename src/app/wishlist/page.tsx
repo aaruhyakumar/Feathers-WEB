@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -22,7 +22,6 @@ import { PRODUCTS, Product } from "@/data/products";
 import { SEARCH_CATEGORIES } from "@/lib/search";
 import { TransitionLink } from "@/components/TransitionLink";
 import { RecentlyViewedSection } from "@/components/RecentlyViewedSection";
-import { CollectionCompareModal } from "@/components/CollectionCompareModal";
 import {
   WishlistProductCard,
   type WishlistCardEntry,
@@ -30,7 +29,6 @@ import {
 import {
   FilterableProduct,
   FilterableVariant,
-  mapStaticProductToFilterable,
 } from "@/lib/collectionFilter";
 
 interface WishlistCollection {
@@ -60,7 +58,6 @@ type WishlistSortOption =
 
 const GUEST_COLLECTIONS_KEY = "feathers_guest_wishlist_collections_v1";
 const GUEST_META_KEY = "feathers_guest_wishlist_meta_v1";
-const COMPARE_STORAGE_KEY = "feathers_compare_v1";
 
 const PRODUCTS_BY_SLUG = new Map(PRODUCTS.map((p) => [p.slug, p]));
 
@@ -74,6 +71,10 @@ export default function WishlistPage() {
     addToBag,
     customerUser,
     customerAuthLoaded,
+    compareSlugs,
+    isCompared,
+    toggleCompare,
+    openCompare,
   } = useMotionContext();
 
   // Live catalog products + loading/error state
@@ -116,51 +117,12 @@ export default function WishlistPage() {
   const [collectionError, setCollectionError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<WishlistSortOption>("recent");
 
-  // Feedback bars & Compare state
+  // Feedback bars
   const [addedProductName, setAddedProductName] = useState<string | null>(null);
   const [removedBanner, setRemovedBanner] = useState<{
     slug: string;
     name: string;
   } | null>(null);
-  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
-  const [compareOpen, setCompareOpen] = useState(false);
-  const compareLoadedRef = useRef(false);
-
-  // Hydrate & persist Compare slugs safely
-  useEffect(() => {
-    let rafId = 0;
-    try {
-      const saved = window.localStorage.getItem(COMPARE_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const valid = parsed
-            .filter((s): s is string => typeof s === "string")
-            .slice(0, 4);
-          rafId = window.requestAnimationFrame(() => setCompareSlugs(valid));
-        }
-      }
-    } catch {
-      // ignore storage errors
-    } finally {
-      compareLoadedRef.current = true;
-    }
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!compareLoadedRef.current) return;
-    try {
-      window.localStorage.setItem(
-        COMPARE_STORAGE_KEY,
-        JSON.stringify(compareSlugs)
-      );
-    } catch {
-      // ignore
-    }
-  }, [compareSlugs]);
 
   // Fetch authoritative catalog inventory & pricing
   useEffect(() => {
@@ -799,24 +761,6 @@ export default function WishlistPage() {
     return [...filtered].sort((a, b) => b.createdAtMs - a.createdAtMs);
   }, [activeCollectionObj, allSavedEntries, hasGenuinePriceDrop, sortBy]);
 
-  const compareItems = useMemo(() => {
-    const staticPool = PRODUCTS.map(mapStaticProductToFilterable);
-    return compareSlugs
-      .map(
-        (slug) =>
-          liveProductsMap[slug] ?? staticPool.find((p) => p.slug === slug)
-      )
-      .filter((x): x is FilterableProduct => Boolean(x));
-  }, [compareSlugs, liveProductsMap]);
-
-  const toggleCompare = (slug: string) => {
-    setCompareSlugs((prev) => {
-      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
-      if (prev.length >= 4) return [...prev.slice(1), slug];
-      return [...prev, slug];
-    });
-  };
-
   const handleAddToBagFromCard = ({
     entry,
     colour,
@@ -925,14 +869,14 @@ export default function WishlistPage() {
             </p>
           </div>
 
-          {compareItems.length > 0 && (
+          {compareSlugs.length > 0 && (
             <button
               type="button"
-              onClick={() => setCompareOpen(true)}
+              onClick={openCompare}
               className="h-10 px-4 rounded-full border border-[#111C28]/20 bg-white text-[#111C28] hover:border-[#111C28] text-[12.5px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <GitCompareArrows size={14} aria-hidden="true" />
-              <span>Compare ({compareItems.length})</span>
+              <span>Compare ({compareSlugs.length})</span>
             </button>
           )}
         </div>
@@ -1417,7 +1361,7 @@ export default function WishlistPage() {
                     collections={collections}
                     showCollectionPicker={collections.length > 1}
                     isSignedIn={Boolean(customerUser)}
-                    isCompared={compareSlugs.includes(entry.slug)}
+                    isCompared={isCompared(entry.slug)}
                     onSelectVariant={handleSelectVariant}
                     onAddToBag={handleAddToBagFromCard}
                     onRemove={handleRemoveFromWishlist}
@@ -1434,18 +1378,6 @@ export default function WishlistPage() {
         {/* Recently Viewed Products (Compact horizontal cards, hidden when empty) */}
         <RecentlyViewedSection liveAvailableSlugs={liveAvailableSlugs} />
       </div>
-
-      {/* Product Comparison Modal */}
-      <CollectionCompareModal
-        open={compareOpen}
-        items={compareItems}
-        catalogProducts={PRODUCTS}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(slug) =>
-          setCompareSlugs((prev) => prev.filter((s) => s !== slug))
-        }
-        onClear={() => setCompareSlugs([])}
-      />
     </div>
   );
 }

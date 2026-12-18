@@ -1,97 +1,92 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Bell,
-  Check,
-  Download,
-  Edit3,
+  AlertCircle,
+  ChevronRight,
   Heart,
-  Home,
+  LayoutDashboard,
   LifeBuoy,
   LogOut,
+  MapPin,
   Package,
-  Plus,
-  RefreshCw,
-  Settings,
-  SlidersHorizontal,
-  Sparkles,
-  Trash2,
-  Truck,
-  Wrench,
+  RotateCcw,
+  Shield,
+  UserCog,
 } from "lucide-react";
-import { PRODUCTS, formatINR } from "@/data/products";
 import {
-  CustomerSessionSummary,
+  type CustomerSessionSummary,
   useMotionContext,
 } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
-import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { RecentlyViewedSection } from "@/components/RecentlyViewedSection";
+import { type CustomerOrderDetail } from "@/components/account/OrderTrackingView";
+import { AccountAuthView } from "@/components/account/AccountAuthView";
+import { AccountOverviewPanel } from "@/components/account/AccountOverviewPanel";
+import { AccountOrdersPanel } from "@/components/account/AccountOrdersPanel";
 import {
-  CustomerOrderDetail,
-  OrderTrackingView,
-} from "@/components/account/OrderTrackingView";
+  AccountAddressesPanel,
+  type SavedAddressRecord,
+} from "@/components/account/AccountAddressesPanel";
+import { AccountProfilePanel } from "@/components/account/AccountProfilePanel";
 import {
-  CustomerEquipmentItem,
-  EquipmentMaintenanceTab,
-  RacketMaintenanceRecord,
-} from "@/components/account/EquipmentMaintenanceTab";
+  AccountSecurityPanel,
+  type NotificationPrefsState,
+} from "@/components/account/AccountSecurityPanel";
 import {
-  CustomerSupportTicketItem,
+  type CustomerSupportTicketItem,
   SupportCentreTab,
 } from "@/components/account/SupportCentreTab";
 import type { FilterableProduct } from "@/lib/collectionFilter";
 
-type HubTab =
-  | "hub"
-  | "equipment"
+type AccountTab =
+  | "overview"
   | "orders"
-  | "tracking"
-  | "support"
-  | "settings";
+  | "addresses"
+  | "profile"
+  | "security"
+  | "support";
 
-interface CustomerAddress {
-  id: string;
-  label: string;
-  fullName: string;
-  phone: string;
-  line1: string;
-  line2: string;
-  city: string;
-  state: string;
-  pincode: string;
-  gstin: string;
-  isDefault: boolean;
+const DEFAULT_NOTIF_PREFS: NotificationPrefsState = {
+  orderStatusUpdates: true,
+  backInStockAlerts: false,
+  wishlistAvailabilityAlerts: false,
+  priceDropAlerts: false,
+};
+
+function resolveInitialTab(rawTab: string | null): AccountTab {
+  switch (rawTab) {
+    case "orders":
+    case "addresses":
+    case "profile":
+    case "security":
+    case "support":
+    case "overview":
+      return rawTab;
+    default:
+      return "overview";
+  }
 }
 
-interface NotificationPrefs {
-  orderStatusUpdates: boolean;
-  backInStockAlerts: boolean;
-  wishlistAvailabilityAlerts: boolean;
-  priceDropAlerts: boolean;
-}
-
-interface GearPreferences {
-  enabled: boolean;
-  playingLevel: string | null;
-  playingStyle: string | null;
-  preferredBrand: string | null;
-  budgetMaxInr: number | null;
-  shoeSizeUk: string | null;
-  racketBalance: string | null;
-}
-
-interface OrderNotificationLog {
-  id: string;
-  channel: string;
-  eventType: string;
-  subject: string;
-  body: string;
-  status: string;
-  createdAt: string;
+function getSafeRedirectTarget(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/account") ||
+    trimmed.startsWith("/admin")
+  ) {
+    return null;
+  }
+  return trimmed;
 }
 
 function AccountDashboardContent() {
@@ -99,16 +94,18 @@ function AccountDashboardContent() {
   const searchParams = useSearchParams();
   const {
     wishlistSlugs,
-    addToBag,
     customerUser,
     customerAuthLoaded,
     setCustomerSession,
   } = useMotionContext();
 
-  const [activeTab, setActiveTab] = useState<HubTab>("hub");
+  const [activeTab, setActiveTab] = useState<AccountTab>(() =>
+    resolveInitialTab(searchParams.get("tab"))
+  );
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [supportOrderNumber, setSupportOrderNumber] = useState<string>("");
 
-  // Auth form
+  // Auth form state
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPhone, setAuthPhone] = useState("");
@@ -116,7 +113,7 @@ function AccountDashboardContent() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Guest / manual order lookup
+  // Order lookup / drilldown state
   const [lookupOrderNumber, setLookupOrderNumber] = useState(
     searchParams.get("order") || ""
   );
@@ -125,80 +122,34 @@ function AccountDashboardContent() {
   );
   const [trackedOrder, setTrackedOrder] =
     useState<CustomerOrderDetail | null>(null);
+  const [selectedOrder, setSelectedOrder] =
+    useState<CustomerOrderDetail | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [trackLoading, setTrackLoading] = useState(false);
 
-  // Live products map for Buy Again & Gear Recommendations
+  // Live product images for order thumbnails
   const [liveProducts, setLiveProducts] = useState<FilterableProduct[]>([]);
 
-  // Account Hub data
+  // Authenticated customer records (strictly cleared on user change or logout)
   const [orders, setOrders] = useState<CustomerOrderDetail[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
-  const [equipment, setEquipment] = useState<CustomerEquipmentItem[]>([]);
-  const [maintenanceLogs, setMaintenanceLogs] = useState<
-    RacketMaintenanceRecord[]
-  >([]);
+  const [addresses, setAddresses] = useState<SavedAddressRecord[]>([]);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
   const [supportTickets, setSupportTickets] = useState<
     CustomerSupportTicketItem[]
   >([]);
-  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>({
-    orderStatusUpdates: true,
-    backInStockAlerts: false,
-    wishlistAvailabilityAlerts: false,
-    priceDropAlerts: false,
-  });
-  const [orderNotifications, setOrderNotifications] = useState<
-    OrderNotificationLog[]
-  >([]);
-  const [gearPrefs, setGearPrefs] = useState<GearPreferences>({
-    enabled: true,
-    playingLevel: null,
-    playingStyle: null,
-    preferredBrand: null,
-    budgetMaxInr: null,
-    shoeSizeUk: null,
-    racketBalance: null,
-  });
-  const [editingGearPrefs, setEditingGearPrefs] = useState(false);
-  const [gearPrefsSavedMsg, setGearPrefsSavedMsg] = useState<string | null>(
-    null
-  );
-
-  // Quick Buy Again feedback
-  const [reorderedSlug, setReorderedSlug] = useState<string | null>(null);
-
-  // Profile / Password / Address forms
-  const [profileName, setProfileName] = useState("");
-  const [profilePhone, setProfilePhone] = useState("");
-  const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
-  const [profileBusy, setProfileBusy] = useState(false);
-
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordFeedback, setPasswordFeedback] = useState<string | null>(null);
-  const [passwordBusy, setPasswordBusy] = useState(false);
-
-  const [showAddressForm, setShowAddressForm] = useState(false);
-  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
-  const [addrLabel, setAddrLabel] = useState("Home");
-  const [addrFullName, setAddrFullName] = useState("");
-  const [addrPhone, setAddrPhone] = useState("");
-  const [addrLine1, setAddrLine1] = useState("");
-  const [addrLine2, setAddrLine2] = useState("");
-  const [addrCity, setAddrCity] = useState("");
-  const [addrState, setAddrState] = useState("");
-  const [addrPincode, setAddrPincode] = useState("");
-  const [addrGstin, setAddrGstin] = useState("");
-  const [addrIsDefault, setAddrIsDefault] = useState(false);
-  const [addrError, setAddrError] = useState<string | null>(null);
-  const [addrBusy, setAddrBusy] = useState(false);
+  const [notifPrefs, setNotifPrefs] =
+    useState<NotificationPrefsState>(DEFAULT_NOTIF_PREFS);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   const [returnReason, setReturnReason] = useState("");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [returnFeedback, setReturnFeedback] = useState<string | null>(null);
-  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
+  const activeUserIdRef = useRef<string | null>(null);
+
+  // Fetch products once for order item thumbnail resolution
   useEffect(() => {
     let active = true;
     fetch("/api/products")
@@ -214,62 +165,93 @@ function AccountDashboardContent() {
     };
   }, []);
 
-  const loadHubData = useCallback(async () => {
-    const [ordersRes, eqRes, maintRes, addrRes, notifRes, prefsRes, suppRes] =
-      await Promise.all([
+  const loadAccountData = useCallback(async (expectedUserId: string) => {
+    setDataError(null);
+    try {
+      const [ordersRes, addrRes, notifRes, suppRes] = await Promise.all([
         fetch("/api/customer/orders"),
-        fetch("/api/customer/equipment"),
-        fetch("/api/customer/maintenance"),
         fetch("/api/customer/addresses"),
         fetch("/api/customer/notifications"),
-        fetch("/api/customer/preferences"),
         fetch("/api/customer/support"),
       ]);
 
-    if (ordersRes.ok) {
-      const oJson = await ordersRes.json();
-      setOrders(oJson.orders ?? []);
-      setOrdersLoaded(true);
-    }
-    if (eqRes.ok) {
-      const eJson = await eqRes.json();
-      setEquipment(eJson.equipment ?? []);
-    }
-    if (maintRes.ok) {
-      const mJson = await maintRes.json();
-      setMaintenanceLogs(mJson.logs ?? []);
-    }
-    if (addrRes.ok) {
-      const aJson = await addrRes.json();
-      setAddresses(aJson.addresses ?? []);
-    }
-    if (notifRes.ok) {
-      const nJson = await notifRes.json();
-      if (nJson.preferences) setNotifPrefs(nJson.preferences);
-      setOrderNotifications(nJson.orderNotifications ?? []);
-    }
-    if (prefsRes.ok) {
-      const pJson = await prefsRes.json();
-      if (pJson.preferences) setGearPrefs(pJson.preferences);
-    }
-    if (suppRes.ok) {
-      const sJson = await suppRes.json();
-      setSupportTickets(sJson.tickets ?? []);
+      // Guard against session transitions while in flight
+      if (activeUserIdRef.current !== expectedUserId) return;
+
+      if (ordersRes.status === 401 || addrRes.status === 401) {
+        return;
+      }
+
+      if (ordersRes.ok) {
+        const oJson = await ordersRes.json();
+        setOrders(oJson.orders ?? []);
+        setOrdersLoaded(true);
+      } else {
+        setOrdersLoaded(true);
+        setDataError("Some account details could not be loaded.");
+      }
+
+      if (addrRes.ok) {
+        const aJson = await addrRes.json();
+        setAddresses(aJson.addresses ?? []);
+        setAddressesLoaded(true);
+      } else {
+        setAddressesLoaded(true);
+      }
+
+      if (notifRes.ok) {
+        const nJson = await notifRes.json();
+        if (nJson.preferences) setNotifPrefs(nJson.preferences);
+      }
+
+      if (suppRes.ok) {
+        const sJson = await suppRes.json();
+        setSupportTickets(sJson.tickets ?? []);
+      }
+    } catch {
+      if (activeUserIdRef.current === expectedUserId) {
+        setOrdersLoaded(true);
+        setAddressesLoaded(true);
+        setDataError("Unable to load account details right now.");
+      }
     }
   }, []);
 
+  // Synchronize user session transitions cleanly and never retain prior user data
   useEffect(() => {
-    if (!customerUser) return;
-    setProfileName(customerUser.name);
-    setProfilePhone(customerUser.phone ?? "");
-    loadHubData().catch(() => {});
-  }, [customerUser, loadHubData]);
+    const currentId = customerUser?.id ?? null;
+    if (activeUserIdRef.current === currentId) return;
+    activeUserIdRef.current = currentId;
 
+    const raf = window.requestAnimationFrame(() => {
+      setOrders([]);
+      setOrdersLoaded(false);
+      setAddresses([]);
+      setAddressesLoaded(false);
+      setSupportTickets([]);
+      setNotifPrefs(DEFAULT_NOTIF_PREFS);
+      setSelectedOrder(null);
+      setDataError(null);
+
+      if (currentId) {
+        void loadAccountData(currentId);
+      }
+    });
+
+    return () => window.cancelAnimationFrame(raf);
+  }, [customerUser?.id, loadAccountData]);
+
+  // Deep link order lookup from /checkout or direct links (?order=...&contact=...)
   useEffect(() => {
     const qOrder = searchParams.get("order")?.trim();
     const qContact = searchParams.get("contact")?.trim();
     if (!qOrder || !qContact) return;
-    setActiveTab("tracking");
+
+    const raf = window.requestAnimationFrame(() => {
+      setActiveTab("orders");
+      setTrackLoading(true);
+    });
+
     fetch(
       `/api/orders/track?orderNumber=${encodeURIComponent(
         qOrder
@@ -283,211 +265,17 @@ function AccountDashboardContent() {
           return;
         }
         setTrackedOrder(json.order);
+        setSelectedOrder(json.order);
       })
-      .catch(() => {});
+      .catch(() => {
+        setTrackError("Unable to look up that order right now.");
+      })
+      .finally(() => {
+        setTrackLoading(false);
+      });
+
+    return () => window.cancelAnimationFrame(raf);
   }, [searchParams]);
-
-  // Derive Active Orders & Reorder Essentials (Buy Again) from real purchase history
-  const activeOrders = useMemo(
-    () =>
-      orders.filter((o) =>
-        ["pending_payment", "paid", "invoiced", "packed", "shipped"].includes(
-          o.status
-        )
-      ),
-    [orders]
-  );
-
-  const buyAgainItems = useMemo(() => {
-    const purchasedMap = new Map<
-      string,
-      {
-        sku: string;
-        productName: string;
-        variantLabel: string;
-        lastOrderDate?: string;
-        liveProduct?: FilterableProduct;
-        staticProduct?: (typeof PRODUCTS)[number];
-        consumablePriority: number;
-      }
-    >();
-
-    for (const order of orders) {
-      if (order.status === "cancelled" || order.status === "payment_failed") {
-        continue;
-      }
-      for (const item of order.items) {
-        const matchedLive = liveProducts.find(
-          (p) =>
-            p.variants.some((v) => v.sku === item.sku) ||
-            p.name.toLowerCase() === item.productName.toLowerCase()
-        );
-        const matchedStatic = PRODUCTS.find(
-          (p) =>
-            p.slug === matchedLive?.slug ||
-            p.name.toLowerCase() === item.productName.toLowerCase()
-        );
-
-        const slugKey = matchedLive?.slug ?? matchedStatic?.slug ?? item.sku;
-        if (purchasedMap.has(slugKey)) continue;
-
-        const group =
-          matchedLive?.specs.accessoryGroup ??
-          matchedStatic?.specs.accessoryGroup ??
-          "";
-        const cat = matchedLive?.category ?? matchedStatic?.category ?? "";
-        const consumablePriority =
-          group === "Grips" || group === "Strings" || group === "Shuttles"
-            ? 3
-            : cat === "accessories"
-            ? 2
-            : 1;
-
-        purchasedMap.set(slugKey, {
-          sku: item.sku,
-          productName: matchedLive?.name ?? matchedStatic?.name ?? item.productName,
-          variantLabel: item.variantLabel,
-          lastOrderDate: order.createdAt,
-          liveProduct: matchedLive,
-          staticProduct: matchedStatic,
-          consumablePriority,
-        });
-      }
-    }
-
-    return Array.from(purchasedMap.values())
-      .sort((a, b) => b.consumablePriority - a.consumablePriority)
-      .slice(0, 4);
-  }, [orders, liveProducts]);
-
-  // Personalised Gear Recommendations based strictly on editable gearPrefs
-  const recommendedGear = useMemo(() => {
-    if (!gearPrefs.enabled) return [];
-    const pool = liveProducts.length > 0 ? liveProducts : [];
-    if (pool.length === 0) return [];
-
-    const hasAnyPref =
-      Boolean(gearPrefs.playingLevel) ||
-      Boolean(gearPrefs.playingStyle) ||
-      Boolean(gearPrefs.preferredBrand) ||
-      Boolean(gearPrefs.budgetMaxInr) ||
-      Boolean(gearPrefs.shoeSizeUk) ||
-      Boolean(gearPrefs.racketBalance);
-
-    if (!hasAnyPref) return [];
-
-    return pool
-      .filter((p) => p.inStock && p.totalAvailable > 0)
-      .filter((p) => {
-        if (
-          gearPrefs.budgetMaxInr &&
-          Math.round(p.pricePaise / 100) > gearPrefs.budgetMaxInr
-        ) {
-          return false;
-        }
-        if (
-          gearPrefs.preferredBrand &&
-          p.brand.toLowerCase() !== gearPrefs.preferredBrand.toLowerCase()
-        ) {
-          return false;
-        }
-        return true;
-      })
-      .map((p) => {
-        let score = 0;
-        const reasons: string[] = [];
-
-        if (
-          gearPrefs.playingLevel &&
-          p.specs.level.toLowerCase() === gearPrefs.playingLevel.toLowerCase()
-        ) {
-          score += 3;
-          reasons.push(`${gearPrefs.playingLevel} tier`);
-        }
-        if (
-          gearPrefs.playingStyle &&
-          p.specs.playStyle?.toLowerCase() ===
-            gearPrefs.playingStyle.toLowerCase()
-        ) {
-          score += 3;
-          reasons.push(`${gearPrefs.playingStyle} style`);
-        }
-        if (
-          gearPrefs.racketBalance &&
-          p.specs.balance.toLowerCase() ===
-            gearPrefs.racketBalance.toLowerCase()
-        ) {
-          score += 3;
-          reasons.push(`${gearPrefs.racketBalance}`);
-        }
-        if (
-          gearPrefs.shoeSizeUk &&
-          p.category === "shoes" &&
-          p.variants.some(
-            (v) =>
-              v.sizeLabel.toLowerCase() === gearPrefs.shoeSizeUk!.toLowerCase() &&
-              v.inStock
-          )
-        ) {
-          score += 4;
-          reasons.push(`${gearPrefs.shoeSizeUk} in stock`);
-        }
-        return { product: p, score, reasons };
-      })
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
-  }, [gearPrefs, liveProducts]);
-
-  const handleQuickReorder = (entry: (typeof buyAgainItems)[number]) => {
-    const p = entry.liveProduct;
-    const s = entry.staticProduct;
-    const slug = p?.slug ?? s?.slug;
-    if (!slug) return;
-    const inStockVariant =
-      p?.variants.find((v) => v.sku === entry.sku && v.inStock) ??
-      p?.variants.find((v) => v.inStock);
-    if (p && (!p.inStock || !inStockVariant)) return;
-
-    addToBag({
-      slug,
-      sku: inStockVariant?.sku ?? entry.sku,
-      name: entry.productName,
-      brand: p?.brand ?? s?.brand ?? "Yonex",
-      price: inStockVariant
-        ? Math.round(inStockVariant.pricePaise / 100)
-        : p
-        ? Math.round(p.pricePaise / 100)
-        : s?.price ?? 0,
-      image: p?.images[0] ?? s?.front ?? "",
-      size: inStockVariant?.sizeLabel ?? "Standard",
-      colour: inStockVariant?.colourName ?? "Standard",
-      quantity: 1,
-    });
-    setReorderedSlug(slug);
-    window.setTimeout(() => {
-      setReorderedSlug((curr) => (curr === slug ? null : curr));
-    }, 1800);
-  };
-
-  const handleSaveGearPrefs = async (next: GearPreferences) => {
-    setGearPrefsSavedMsg(null);
-    const res = await fetch("/api/customer/preferences", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      setGearPrefs(json.preferences);
-      setEditingGearPrefs(false);
-      setGearPrefsSavedMsg(
-        next.enabled
-          ? "Gear preferences updated."
-          : "Personalisation disabled."
-      );
-    }
-  };
 
   const handleCustomerAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -544,6 +332,13 @@ function AccountDashboardContent() {
         json.wishlistSlugs
       );
       setAuthPassword("");
+
+      const safeRedirect = getSafeRedirectTarget(
+        searchParams.get("next") || searchParams.get("redirect")
+      );
+      if (safeRedirect) {
+        router.push(safeRedirect);
+      }
     } catch {
       setAuthError("Network error while signing in.");
     } finally {
@@ -552,153 +347,20 @@ function AccountDashboardContent() {
   };
 
   const handleCustomerLogout = async () => {
-    await fetch("/api/customer/auth/logout", { method: "POST" });
-    setCustomerSession(null);
-    setOrders([]);
-    setEquipment([]);
-    setMaintenanceLogs([]);
-    setSupportTickets([]);
-    setAddresses([]);
-    setOrderNotifications([]);
-    setOrdersLoaded(false);
-  };
-
-  const handleUpdateProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfileFeedback(null);
-    setProfileBusy(true);
     try {
-      const res = await fetch("/api/customer/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: profileName.trim(),
-          phone: profilePhone.trim(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setProfileFeedback(json.error || "Could not update profile.");
-        return;
-      }
-      setCustomerSession(json.user as CustomerSessionSummary);
-      setProfileFeedback("Profile updated.");
+      await fetch("/api/customer/auth/logout", { method: "POST" });
     } finally {
-      setProfileBusy(false);
-    }
-  };
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordFeedback(null);
-    if (newPassword !== confirmPassword) {
-      setPasswordFeedback("New password and confirmation do not match.");
-      return;
-    }
-    setPasswordBusy(true);
-    try {
-      const res = await fetch("/api/customer/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setPasswordFeedback(json.error || "Failed to update password.");
-        return;
-      }
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordFeedback("Password updated cleanly.");
-    } finally {
-      setPasswordBusy(false);
-    }
-  };
-
-  const resetAddressForm = () => {
-    setEditingAddressId(null);
-    setAddrLabel("Home");
-    setAddrFullName(customerUser?.name ?? "");
-    setAddrPhone(customerUser?.phone ?? "");
-    setAddrLine1("");
-    setAddrLine2("");
-    setAddrCity("");
-    setAddrState("");
-    setAddrPincode("");
-    setAddrGstin("");
-    setAddrIsDefault(false);
-    setAddrError(null);
-  };
-
-  const startEditAddress = (addr: CustomerAddress) => {
-    setEditingAddressId(addr.id);
-    setAddrLabel(addr.label);
-    setAddrFullName(addr.fullName);
-    setAddrPhone(addr.phone);
-    setAddrLine1(addr.line1);
-    setAddrLine2(addr.line2);
-    setAddrCity(addr.city);
-    setAddrState(addr.state);
-    setAddrPincode(addr.pincode);
-    setAddrGstin(addr.gstin);
-    setAddrIsDefault(addr.isDefault);
-    setAddrError(null);
-    setShowAddressForm(true);
-  };
-
-  const handleSaveAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddrError(null);
-    setAddrBusy(true);
-    try {
-      const method = editingAddressId ? "PATCH" : "POST";
-      const res = await fetch("/api/customer/addresses", {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(editingAddressId ? { id: editingAddressId } : {}),
-          label: addrLabel.trim(),
-          fullName: addrFullName.trim(),
-          phone: addrPhone.trim(),
-          line1: addrLine1.trim(),
-          line2: addrLine2.trim(),
-          city: addrCity.trim(),
-          state: addrState.trim(),
-          pincode: addrPincode.trim(),
-          gstin: addrGstin.trim().toUpperCase(),
-          isDefault: addrIsDefault,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setAddrError(json.error || "Could not save address.");
-        return;
-      }
-      setShowAddressForm(false);
-      resetAddressForm();
-      await loadHubData();
-    } finally {
-      setAddrBusy(false);
-    }
-  };
-
-  const handleSetDefaultAddress = async (id: string) => {
-    const res = await fetch("/api/customer/addresses", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, isDefault: true }),
-    });
-    if (res.ok) await loadHubData();
-  };
-
-  const handleDeleteAddress = async (id: string) => {
-    const res = await fetch(
-      `/api/customer/addresses?id=${encodeURIComponent(id)}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      setAddresses((prev) => prev.filter((a) => a.id !== id));
+      activeUserIdRef.current = null;
+      setCustomerSession(null);
+      setOrders([]);
+      setOrdersLoaded(false);
+      setAddresses([]);
+      setAddressesLoaded(false);
+      setSupportTickets([]);
+      setTrackedOrder(null);
+      setSelectedOrder(null);
+      setNotifPrefs(DEFAULT_NOTIF_PREFS);
+      setActiveTab("overview");
     }
   };
 
@@ -719,16 +381,21 @@ function AccountDashboardContent() {
         return;
       }
       setTrackedOrder(json.order);
+    } catch {
+      setTrackError("Network error while looking up order.");
     } finally {
       setTrackLoading(false);
     }
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleReturnSubmit = async (e: React.FormEvent, ordNum: string) => {
     e.preventDefault();
     setReturnFeedback(null);
     const contactValue =
-      customerUser?.email || trackedOrder?.customerEmail || lookupContact.trim();
+      customerUser?.email ||
+      trackedOrder?.customerEmail ||
+      lookupContact.trim();
     if (!contactValue || !returnReason.trim()) {
       setReturnFeedback("Please enter a short reason for your return request.");
       return;
@@ -748,304 +415,252 @@ function AccountDashboardContent() {
       return;
     }
     setReturnReason("");
-    setReturnFeedback("Return request submitted cleanly.");
+    setReturnFeedback("Return request submitted.");
     if (customerUser) {
-      await loadHubData();
+      await loadAccountData(customerUser.id);
     }
   };
 
-  const handleToggleNotifPref = async (key: keyof NotificationPrefs) => {
+  const handleToggleNotifPref = async (key: keyof NotificationPrefsState) => {
     const next = { ...notifPrefs, [key]: !notifPrefs[key] };
     setNotifPrefs(next);
     setNotifFeedback(null);
-    const res = await fetch("/api/customer/notifications", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    });
-    if (res.ok) setNotifFeedback("Notification preferences saved.");
+    try {
+      const res = await fetch("/api/customer/notifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (res.ok) {
+        setNotifFeedback("Notification preferences saved.");
+      }
+    } catch {
+      // Revert silently on network failure
+      setNotifPrefs(notifPrefs);
+    }
   };
 
-  const savedPreviewProducts = useMemo(
-    () =>
-      Array.from(new Set(wishlistSlugs))
-        .slice(0, 3)
-        .map((slug) => PRODUCTS.find((p) => p.slug === slug))
-        .filter((p): p is (typeof PRODUCTS)[number] => Boolean(p)),
-    [wishlistSlugs]
-  );
+  const refreshActiveAccount = async () => {
+    if (customerUser) {
+      await loadAccountData(customerUser.id);
+    }
+  };
+
+  const selectTab = (tab: AccountTab, orderNumber?: string) => {
+    setActiveTab(tab);
+    if (tab !== "orders") {
+      setSelectedOrder(null);
+    }
+    if (tab === "support" && orderNumber) {
+      setSupportOrderNumber(orderNumber);
+    }
+  };
 
   return (
-    <div className="site-container space-y-10">
-      {/* Page Header */}
-      <div className="border-b border-black pb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="type-label block mb-2">
-            {customerUser
-              ? `PERSONAL BADMINTON GEAR HUB · ${customerUser.email}`
-              : "FEATHERS ACCOUNT · EQUIPMENT LOCKER · WISHLIST SYNC"}
-          </span>
-          <h1 className="type-display uppercase">
-            {customerUser ? customerUser.name : "ACCOUNT"}
-          </h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="site-container space-y-6 sm:space-y-8">
+      {/* Breadcrumb & Page Heading */}
+      <div className="space-y-2 pb-4 border-b border-[#111C28]/10">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-1.5 text-[12px] text-[#475569]"
+        >
           <TransitionLink
-            href="/wishlist"
-            className="px-5 py-2.5 rounded-full border border-black/25 hover:border-black type-label inline-flex items-center gap-2"
+            href="/"
+            className="hover:text-[#111C28] transition-colors"
           >
-            <Heart size={14} />
-            <span>Smart Wishlist ({wishlistSlugs.length})</span>
+            Home
           </TransitionLink>
+          <ChevronRight size={12} aria-hidden="true" />
+          <span className="text-[#111C28] font-medium">My account</span>
+        </nav>
 
-          {customerUser && (
-            <button
-              type="button"
-              onClick={handleCustomerLogout}
-              className="px-5 py-2.5 rounded-full border border-black hover:bg-black hover:text-white transition-colors type-label inline-flex items-center gap-2"
-            >
-              <LogOut size={14} />
-              <span>Sign Out</span>
-            </button>
-          )}
-        </div>
+        <h1
+          className="text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] leading-[1.1] text-[#111C28]"
+          style={{
+            fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+          }}
+        >
+          My account
+        </h1>
       </div>
 
+      {/* Auth Loading State */}
       {!customerAuthLoaded ? (
-        <div className="py-10 type-label text-black/55">
-          LOADING YOUR GEAR HUB...
+        <div className="flex flex-col lg:flex-row gap-8 items-start">
+          <div className="w-full lg:w-[252px] h-72 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse shrink-0" />
+          <div className="flex-1 w-full space-y-5">
+            <div className="h-28 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="h-24 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+              <div className="h-24 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+              <div className="h-24 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+            </div>
+          </div>
         </div>
       ) : !customerUser ? (
-        /* Unauthenticated Customer Sign In / Sign Up + Guest Order Tracker */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-6 border border-black rounded-[28px] p-6 sm:p-8 space-y-6 bg-white">
-            <div className="flex gap-2 border-b border-black/15 pb-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("login");
-                  setAuthError(null);
-                }}
-                className={`px-5 py-2 rounded-full type-label transition-colors ${
-                  authMode === "login"
-                    ? "bg-black text-white"
-                    : "border border-black/20 text-black hover:border-black"
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("register");
-                  setAuthError(null);
-                }}
-                className={`px-5 py-2 rounded-full type-label transition-colors ${
-                  authMode === "register"
-                    ? "bg-black text-white"
-                    : "border border-black/20 text-black hover:border-black"
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
-
-            {wishlistSlugs.length > 0 && (
-              <div className="rounded-xl border border-black/15 bg-black/[0.03] px-4 py-3 text-xs font-mono text-black/80">
-                Your {wishlistSlugs.length} guest wishlist{" "}
-                {wishlistSlugs.length === 1 ? "item" : "items"} will
-                automatically sync into your Gear Hub upon sign-in.
-              </div>
-            )}
-
-            {authError && (
-              <div className="rounded-xl border border-black bg-black text-white px-4 py-3 text-xs font-mono">
-                {authError}
-              </div>
-            )}
-
-            <form onSubmit={handleCustomerAuthSubmit} className="space-y-4">
-              {authMode === "register" && (
-                <div>
-                  <label
-                    htmlFor="cust-name"
-                    className="type-label block mb-1.5 text-black/70"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    id="cust-name"
-                    required
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    placeholder="e.g. Aarav Sharma"
-                    className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="cust-email"
-                  className="type-label block mb-1.5 text-black/70"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="cust-email"
-                  type="email"
-                  required
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
-                />
-              </div>
-
-              {authMode === "register" && (
-                <div>
-                  <label
-                    htmlFor="cust-phone"
-                    className="type-label block mb-1.5 text-black/70"
-                  >
-                    Phone Number (Optional)
-                  </label>
-                  <input
-                    id="cust-phone"
-                    value={authPhone}
-                    onChange={(e) => setAuthPhone(e.target.value)}
-                    placeholder="+91 98XXXXXXXX"
-                    className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-black"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="cust-password"
-                  className="type-label block mb-1.5 text-black/70"
-                >
-                  Password {authMode === "register" ? "(Min 8 characters)" : ""}
-                </label>
-                <input
-                  id="cust-password"
-                  type="password"
-                  required
-                  minLength={authMode === "register" ? 8 : 1}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full btn-solid-black py-3.5 type-label"
-              >
-                {authBusy
-                  ? "Please wait..."
-                  : authMode === "login"
-                  ? "Sign In to Gear Hub"
-                  : "Create Gear Hub Account"}
-              </button>
-            </form>
-
-            <div className="pt-4 border-t border-black/10 flex items-center justify-between text-xs font-mono text-black/65">
-              <span>Store Admin &amp; Operations</span>
-              <Link
-                href="/admin/login"
-                className="text-black font-semibold underline underline-offset-4 hover:opacity-70"
-              >
-                Admin Sign In →
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 space-y-6">
-            <div className="border border-black/25 rounded-[28px] p-6 sm:p-8 space-y-5 bg-black/[0.015]">
-              <div>
-                <span className="type-label text-black/55 block mb-1">
-                  GUEST ORDER TRACKER
-                </span>
-                <h2 className="font-semibold text-xl text-black">
-                  Track Order Without Signing In
-                </h2>
-                <p className="text-xs sm:text-sm text-black/65 mt-1">
-                  Enter your Feathers order number and checkout email or phone.
-                </p>
-              </div>
-
-              <form onSubmit={handleManualTrackSubmit} className="space-y-3">
-                <input
-                  required
-                  value={lookupOrderNumber}
-                  onChange={(e) => setLookupOrderNumber(e.target.value)}
-                  placeholder="Order Number (e.g. FB-2026-XXXX)"
-                  className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm font-mono uppercase bg-white focus:outline-none focus:border-black"
-                />
-                <input
-                  required
-                  value={lookupContact}
-                  onChange={(e) => setLookupContact(e.target.value)}
-                  placeholder="Order Email or 10-digit Phone"
-                  className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm font-mono bg-white focus:outline-none focus:border-black"
-                />
-                <button
-                  type="submit"
-                  disabled={trackLoading}
-                  className="w-full btn-solid-black py-3 type-label"
-                >
-                  {trackLoading ? "Checking Order..." : "Track Order"}
-                </button>
-              </form>
-
-              {trackError && (
-                <p className="text-xs font-mono text-red-700">{trackError}</p>
-              )}
-            </div>
-
-            {trackedOrder && (
-              <OrderTrackingView
-                order={trackedOrder}
-                onSubmitReturn={handleReturnSubmit}
-                returnReason={returnReason}
-                onChangeReturnReason={setReturnReason}
-                returnFeedback={returnFeedback}
-              />
-            )}
-          </div>
-        </div>
+        /* Unauthenticated Experience */
+        <AccountAuthView
+          authMode={authMode}
+          onChangeAuthMode={(mode) => {
+            setAuthMode(mode);
+            setAuthError(null);
+          }}
+          authName={authName}
+          onChangeAuthName={setAuthName}
+          authEmail={authEmail}
+          onChangeAuthEmail={setAuthEmail}
+          authPhone={authPhone}
+          onChangeAuthPhone={setAuthPhone}
+          authPassword={authPassword}
+          onChangeAuthPassword={setAuthPassword}
+          authError={authError}
+          authBusy={authBusy}
+          onSubmitAuth={handleCustomerAuthSubmit}
+          wishlistCount={wishlistSlugs.length}
+          lookupOrderNumber={lookupOrderNumber}
+          onChangeLookupOrderNumber={setLookupOrderNumber}
+          lookupContact={lookupContact}
+          onChangeLookupContact={setLookupContact}
+          trackedOrder={trackedOrder}
+          trackError={trackError}
+          trackLoading={trackLoading}
+          onSubmitLookup={handleManualTrackSubmit}
+        />
       ) : (
-        /* Authenticated Personal Badminton Gear Hub */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Hub Sidebar */}
+        /* Authenticated Two-Column Account Experience */
+        <div className="flex flex-col lg:flex-row lg:items-start gap-7 lg:gap-8">
+          {/* Desktop Left Navigation Sidebar (240-260px sticky) */}
+          <aside
+            aria-label="Account navigation"
+            className="hidden lg:block w-[252px] shrink-0 lg:sticky lg:top-[104px] rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-2.5 space-y-1"
+          >
+            <nav className="space-y-1">
+              {(
+                [
+                  { id: "overview", label: "Overview", icon: LayoutDashboard },
+                  {
+                    id: "orders",
+                    label: "My orders",
+                    icon: Package,
+                    count: ordersLoaded ? orders.length : null,
+                  },
+                  {
+                    id: "addresses",
+                    label: "Saved addresses",
+                    icon: MapPin,
+                    count: addressesLoaded ? addresses.length : null,
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => selectTab(item.id)}
+                    className={`w-full min-h-[42px] px-3.5 rounded-xl text-[13.5px] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#162332] text-white font-semibold"
+                        : "text-[#111C28] hover:bg-white"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Icon size={16} aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </span>
+                    {"count" in item && item.count !== null && (
+                      <span
+                        className={`text-[11.5px] tabular-nums px-2 py-0.5 rounded-full ${
+                          active
+                            ? "bg-white/15 text-white"
+                            : "bg-white border border-[#111C28]/12 text-[#475569]"
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* Direct route link to existing Wishlist page */}
+              <TransitionLink
+                href="/wishlist"
+                className="w-full min-h-[42px] px-3.5 rounded-xl text-[13.5px] font-medium text-[#111C28] hover:bg-white flex items-center justify-between gap-2 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Heart size={16} aria-hidden="true" />
+                  <span>Wishlist</span>
+                </span>
+                <span className="text-[11.5px] tabular-nums px-2 py-0.5 rounded-full bg-white border border-[#111C28]/12 text-[#475569]">
+                  {wishlistSlugs.length}
+                </span>
+              </TransitionLink>
+
+              {(
+                [
+                  {
+                    id: "profile",
+                    label: "Profile settings",
+                    icon: UserCog,
+                  },
+                  {
+                    id: "security",
+                    label: "Account security",
+                    icon: Shield,
+                  },
+                  {
+                    id: "support",
+                    label: "Help & support",
+                    icon: LifeBuoy,
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => selectTab(item.id)}
+                    className={`w-full min-h-[42px] px-3.5 rounded-xl text-[13.5px] font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#162332] text-white font-semibold"
+                        : "text-[#111C28] hover:bg-white"
+                    }`}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="pt-2 mt-2 border-t border-[#111C28]/10">
+              <button
+                type="button"
+                onClick={handleCustomerLogout}
+                className="w-full min-h-[42px] px-3.5 rounded-xl text-[13.5px] font-medium text-[#475569] hover:text-red-700 hover:bg-white flex items-center gap-2.5 transition-colors cursor-pointer"
+              >
+                <LogOut size={16} aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </aside>
+
+          {/* Compact Mobile & Tablet Navigation (no horizontal overflow or nested scroll) */}
           <nav
-            aria-label="Gear Hub navigation"
-            className="lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0"
+            aria-label="Mobile account navigation"
+            className="lg:hidden grid grid-cols-2 sm:grid-cols-4 gap-2"
           >
             {(
               [
-                { id: "hub", label: "Gear Hub", icon: Home },
-                {
-                  id: "equipment",
-                  label: `My Equipment (${equipment.length})`,
-                  icon: Wrench,
-                },
-                {
-                  id: "orders",
-                  label: `My Orders (${orders.length})`,
-                  icon: Package,
-                },
-                { id: "tracking", label: "Track Orders", icon: Truck },
-                {
-                  id: "support",
-                  label: `Service Centre (${supportTickets.length})`,
-                  icon: LifeBuoy,
-                },
-                { id: "settings", label: "Settings & Privacy", icon: Settings },
+                { id: "overview", label: "Overview", icon: LayoutDashboard },
+                { id: "orders", label: "My orders", icon: Package },
+                { id: "addresses", label: "Saved addresses", icon: MapPin },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -1054,1074 +669,171 @@ function AccountDashboardContent() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`shrink-0 px-4 py-3 rounded-full border text-left type-label inline-flex items-center gap-2.5 transition-colors ${
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => selectTab(item.id)}
+                  className={`min-h-[42px] px-3 rounded-xl border text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     active
-                      ? "bg-black text-white border-black"
-                      : "bg-white text-black border-black/20 hover:border-black"
+                      ? "bg-[#162332] text-white border-[#162332] font-semibold"
+                      : "bg-[#F7F8FA] text-[#111C28] border-[#111C28]/12 hover:border-[#111C28]/30"
                   }`}
                 >
-                  <Icon size={14} />
-                  <span>{item.label}</span>
+                  <Icon size={14} aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
+
+            <TransitionLink
+              href="/wishlist"
+              className="min-h-[42px] px-3 rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] text-[#111C28] hover:border-[#111C28]/30 text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Heart size={14} aria-hidden="true" />
+              <span className="truncate">Wishlist ({wishlistSlugs.length})</span>
+            </TransitionLink>
+
+            {(
+              [
+                { id: "profile", label: "Profile settings", icon: UserCog },
+                { id: "security", label: "Account security", icon: Shield },
+                { id: "support", label: "Help & support", icon: LifeBuoy },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => selectTab(item.id)}
+                  className={`min-h-[42px] px-3 rounded-xl border text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-[#162332] text-white border-[#162332] font-semibold"
+                      : "bg-[#F7F8FA] text-[#111C28] border-[#111C28]/12 hover:border-[#111C28]/30"
+                  }`}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={handleCustomerLogout}
+              className="min-h-[42px] px-3 rounded-xl border border-[#111C28]/12 bg-white text-[#475569] hover:text-red-700 hover:border-red-300 text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <LogOut size={14} aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
           </nav>
 
-          {/* Main Hub Panel */}
-          <div className="lg:col-span-9 space-y-8">
-            {/* TAB: GEAR HUB HOMEPAGE */}
-            {activeTab === "hub" && (
-              <div className="space-y-8">
-                {/* Welcome + Quick Services */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 bg-[#0b0b0b] text-white space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <span className="type-label text-white/55 block mb-1.5">
-                        YOUR COURT COMMAND CENTRE
-                      </span>
-                      <h2 className="text-2xl sm:text-3xl font-semibold text-white">
-                        Welcome back, {customerUser.name.split(" ")[0]}.
-                      </h2>
-                      <p className="text-sm text-white/65 mt-1">
-                        Manage your equipment locker, track restringing, reorder
-                        court essentials, and follow active deliveries.
-                      </p>
-                    </div>
-                    <TransitionLink
-                      href="/racket-finder"
-                      className="btn-solid-white px-5 py-2.5 type-label"
-                    >
-                      Smart Racket Finder →
-                    </TransitionLink>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-white/15">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("tracking")}
-                      className="px-4 py-2 rounded-full border border-white/25 text-white hover:bg-white hover:text-black transition-colors text-[11px] font-mono uppercase"
-                    >
-                      Track Delivery
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("equipment")}
-                      className="px-4 py-2 rounded-full border border-white/25 text-white hover:bg-white hover:text-black transition-colors text-[11px] font-mono uppercase"
-                    >
-                      Log Restringing ({maintenanceLogs.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("support")}
-                      className="px-4 py-2 rounded-full border border-white/25 text-white hover:bg-white hover:text-black transition-colors text-[11px] font-mono uppercase"
-                    >
-                      Customer Service
-                    </button>
-                    <TransitionLink
-                      href="/wishlist"
-                      className="px-4 py-2 rounded-full border border-white/25 text-white hover:bg-white hover:text-black transition-colors text-[11px] font-mono uppercase"
-                    >
-                      Wishlist Collections ({wishlistSlugs.length})
-                    </TransitionLink>
-                  </div>
-                </div>
-
-                {/* Active Orders & Recent Purchases */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="type-label text-black/65">
-                      {activeOrders.length > 0
-                        ? `Active Orders (${activeOrders.length})`
-                        : "Recent Purchases"}
-                    </h3>
-                    {orders.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("orders")}
-                        className="type-label link-underline"
-                      >
-                        All Orders ({orders.length}) →
-                      </button>
-                    )}
-                  </div>
-
-                  {!ordersLoaded ? (
-                    <div className="type-label text-black/45">
-                      Checking order history...
-                    </div>
-                  ) : orders.length === 0 ? (
-                    <div className="border border-black/20 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
-                      <p className="text-sm text-black/65">
-                        You have no orders recorded under {customerUser.email}{" "}
-                        yet.
-                      </p>
-                      <TransitionLink
-                        href="/collections/racquets"
-                        className="btn-solid-black px-5 py-2.5 type-label"
-                      >
-                        Explore Equipment
-                      </TransitionLink>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {(activeOrders.length > 0 ? activeOrders : orders)
-                        .slice(0, 2)
-                        .map((ord) => (
-                          <div
-                            key={ord.id}
-                            className="border border-black rounded-2xl p-5 space-y-3 bg-white"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs font-semibold">
-                                {ord.orderNumber}
-                              </span>
-                              <span className="px-2.5 py-0.5 rounded-full bg-black text-white text-[10px] font-mono uppercase">
-                                {ord.status.replaceAll("_", " ")}
-                              </span>
-                            </div>
-                            <p className="text-xs text-black/70">
-                              {ord.items
-                                .map((i) => `${i.productName} ×${i.quantity}`)
-                                .join(", ")}
-                            </p>
-                            <div className="flex items-center justify-between pt-2 border-t border-black/10 text-xs font-mono">
-                              <span className="font-semibold">
-                                {formatINR(Math.round(ord.totalPaise / 100))}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTrackedOrder(ord);
-                                  setActiveTab("tracking");
-                                }}
-                                className="type-label link-underline"
-                              >
-                                Track →
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Buy Again — Reorder Consumables & Essentials */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="type-label text-black/55 block">
-                        REORDER ESSENTIALS
-                      </span>
-                      <h3 className="font-semibold text-xl">Buy Again</h3>
-                    </div>
-                    <TransitionLink
-                      href="/collections/accessories"
-                      className="type-label link-underline"
-                    >
-                      Shuttles, Grips &amp; Strings →
-                    </TransitionLink>
-                  </div>
-
-                  {buyAgainItems.length === 0 ? (
-                    <div className="border border-black/20 rounded-2xl p-6 text-sm text-black/65">
-                      Previously purchased grips, strings, shuttles, and gear
-                      from your orders will appear here for one-click reorder.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {buyAgainItems.map((entry) => {
-                        const slug =
-                          entry.liveProduct?.slug ??
-                          entry.staticProduct?.slug ??
-                          entry.sku;
-                        const inStock = entry.liveProduct
-                          ? entry.liveProduct.inStock &&
-                            entry.liveProduct.totalAvailable > 0
-                          : Boolean(entry.staticProduct?.inStock);
-                        const priceInr = entry.liveProduct
-                          ? Math.round(entry.liveProduct.pricePaise / 100)
-                          : entry.staticProduct?.price ?? 0;
-
-                        return (
-                          <div
-                            key={slug}
-                            className="border border-black/20 rounded-2xl p-4 flex items-center justify-between gap-4 bg-white"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <span className="text-[10px] font-mono uppercase text-black/50 block">
-                                {entry.consumablePriority >= 2
-                                  ? "Court Consumable"
-                                  : "Past Purchase"}
-                              </span>
-                              <div className="font-semibold text-sm truncate">
-                                {entry.productName}
-                              </div>
-                              <div className="text-xs font-mono text-black/65">
-                                {formatINR(priceInr)} ·{" "}
-                                {inStock ? "In Stock" : "Out of Stock"}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={!inStock}
-                              onClick={() => handleQuickReorder(entry)}
-                              className="btn-solid-black px-4 py-2 text-[10px] font-mono uppercase shrink-0 inline-flex items-center gap-1.5 disabled:opacity-35"
-                            >
-                              {reorderedSlug === slug ? (
-                                <>
-                                  <Check size={12} />
-                                  <span>Added</span>
-                                </>
-                              ) : (
-                                <>
-                                  <RefreshCw size={12} />
-                                  <span>Buy Again</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Personal Gear Recommendations + Preference Control */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="type-label text-black/55 inline-flex items-center gap-1.5 mb-1">
-                        <Sparkles size={13} />
-                        <span>PERSONAL GEAR RECOMMENDATIONS</span>
-                      </span>
-                      <h3 className="font-semibold text-xl">
-                        Tailored to Your Court Preferences
-                      </h3>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingGearPrefs((s) => !s)}
-                        className="px-4 py-2 rounded-full border border-black/30 hover:border-black type-label inline-flex items-center gap-1.5"
-                      >
-                        <SlidersHorizontal size={12} />
-                        <span>Edit Preferences</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleSaveGearPrefs({
-                            ...gearPrefs,
-                            enabled: !gearPrefs.enabled,
-                          })
-                        }
-                        className="px-4 py-2 rounded-full border border-black/20 text-[11px] font-mono uppercase"
-                      >
-                        {gearPrefs.enabled
-                          ? "Disable Personalisation"
-                          : "Enable Personalisation"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {gearPrefsSavedMsg && (
-                    <p className="text-xs font-mono text-black/75">
-                      {gearPrefsSavedMsg}
-                    </p>
-                  )}
-
-                  {editingGearPrefs && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSaveGearPrefs(gearPrefs);
-                      }}
-                      className="rounded-2xl border border-black/15 bg-black/[0.02] p-5 space-y-4"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-                        <select
-                          value={gearPrefs.playingLevel ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              playingLevel: e.target.value || null,
-                            })
-                          }
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        >
-                          <option value="">Playing Level (Any)</option>
-                          <option value="Beginner">Beginner</option>
-                          <option value="Intermediate">Intermediate</option>
-                          <option value="Advanced">Advanced</option>
-                          <option value="Pro">Pro</option>
-                        </select>
-
-                        <select
-                          value={gearPrefs.playingStyle ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              playingStyle: e.target.value || null,
-                            })
-                          }
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        >
-                          <option value="">Playing Style (Any)</option>
-                          <option value="Attacking">Attacking</option>
-                          <option value="Speed">Speed / Defensive</option>
-                          <option value="Balanced">All-Round / Balanced</option>
-                        </select>
-
-                        <select
-                          value={gearPrefs.racketBalance ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              racketBalance: e.target.value || null,
-                            })
-                          }
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        >
-                          <option value="">Racket Balance (Any)</option>
-                          <option value="Head Heavy">Head Heavy</option>
-                          <option value="Head Light">Head Light</option>
-                          <option value="Even Balance">Even Balance</option>
-                        </select>
-
-                        <select
-                          value={gearPrefs.shoeSizeUk ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              shoeSizeUk: e.target.value || null,
-                            })
-                          }
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        >
-                          <option value="">Shoe Size (Any)</option>
-                          <option value="UK 7">UK 7 (25.5 cm)</option>
-                          <option value="UK 8">UK 8 (26.5 cm)</option>
-                          <option value="UK 9">UK 9 (27.5 cm)</option>
-                          <option value="UK 10">UK 10 (28.5 cm)</option>
-                          <option value="UK 11">UK 11 (29.5 cm)</option>
-                        </select>
-
-                        <input
-                          type="number"
-                          min={2000}
-                          step={500}
-                          value={gearPrefs.budgetMaxInr ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              budgetMaxInr: e.target.value
-                                ? Number(e.target.value)
-                                : null,
-                            })
-                          }
-                          placeholder="Max Budget ₹ (Optional)"
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        />
-
-                        <input
-                          value={gearPrefs.preferredBrand ?? ""}
-                          onChange={(e) =>
-                            setGearPrefs({
-                              ...gearPrefs,
-                              preferredBrand: e.target.value || null,
-                            })
-                          }
-                          placeholder="Preferred Brand (e.g. Yonex)"
-                          className="border border-black/30 rounded-full px-3.5 py-2.5 bg-white"
-                        />
-                      </div>
-
-                      <div className="flex gap-2">
-                        <button
-                          type="submit"
-                          className="btn-solid-black px-5 py-2 type-label"
-                        >
-                          Save Preferences
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingGearPrefs(false)}
-                          className="px-4 py-2 rounded-full border border-black/25 type-label"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {!gearPrefs.enabled ? (
-                    <p className="text-xs font-mono text-black/55">
-                      Gear personalisation is currently paused per your privacy
-                      setting.
-                    </p>
-                  ) : recommendedGear.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {recommendedGear.map(({ product, reasons }) => {
-                        const staticP = PRODUCTS.find(
-                          (x) => x.slug === product.slug
-                        );
-                        return (
-                          <TransitionLink
-                            key={product.slug}
-                            href={`/products/${product.slug}`}
-                            className="border border-black/20 rounded-2xl p-4 hover:border-black transition-colors space-y-2"
-                          >
-                            {staticP && (
-                              <div className="h-32 flex items-center justify-center">
-                                <AccessoryArtwork
-                                  product={staticP}
-                                  className="max-h-full max-w-full object-contain"
-                                />
-                              </div>
-                            )}
-                            <div className="font-semibold text-sm">
-                              {product.name}
-                            </div>
-                            <div className="font-mono text-xs text-black/70">
-                              {formatINR(Math.round(product.pricePaise / 100))}
-                            </div>
-                            <div className="text-[11px] font-mono text-black/55">
-                              Matched: {reasons.join(" · ")}
-                            </div>
-                          </TransitionLink>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs sm:text-sm text-black/65">
-                      Set your playing level, style, shoe size, or balance
-                      preference using &ldquo;Edit Preferences&rdquo; to see
-                      real-time in-stock matches.
-                    </p>
-                  )}
-                </div>
-
-                {/* Saved Wishlist Snapshot */}
-                {savedPreviewProducts.length > 0 && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="type-label text-black/65">
-                        Saved Wishlist Highlights
-                      </h3>
-                      <TransitionLink
-                        href="/wishlist"
-                        className="type-label link-underline"
-                      >
-                        Manage Collections →
-                      </TransitionLink>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {savedPreviewProducts.map((p) => (
-                        <TransitionLink
-                          key={p.slug}
-                          href={`/products/${p.slug}`}
-                          className="border border-black/20 rounded-2xl p-4 hover:border-black transition-colors flex items-center gap-3"
-                        >
-                          <div className="w-16 h-16 shrink-0 flex items-center justify-center">
-                            <AccessoryArtwork
-                              product={p}
-                              className="max-h-full max-w-full object-contain"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold truncate">
-                              {p.name}
-                            </div>
-                            <div className="text-xs font-mono text-black/65">
-                              {formatINR(p.price)}
-                            </div>
-                          </div>
-                        </TransitionLink>
-                      ))}
-                    </div>
-                  </div>
-                )}
+          {/* Main Account Panel */}
+          <div className="flex-1 min-w-0 space-y-6">
+            {dataError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-950"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{dataError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void refreshActiveAccount()}
+                  className="min-h-[34px] px-3 rounded-full bg-white border border-amber-300 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  <span>Retry</span>
+                </button>
               </div>
             )}
 
-            {/* TAB: MY EQUIPMENT & MAINTENANCE */}
-            {activeTab === "equipment" && (
-              <EquipmentMaintenanceTab
-                equipment={equipment}
-                maintenanceLogs={maintenanceLogs}
+            {activeTab === "overview" && (
+              <AccountOverviewPanel
+                customerName={customerUser.name}
+                customerEmail={customerUser.email}
+                memberSince={customerUser.createdAt}
                 orders={orders}
-                onRefresh={loadHubData}
+                ordersLoaded={ordersLoaded}
+                addressesCount={addresses.length}
+                addressesLoaded={addressesLoaded}
+                wishlistCount={wishlistSlugs.length}
+                liveProducts={liveProducts}
+                onNavigateTab={(tab) => selectTab(tab)}
+                onViewOrder={(ord) => {
+                  setSelectedOrder(ord);
+                  setActiveTab("orders");
+                }}
               />
             )}
 
-            {/* TAB: MY ORDERS */}
             {activeTab === "orders" && (
-              <div className="space-y-5">
-                {!ordersLoaded ? (
-                  <div className="type-label text-black/55">
-                    LOADING YOUR ORDERS...
-                  </div>
-                ) : orders.length === 0 ? (
-                  <div className="border border-black rounded-[28px] p-10 text-center space-y-4">
-                    <p className="type-heading text-[24px]">NO ORDERS YET</p>
-                    <p className="text-sm text-black/65 max-w-md mx-auto">
-                      Orders placed with {customerUser.email} appear here
-                      automatically.
-                    </p>
-                    <TransitionLink
-                      href="/collections/racquets"
-                      className="btn-solid-black px-6 py-3 type-label inline-flex"
-                    >
-                      Shop Equipment
-                    </TransitionLink>
-                  </div>
-                ) : (
-                  orders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="border border-black rounded-[24px] p-6 space-y-4 bg-white"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/10 pb-4">
-                        <div>
-                          <span className="type-label text-black/55 block">
-                            ORDER {ord.orderNumber} ·{" "}
-                            {ord.createdAt
-                              ? new Date(ord.createdAt).toLocaleDateString(
-                                  "en-IN",
-                                  {
-                                    day: "numeric",
-                                    month: "short",
-                                    year: "numeric",
-                                  }
-                                )
-                              : ""}
-                          </span>
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            <span className="px-3 py-1 rounded-full bg-black text-white text-[10px] font-mono uppercase">
-                              {ord.status.replaceAll("_", " ")}
-                            </span>
-                            <span className="px-3 py-1 rounded-full border border-black/20 text-[10px] font-mono uppercase">
-                              Payment: {ord.paymentStatus}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="text-left sm:text-right font-mono space-y-2">
-                          <div className="text-lg font-semibold">
-                            {formatINR(Math.round(ord.totalPaise / 100))}
-                          </div>
-                          <div className="flex flex-wrap sm:justify-end gap-3">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTrackedOrder(ord);
-                                setActiveTab("tracking");
-                              }}
-                              className="type-label link-underline"
-                            >
-                              Track →
-                            </button>
-                            <a
-                              href={`/api/customer/orders/${encodeURIComponent(
-                                ord.id
-                              )}/invoice`}
-                              className="type-label inline-flex items-center gap-1 link-underline"
-                            >
-                              <Download size={12} />
-                              <span>Invoice</span>
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab("support")}
-                              className="type-label link-underline"
-                            >
-                              Report Issue
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 text-xs font-mono text-black/75">
-                        {ord.items.map((it) => (
-                          <div key={it.id} className="space-y-0.5">
-                            <div className="flex justify-between">
-                              <span>
-                                {it.productName} ({it.variantLabel}) ×{" "}
-                                {it.quantity}
-                              </span>
-                              <span>
-                                {formatINR(Math.round(it.totalPaise / 100))}
-                              </span>
-                            </div>
-                            {it.customization && (
-                              <div className="text-[11px] text-[#162332]">
-                                Custom stringing: {it.customization.stringName}{" "}
-                                · {it.customization.tensionLbs} lbs
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+              <AccountOrdersPanel
+                orders={orders}
+                ordersLoaded={ordersLoaded}
+                liveProducts={liveProducts}
+                selectedOrder={selectedOrder}
+                onSelectOrder={setSelectedOrder}
+                onOpenSupport={(order) => selectTab("support", order.orderNumber)}
+              />
             )}
 
-            {/* TAB: TRACK ORDERS */}
-            {activeTab === "tracking" && (
-              <div className="space-y-6">
-                {orders.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {orders.map((ord) => (
-                      <button
-                        key={ord.id}
-                        type="button"
-                        onClick={() => setTrackedOrder(ord)}
-                        className={`px-4 py-2 rounded-full border text-xs font-mono transition-colors ${
-                          (trackedOrder?.id ?? orders[0]?.id) === ord.id
-                            ? "bg-black text-white border-black"
-                            : "border-black/25 hover:border-black"
-                        }`}
-                      >
-                        {ord.orderNumber}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {(trackedOrder || orders[0]) && (
-                  <OrderTrackingView
-                    order={trackedOrder ?? orders[0]}
-                    allowInvoiceDownload={true}
-                    onSubmitReturn={handleReturnSubmit}
-                    returnReason={returnReason}
-                    onChangeReturnReason={setReturnReason}
-                    returnFeedback={returnFeedback}
-                  />
-                )}
-
-                <div className="border border-black/20 rounded-[24px] p-6 space-y-3 bg-black/[0.02]">
-                  <span className="type-label text-black/60 block">
-                    LOOK UP ANOTHER ORDER NUMBER
-                  </span>
-                  <form
-                    onSubmit={handleManualTrackSubmit}
-                    className="flex flex-wrap gap-2"
-                  >
-                    <input
-                      required
-                      value={lookupOrderNumber}
-                      onChange={(e) => setLookupOrderNumber(e.target.value)}
-                      placeholder="Order Number"
-                      className="flex-1 min-w-[180px] border border-black/30 rounded-full px-4 py-2 text-xs font-mono uppercase bg-white"
-                    />
-                    <input
-                      required
-                      value={lookupContact}
-                      onChange={(e) => setLookupContact(e.target.value)}
-                      placeholder="Order Email or Phone"
-                      className="flex-1 min-w-[180px] border border-black/30 rounded-full px-4 py-2 text-xs font-mono bg-white"
-                    />
-                    <button
-                      type="submit"
-                      className="btn-solid-black px-5 py-2 type-label"
-                    >
-                      Look Up
-                    </button>
-                  </form>
-                  {trackError && (
-                    <p className="text-xs font-mono text-red-700">
-                      {trackError}
-                    </p>
-                  )}
-                </div>
-              </div>
+            {activeTab === "addresses" && (
+              <AccountAddressesPanel
+                addresses={addresses}
+                addressesLoaded={addressesLoaded}
+                defaultRecipientName={customerUser.name}
+                defaultPhone={customerUser.phone ?? ""}
+                onRefresh={refreshActiveAccount}
+                onRemoveLocal={(id) =>
+                  setAddresses((prev) => prev.filter((a) => a.id !== id))
+                }
+              />
             )}
 
-            {/* TAB: CUSTOMER SERVICE CENTRE */}
+            {activeTab === "profile" && (
+              <AccountProfilePanel
+                key={customerUser.id}
+                customerEmail={customerUser.email}
+                initialName={customerUser.name}
+                initialPhone={customerUser.phone ?? ""}
+                onProfileSaved={(updated) => {
+                  setCustomerSession({
+                    ...updated,
+                    createdAt: updated.createdAt ?? customerUser.createdAt,
+                    role: "customer",
+                  });
+                }}
+              />
+            )}
+
+            {activeTab === "security" && (
+              <AccountSecurityPanel
+                notifPrefs={notifPrefs}
+                onToggleNotifPref={handleToggleNotifPref}
+                notifFeedback={notifFeedback}
+                onSignOut={handleCustomerLogout}
+              />
+            )}
+
             {activeTab === "support" && (
               <SupportCentreTab
                 tickets={supportTickets}
                 orders={orders}
-                onRefresh={loadHubData}
+                onRefresh={refreshActiveAccount}
+                initialOrderNumber={supportOrderNumber}
               />
-            )}
-
-            {/* TAB: SETTINGS, ADDRESSES, NOTIFICATIONS & PRIVACY */}
-            {activeTab === "settings" && (
-              <div className="space-y-8">
-                {/* Profile Edit */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <span className="type-label text-black/55 block">
-                    PROFILE DETAILS
-                  </span>
-                  <form
-                    onSubmit={handleUpdateProfile}
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-                  >
-                    <input
-                      required
-                      value={profileName}
-                      onChange={(e) => setProfileName(e.target.value)}
-                      placeholder="Full Name"
-                      className="border border-black/30 rounded-full px-4 py-2.5 text-sm"
-                    />
-                    <input
-                      value={profilePhone}
-                      onChange={(e) => setProfilePhone(e.target.value)}
-                      placeholder="Phone (+91)"
-                      className="border border-black/30 rounded-full px-4 py-2.5 text-sm font-mono"
-                    />
-                    <div className="sm:col-span-2 flex flex-wrap items-center gap-4">
-                      <button
-                        type="submit"
-                        disabled={profileBusy}
-                        className="btn-solid-black px-6 py-2.5 type-label"
-                      >
-                        {profileBusy ? "Saving..." : "Save Profile"}
-                      </button>
-                      {profileFeedback && (
-                        <span className="text-xs font-mono">
-                          {profileFeedback}
-                        </span>
-                      )}
-                    </div>
-                  </form>
-                </div>
-
-                {/* Delivery Addresses */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="type-label text-black/55 block mb-1">
-                        DELIVERY ADDRESSES
-                      </span>
-                      <h3 className="font-semibold text-lg">Saved Addresses</h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetAddressForm();
-                        setShowAddressForm((s) => !s);
-                      }}
-                      className="btn-solid-black px-4 py-2 type-label inline-flex items-center gap-1"
-                    >
-                      <Plus size={13} />
-                      <span>Add Address</span>
-                    </button>
-                  </div>
-
-                  {showAddressForm && (
-                    <form
-                      onSubmit={handleSaveAddress}
-                      className="border border-black/20 rounded-2xl p-5 space-y-3"
-                    >
-                      {addrError && (
-                        <p className="text-xs font-mono text-red-700">
-                          {addrError}
-                        </p>
-                      )}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                        <input
-                          required
-                          value={addrLabel}
-                          onChange={(e) => setAddrLabel(e.target.value)}
-                          placeholder="Label (Home / Club)"
-                          className="border border-black/30 rounded-full px-4 py-2"
-                        />
-                        <input
-                          required
-                          value={addrFullName}
-                          onChange={(e) => setAddrFullName(e.target.value)}
-                          placeholder="Recipient Full Name *"
-                          className="border border-black/30 rounded-full px-4 py-2"
-                        />
-                        <input
-                          required
-                          value={addrPhone}
-                          onChange={(e) => setAddrPhone(e.target.value)}
-                          placeholder="Phone *"
-                          className="border border-black/30 rounded-full px-4 py-2 font-mono"
-                        />
-                      </div>
-                      <input
-                        required
-                        value={addrLine1}
-                        onChange={(e) => setAddrLine1(e.target.value)}
-                        placeholder="Street Address *"
-                        className="w-full border border-black/30 rounded-full px-4 py-2 text-sm"
-                      />
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
-                        <input
-                          required
-                          value={addrCity}
-                          onChange={(e) => setAddrCity(e.target.value)}
-                          placeholder="City *"
-                          className="border border-black/30 rounded-full px-4 py-2"
-                        />
-                        <input
-                          required
-                          value={addrState}
-                          onChange={(e) => setAddrState(e.target.value)}
-                          placeholder="State *"
-                          className="border border-black/30 rounded-full px-4 py-2"
-                        />
-                        <input
-                          required
-                          maxLength={6}
-                          value={addrPincode}
-                          onChange={(e) =>
-                            setAddrPincode(e.target.value.replace(/\D/g, ""))
-                          }
-                          placeholder="PIN *"
-                          className="border border-black/30 rounded-full px-4 py-2 font-mono"
-                        />
-                        <input
-                          value={addrGstin}
-                          onChange={(e) => setAddrGstin(e.target.value)}
-                          placeholder="GSTIN (Optional)"
-                          className="border border-black/30 rounded-full px-4 py-2 font-mono"
-                        />
-                      </div>
-                      <label className="inline-flex items-center gap-2 text-xs font-mono">
-                        <input
-                          type="checkbox"
-                          checked={addrIsDefault}
-                          onChange={(e) => setAddrIsDefault(e.target.checked)}
-                        />
-                        <span>Set as default address</span>
-                      </label>
-                      <div className="flex gap-2">
-                        <button
-                          type="submit"
-                          disabled={addrBusy}
-                          className="btn-solid-black px-5 py-2 type-label"
-                        >
-                          {addrBusy ? "Saving..." : "Save Address"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddressForm(false)}
-                          className="px-4 py-2 rounded-full border border-black/25 type-label"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {addresses.length === 0 ? (
-                    <p className="text-xs font-mono text-black/55">
-                      No addresses saved yet.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {addresses.map((addr) => (
-                        <div
-                          key={addr.id}
-                          className={`rounded-2xl border p-4 space-y-2 ${
-                            addr.isDefault
-                              ? "border-black ring-1 ring-black"
-                              : "border-black/20"
-                          }`}
-                        >
-                          <div className="flex justify-between items-center">
-                            <span className="type-label">{addr.label}</span>
-                            {addr.isDefault && (
-                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-black text-white">
-                                Default
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-sm font-semibold">
-                            {addr.fullName}
-                          </div>
-                          <div className="text-xs text-black/70">
-                            {addr.line1}, {addr.city}, {addr.state} —{" "}
-                            {addr.pincode}
-                          </div>
-                          <div className="flex flex-wrap gap-2 pt-2">
-                            {!addr.isDefault && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetDefaultAddress(addr.id)}
-                                className="text-[10px] font-mono uppercase px-3 py-1 rounded-full border border-black hover:bg-black hover:text-white"
-                              >
-                                Set Default
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => startEditAddress(addr)}
-                              className="text-[10px] font-mono uppercase px-3 py-1 rounded-full border border-black/25 inline-flex items-center gap-1"
-                            >
-                              <Edit3 size={11} />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAddress(addr.id)}
-                              className="text-[10px] font-mono uppercase px-3 py-1 rounded-full border border-black/25 inline-flex items-center gap-1"
-                            >
-                              <Trash2 size={11} />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Notifications & Privacy */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <div className="flex items-center gap-2">
-                    <Bell size={16} />
-                    <h3 className="font-semibold text-lg">
-                      Notifications &amp; Privacy
-                    </h3>
-                  </div>
-
-                  <div className="divide-y divide-black/10 border border-black/15 rounded-2xl overflow-hidden">
-                    {(
-                      [
-                        {
-                          key: "orderStatusUpdates",
-                          title: "Order Status Updates",
-                          desc: "Order confirmation, invoice, and dispatch notifications.",
-                        },
-                        {
-                          key: "backInStockAlerts",
-                          title: "Back-in-Stock & Restring Alerts",
-                          desc: "Consent for stock alerts & personal restringing email reminders when scheduler dispatch is enabled.",
-                        },
-                        {
-                          key: "wishlistAvailabilityAlerts",
-                          title: "Wishlist Availability Updates",
-                          desc: "Alerts for saved collection items returning to stock.",
-                        },
-                        {
-                          key: "priceDropAlerts",
-                          title: "Price-Drop Alerts",
-                          desc: "Consent for verified wishlist discount notifications.",
-                        },
-                      ] as const
-                    ).map((pref) => (
-                      <div
-                        key={pref.key}
-                        className="p-4 flex items-center justify-between gap-4"
-                      >
-                        <div>
-                          <div className="text-sm font-semibold">
-                            {pref.title}
-                          </div>
-                          <p className="text-xs text-black/60">{pref.desc}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleNotifPref(pref.key)}
-                          className={`px-4 py-1.5 rounded-full border text-[11px] font-mono uppercase ${
-                            notifPrefs[pref.key]
-                              ? "bg-black text-white border-black"
-                              : "border-black/25 text-black/60"
-                          }`}
-                        >
-                          {notifPrefs[pref.key] ? "Enabled" : "Off"}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  {notifFeedback && (
-                    <p className="text-xs font-mono">{notifFeedback}</p>
-                  )}
-
-                  {orderNotifications.length > 0 && (
-                    <div className="pt-2 space-y-2">
-                      <span className="type-label text-black/55 block">
-                        Sent / Queued Order Notifications
-                      </span>
-                      <div className="divide-y divide-black/10 border border-black/15 rounded-2xl px-4 text-xs font-mono">
-                        {orderNotifications.slice(0, 5).map((n) => (
-                          <div key={n.id} className="py-2.5">
-                            <span className="font-semibold">{n.subject}</span> ·{" "}
-                            <span className="text-black/55 uppercase">
-                              {n.status}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Password & Logout */}
-                <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <h3 className="font-semibold text-lg">
-                    Password &amp; Security
-                  </h3>
-                  <form
-                    onSubmit={handleChangePassword}
-                    className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm"
-                  >
-                    <input
-                      type="password"
-                      required
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Current Password"
-                      className="border border-black/30 rounded-full px-4 py-2.5"
-                    />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="New Password (8+ chars)"
-                      className="border border-black/30 rounded-full px-4 py-2.5"
-                    />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Confirm Password"
-                      className="border border-black/30 rounded-full px-4 py-2.5"
-                    />
-                    <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <button
-                        type="submit"
-                        disabled={passwordBusy}
-                        className="btn-solid-black px-6 py-2.5 type-label"
-                      >
-                        {passwordBusy ? "Updating..." : "Update Password"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCustomerLogout}
-                        className="px-5 py-2.5 rounded-full border border-black hover:bg-black hover:text-white type-label inline-flex items-center gap-1.5"
-                      >
-                        <LogOut size={13} />
-                        <span>Secure Sign Out</span>
-                      </button>
-                    </div>
-                  </form>
-                  {passwordFeedback && (
-                    <p className="text-xs font-mono">{passwordFeedback}</p>
-                  )}
-                </div>
-              </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Recently Viewed Gear */}
-      <RecentlyViewedSection />
+      {/* Recently Viewed Products — shown only on Overview tab for authenticated customers */}
+      {customerAuthLoaded && customerUser && activeTab === "overview" && (
+        <RecentlyViewedSection heading="Recently viewed" />
+      )}
     </div>
   );
 }
@@ -2130,11 +842,14 @@ export default function AccountPage() {
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[120px] pb-24"
+      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
     >
       <Suspense
         fallback={
-          <div className="site-container type-label">LOADING GEAR HUB...</div>
+          <div className="site-container space-y-6">
+            <div className="h-10 w-48 rounded-xl bg-[#F7F8FA] animate-pulse" />
+            <div className="h-64 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+          </div>
         }
       >
         <AccountDashboardContent />

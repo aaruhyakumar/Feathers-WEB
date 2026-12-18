@@ -70,12 +70,12 @@ export default function GuideArticlePage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[104px] pb-20"
+      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
     >
       <Suspense
         fallback={
-          <div className="site-container max-w-[1120px] py-10 type-label text-black/60">
-            LOADING BUYING GUIDE...
+          <div className="site-container max-w-[1120px] py-10 text-[13px] font-medium text-[#475569]">
+            Loading buying guide...
           </div>
         }
       >

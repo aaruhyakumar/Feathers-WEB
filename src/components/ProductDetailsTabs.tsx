@@ -22,8 +22,40 @@ export interface LiveProductMeta {
     sizeLabel: string;
     pricePaise: number;
     availableOnline: number;
+    lowStockThreshold?: number;
     inStock: boolean;
   }>;
+}
+
+function resolveVariantTensionText(
+  product: Product,
+  selectedSize: string
+): string | null {
+  const limits = product.specs.variantTensionLimits;
+  if (limits) {
+    if (selectedSize && limits[selectedSize]) {
+      const b = limits[selectedSize];
+      return `${b.minLbs}–${b.maxLbs} lbs`;
+    }
+    const weightCode = selectedSize.match(/\b([2-6]U)\b/i)?.[1]?.toUpperCase();
+    if (weightCode && limits[weightCode]) {
+      const b = limits[weightCode];
+      return `${b.minLbs}–${b.maxLbs} lbs (${weightCode})`;
+    }
+  }
+  if (
+    typeof product.specs.minTensionLbs === "number" &&
+    typeof product.specs.maxTensionLbs === "number"
+  ) {
+    return `${product.specs.minTensionLbs}–${product.specs.maxTensionLbs} lbs`;
+  }
+  if (product.specs.recommendedTension) {
+    return product.specs.recommendedTension;
+  }
+  if (product.specs.maxTensionLbs) {
+    return `Up to ${product.specs.maxTensionLbs} lbs`;
+  }
+  return null;
 }
 
 export function normalizeTechnicalTerm(raw: string): string {
@@ -37,7 +69,7 @@ export function normalizeTechnicalTerm(raw: string): string {
 
 interface ProductDetailsTabsProps {
   product: Product;
-  liveMeta: LiveProductMeta | null;
+  liveMeta?: LiveProductMeta | null;
   selectedColour: string;
   selectedSize: string;
   selectedSku?: string | null;
@@ -48,10 +80,8 @@ type DetailTabKey = "specifications" | "description" | "features";
 
 export function ProductDetailsTabs({
   product,
-  liveMeta,
   selectedColour,
   selectedSize,
-  selectedSku,
   description,
 }: ProductDetailsTabsProps) {
   const [activeTab, setActiveTab] = useState<DetailTabKey>("specifications");
@@ -68,7 +98,15 @@ export function ProductDetailsTabs({
 
     if (product.category === "racquets") {
       if (product.specs.weight) {
-        rows.push({ label: "Weight", value: product.specs.weight });
+        const pickedWeight = selectedSize.match(/\b([2-6]U)\b/i)?.[1]?.toUpperCase();
+        const defaultWeight = product.specs.weight.match(/\b([2-6]U)\b/i)?.[1]?.toUpperCase();
+        rows.push({
+          label: "Weight",
+          value:
+            pickedWeight && defaultWeight && pickedWeight !== defaultWeight
+              ? pickedWeight
+              : product.specs.weight,
+        });
       }
       if (product.specs.balance) {
         rows.push({
@@ -91,16 +129,20 @@ export function ProductDetailsTabs({
       if (product.specs.level) {
         rows.push({ label: "Playing level", value: product.specs.level });
       }
-      if (product.specs.maxTensionLbs) {
+      const tensionText = resolveVariantTensionText(product, selectedSize);
+      if (tensionText) {
         rows.push({
-          label: "Max string tension",
-          value: `Up to ${product.specs.maxTensionLbs} lbs`,
+          label: "Supported string tension",
+          value: tensionText,
         });
       }
-      if (product.specs.recommendedTension) {
+      if (product.specs.factoryStringing) {
         rows.push({
-          label: "Recommended string tension",
-          value: product.specs.recommendedTension,
+          label: "Factory setup",
+          value:
+            product.specs.factoryStringing === "unstrung"
+              ? "Supplied unstrung"
+              : "Factory pre-strung",
         });
       }
     } else if (product.category === "shoes") {
@@ -144,7 +186,7 @@ export function ProductDetailsTabs({
         rows.push({ label: "Fabric weight", value: product.specs.weight });
       }
       if (product.specs.balance) {
-        rows.push({ label: "Technology & support", value: product.specs.balance });
+        rows.push({ label: "Performance finish", value: product.specs.balance });
       }
       if (product.specs.flex) {
         rows.push({ label: "Fit & construction", value: product.specs.flex });
@@ -155,6 +197,10 @@ export function ProductDetailsTabs({
       if (product.specs.level) {
         rows.push({ label: "Playing level", value: product.specs.level });
       }
+      rows.push({
+        label: "Care",
+        value: "Machine wash cold gently; air dry away from direct heat",
+      });
     } else if (
       product.category === "accessories" &&
       product.specs.accessoryGroup === "Shuttles"
@@ -192,28 +238,16 @@ export function ProductDetailsTabs({
         rows.push({ label: "Material & build", value: product.specs.flex });
       }
       if (selectedSize && selectedSize !== "Standard") {
-        rows.push({ label: "Dimensions / option", value: selectedSize });
+        rows.push({ label: "Option", value: selectedSize });
       }
     }
 
     if (selectedColour && selectedColour !== "Standard") {
       rows.push({ label: "Colour", value: selectedColour });
     }
-    if (selectedSku) {
-      rows.push({ label: "SKU", value: selectedSku });
-    }
-    if (liveMeta?.hsnCode) {
-      rows.push({ label: "HSN code", value: liveMeta.hsnCode });
-    }
-    if (typeof liveMeta?.gstRateBps === "number") {
-      rows.push({
-        label: "GST",
-        value: `${(liveMeta.gstRateBps / 100).toFixed(0)}% included`,
-      });
-    }
 
     return rows;
-  }, [liveMeta, product, selectedColour, selectedSize, selectedSku]);
+  }, [product, selectedColour, selectedSize]);
 
   const tabOrder: DetailTabKey[] = ["specifications", "description", "features"];
   const tabLabels: Record<DetailTabKey, string> = {
@@ -356,7 +390,7 @@ export function ProductDetailsTabs({
                     className="text-[#162332] shrink-0 mt-0.5"
                   />
                   <span>
-                    Verified configuration: {product.specs.weight} ·{" "}
+                    {product.specs.weight} ·{" "}
                     {normalizeTechnicalTerm(product.specs.balance)} ·{" "}
                     {normalizeTechnicalTerm(product.specs.flex)}
                   </span>
@@ -380,20 +414,20 @@ export function ProductDetailsTabs({
               fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
             }}
           >
-            Shipping &amp; Returns
+            Shipping &amp; returns
           </h2>
           <div className="flex items-center gap-4 text-[12.5px] font-semibold text-[#111C28]">
             <TransitionLink
               href="/policies/shipping"
               className="hover:underline underline-offset-4"
             >
-              Shipping Policy
+              Shipping policy
             </TransitionLink>
             <TransitionLink
               href="/policies/returns"
               className="hover:underline underline-offset-4"
             >
-              Returns Policy
+              Returns policy
             </TransitionLink>
           </div>
         </div>

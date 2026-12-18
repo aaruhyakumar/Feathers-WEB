@@ -12,21 +12,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ChevronDown,
-  GitCompareArrows,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { PRODUCTS, Product, formatINR } from "@/data/products";
+import { Product, formatINR } from "@/data/products";
 import type { CollectionFacets, FilterableProduct, SortOption } from "@/lib/collectionFilter";
 import { SEARCH_CATEGORIES } from "@/lib/search";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 import { CollectionProductCard } from "@/components/CollectionProductCard";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
-import { CollectionCompareModal } from "@/components/CollectionCompareModal";
-
-const COMPARE_STORAGE_KEY = "feathers_compare_v1";
 
 const CATEGORY_LABELS: Record<string, string> = {
   racquets: "Rackets",
@@ -158,7 +154,8 @@ function SearchResultsInner() {
     [searchParamsKey]
   );
 
-  const { reducedMotion, wishlistSlugs, toggleWishlist } = useMotionContext();
+  const { wishlistSlugs, toggleWishlist, isCompared, toggleCompare } =
+    useMotionContext();
 
   const [products, setProducts] = useState<FilterableProduct[]>([]);
   const [facets, setFacets] = useState<CollectionFacets | null>(null);
@@ -178,51 +175,12 @@ function SearchResultsInner() {
   const [priceError, setPriceError] = useState<string | null>(null);
   const pricePopoverRef = useRef<HTMLDivElement>(null);
 
-  // Quick view & Compare state matching CollectionClient
+  // Quick view state matching CollectionClient
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
-  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
-  const [compareOpen, setCompareOpen] = useState(false);
-  const compareLoadedRef = useRef(false);
 
   const latestFetchSeqRef = useRef(0);
-
-  // Hydrate persisted compare items
-  useEffect(() => {
-    let rafId = 0;
-    try {
-      const raw = window.localStorage.getItem(COMPARE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const valid = parsed
-            .filter((s): s is string => typeof s === "string")
-            .slice(0, 4);
-          rafId = window.requestAnimationFrame(() => setCompareSlugs(valid));
-        }
-      }
-    } catch {
-      // Ignore storage failures
-    } finally {
-      compareLoadedRef.current = true;
-    }
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!compareLoadedRef.current) return;
-    try {
-      window.localStorage.setItem(
-        COMPARE_STORAGE_KEY,
-        JSON.stringify(compareSlugs)
-      );
-    } catch {
-      // Ignore storage failures
-    }
-  }, [compareSlugs]);
 
   // Close price popover on outside pointer down or Escape
   useEffect(() => {
@@ -506,22 +464,6 @@ function SearchResultsInner() {
       maxPrice: maxVal && maxVal > 0 ? maxVal : undefined,
     });
   };
-
-  const handleToggleCompare = (slug: string) => {
-    setCompareSlugs((prev) => {
-      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
-      if (prev.length >= 4) return [...prev.slice(1), slug];
-      return [...prev, slug];
-    });
-  };
-
-  const compareProducts = useMemo(
-    () =>
-      compareSlugs
-        .map((slug) => products.find((p) => p.slug === slug))
-        .filter((p): p is FilterableProduct => Boolean(p)),
-    [compareSlugs, products]
-  );
 
   const selectClasses =
     "h-9 rounded-full border border-[#111C28]/15 bg-white hover:border-[#111C28] px-3.5 pr-8 text-[12.5px] font-medium text-[#111C28] appearance-none cursor-pointer transition-colors focus:outline-none focus:border-[#162332]";
@@ -1010,7 +952,7 @@ function SearchResultsInner() {
         <div className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-8 sm:p-12 text-center space-y-4">
           <div className="space-y-1.5">
             <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#111C28]">
-              No matching products found
+              No products found
             </h2>
             <p className="text-[13.5px] text-[#475569] max-w-lg mx-auto leading-relaxed">
               {urlState.q
@@ -1059,10 +1001,11 @@ function SearchResultsInner() {
               key={product.id}
               product={product}
               isWishlisted={wishlistSlugs.includes(product.slug)}
-              isCompared={compareSlugs.includes(product.slug)}
+              isCompared={isCompared(product.slug)}
               onToggleWishlist={toggleWishlist}
-              onToggleCompare={handleToggleCompare}
+              onToggleCompare={toggleCompare}
               onQuickView={(staticMatch) => setQuickViewProduct(staticMatch)}
+              uniformImageAspect={true}
             />
           ))}
         </div>
@@ -1072,62 +1015,6 @@ function SearchResultsInner() {
       <QuickViewDrawer
         product={quickViewProduct}
         onClose={() => setQuickViewProduct(null)}
-      />
-
-      {compareProducts.length > 0 && !quickViewProduct && !compareOpen && (
-        <div
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-24px)] max-w-[780px] rounded-full bg-[#162332] text-white border border-white/20 px-4 sm:px-6 py-3 shadow-2xl flex items-center justify-between gap-3 ${
-            reducedMotion ? "" : "transition-all duration-200"
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="text-[12px] font-semibold shrink-0 inline-flex items-center gap-1.5">
-              <GitCompareArrows size={14} aria-hidden="true" />
-              <span>Compare ({compareProducts.length}/4)</span>
-            </span>
-            <div className="hidden sm:flex items-center gap-2 truncate">
-              {compareProducts.map((it) => (
-                <span
-                  key={it.slug}
-                  className="px-2.5 py-1 rounded-full bg-white/12 text-[11px] truncate max-w-[140px]"
-                >
-                  {it.name}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCompareSlugs([])}
-              className="px-3 py-1.5 rounded-full border border-white/25 text-[11.5px] font-medium hover:border-white cursor-pointer"
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={() => setCompareOpen(true)}
-              className="px-4 py-1.5 rounded-full bg-white text-[#162332] text-[11.5px] font-semibold hover:bg-white/90 cursor-pointer"
-            >
-              Compare now
-            </button>
-          </div>
-        </div>
-      )}
-
-      <CollectionCompareModal
-        open={compareOpen}
-        items={compareProducts}
-        catalogProducts={PRODUCTS}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(slug) =>
-          setCompareSlugs((prev) => prev.filter((s) => s !== slug))
-        }
-        onClear={() => {
-          setCompareSlugs([]);
-          setCompareOpen(false);
-        }}
       />
     </div>
   );

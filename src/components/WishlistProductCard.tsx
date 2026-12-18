@@ -61,9 +61,9 @@ const STAGE_STYLE_BY_CATEGORY: Record<
   string,
   { aspectClass: string; paddingClass: string }
 > = {
-  racquets: { aspectClass: "aspect-[10/11]", paddingClass: "p-3 sm:p-3.5" },
-  shoes: { aspectClass: "aspect-[5/4]", paddingClass: "p-2.5 sm:p-3" },
-  bags: { aspectClass: "aspect-[5/4]", paddingClass: "p-2.5 sm:p-3" },
+  racquets: { aspectClass: "aspect-square", paddingClass: "p-3 sm:p-3.5" },
+  shoes: { aspectClass: "aspect-square", paddingClass: "p-3 sm:p-3.5" },
+  bags: { aspectClass: "aspect-square", paddingClass: "p-3 sm:p-3.5" },
   apparel: { aspectClass: "aspect-square", paddingClass: "p-3 sm:p-3.5" },
   accessories: { aspectClass: "aspect-square", paddingClass: "p-3 sm:p-3.5" },
 };
@@ -414,9 +414,9 @@ export function WishlistProductCard({
               : "bg-white/95 border-[#111C28]/12 text-[#111C28]/80 hover:border-[#111C28] hover:text-[#111C28]"
           }`}
         >
-          <GitCompareArrows size={12} />
-          <span className="text-[10.5px] font-semibold leading-none">
-            {isCompared ? "Added" : "Compare"}
+          {isCompared ? <Check size={12} /> : <GitCompareArrows size={12} />}
+          <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
+            {isCompared ? "Added to compare" : "Compare"}
           </span>
         </button>
       </div>

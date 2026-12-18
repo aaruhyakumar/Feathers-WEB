@@ -64,6 +64,7 @@ export function Header() {
     setHeaderForceVisible,
     reducedMotion,
     cartCount,
+    openCartDrawer,
     wishlistCount,
   } = useMotionContext();
 
@@ -93,7 +94,6 @@ export function Header() {
   const hoverGuardTimerRef = useRef<number | null>(null);
   const hoverJustOpenedRef = useRef(false);
   const isCompactRef = useRef(false);
-  const searchOpenRef = useRef(false);
 
   const searchOpen = activeSearchVariant !== null;
   const isDark = headerTheme === "dark";
@@ -103,8 +103,8 @@ export function Header() {
   }, []);
 
   useEffect(() => {
-    searchOpenRef.current = searchOpen;
-  }, [searchOpen]);
+    setHeaderForceVisible(Boolean(activeMega || moreOpen || searchOpen));
+  }, [activeMega, moreOpen, searchOpen, setHeaderForceVisible]);
 
   // Smooth hysteresis sticky state transition (2-row at top <-> compact 1-row on scroll)
   useEffect(() => {
@@ -176,7 +176,6 @@ export function Header() {
     setMobileExpandedKey(null);
     setMobileStickySearchOpen(false);
     setActiveSearchVariant(null);
-    setHeaderForceVisible(false);
   };
 
   const openMega = (key: MegaKey, source: "hover" | "click" = "hover") => {
@@ -191,7 +190,6 @@ export function Header() {
       setMoreOpen(false);
       setActiveSearchVariant(null);
     }
-    setHeaderForceVisible(Boolean(key) || searchOpenRef.current);
   };
 
   const toggleMegaByClick = (key: MegaMenuKey) => {
@@ -202,13 +200,10 @@ export function Header() {
       // Avoid closing immediately if hover just opened this tab on mouse move + click
       if (prev === key && hoverJustOpenedRef.current) {
         hoverJustOpenedRef.current = false;
-        setHeaderForceVisible(true);
         return prev;
       }
       hoverJustOpenedRef.current = false;
-      const next = prev === key ? null : key;
-      setHeaderForceVisible(Boolean(next) || searchOpenRef.current);
-      return next;
+      return prev === key ? null : key;
     });
   };
 
@@ -222,7 +217,6 @@ export function Header() {
     setActiveMega(null);
     setMoreOpen(true);
     setActiveSearchVariant(null);
-    setHeaderForceVisible(true);
   };
 
   const scheduleCloseMega = () => {
@@ -230,9 +224,6 @@ export function Header() {
     closeTimeoutRef.current = window.setTimeout(() => {
       setActiveMega(null);
       setMoreOpen(false);
-      if (!searchOpenRef.current) {
-        setHeaderForceVisible(false);
-      }
     }, 180);
   };
 
@@ -247,12 +238,8 @@ export function Header() {
       setCompactMenuOpen(false);
       setMobileOpen(false);
       setActiveSearchVariant(variant);
-      setHeaderForceVisible(true);
     } else {
       setActiveSearchVariant((prev) => (prev === variant ? null : prev));
-      if (!activeMega && !moreOpen && !compactMenuOpen) {
-        setHeaderForceVisible(false);
-      }
     }
   };
 
@@ -293,9 +280,6 @@ export function Header() {
         setMobileOpen(false);
         setMobileExpandedKey(null);
         setMobileStickySearchOpen(false);
-        if (!searchOpenRef.current) {
-          setHeaderForceVisible(false);
-        }
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -306,7 +290,6 @@ export function Header() {
     mobileOpen,
     mobileStickySearchOpen,
     moreOpen,
-    setHeaderForceVisible,
   ]);
 
   useEffect(() => {
@@ -322,7 +305,6 @@ export function Header() {
         setMobileExpandedKey(null);
         setMobileStickySearchOpen(false);
         setActiveSearchVariant(null);
-        setHeaderForceVisible(false);
         if (hadCompact) {
           const activeEl = document.activeElement as HTMLElement | null;
           if (activeEl && compactPanelRef.current?.contains(activeEl)) {
@@ -349,7 +331,6 @@ export function Header() {
     compactMenuOpen,
     mobileOpen,
     moreOpen,
-    setHeaderForceVisible,
   ]);
 
   const activeConfig = !isCompact && activeMega ? MEGA_MENUS[activeMega] : null;
@@ -660,23 +641,19 @@ export function Header() {
                 aria-expanded={mobileStickySearchOpen}
                 onClick={() => {
                   setMobileOpen(false);
-                  setMobileStickySearchOpen((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      window.requestAnimationFrame(() => {
-                        mobileSearchRowRef.current
-                          ?.querySelector<HTMLInputElement>(
-                            'input[type="search"]'
-                          )
-                          ?.focus();
-                      });
-                    } else {
-                      setActiveSearchVariant((cur) =>
-                        cur === "mobile" ? null : cur
-                      );
-                    }
-                    return next;
-                  });
+                  const next = !mobileStickySearchOpen;
+                  setMobileStickySearchOpen(next);
+                  if (next) {
+                    window.requestAnimationFrame(() => {
+                      mobileSearchRowRef.current
+                        ?.querySelector<HTMLInputElement>(
+                          'input[type="search"]'
+                        )
+                        ?.focus();
+                    });
+                  } else if (activeSearchVariant === "mobile") {
+                    setActiveSearchVariant(null);
+                  }
                 }}
                 className={`w-9 min-[375px]:w-10 min-[390px]:w-11 h-11 md:hidden inline-flex items-center justify-center rounded-full border transition-colors ${
                   mobileStickySearchOpen || activeSearchVariant === "mobile"
@@ -737,6 +714,12 @@ export function Header() {
               <TransitionLink
                 href="/cart"
                 aria-label={`Bag (${cartCount})`}
+                onClick={(e) => {
+                  if (pathname !== "/cart") {
+                    e.preventDefault();
+                    openCartDrawer();
+                  }
+                }}
                 className={`h-11 lg:h-10 inline-flex items-center gap-1 min-[390px]:gap-1.5 sm:gap-2 px-2 min-[390px]:px-3 sm:px-5 whitespace-nowrap shrink-0 text-[11px] sm:text-[12.5px] font-semibold uppercase tracking-[0.02em] sm:tracking-[0.04em] leading-none rounded-full border transition-colors ${
                   isDark
                     ? "bg-white text-black border-white hover:bg-black hover:text-white"
@@ -803,7 +786,7 @@ export function Header() {
             const isMega = megaKey !== null;
             const isOpen = isMega && activeMega === megaKey;
             const hasQuery = item.href.includes("?");
-            const isSearchRoute = item.href === "/search";
+            const isSearchRoute = (item.href as string) === "/search" || (item.href as string) === "/brands" || (item.href as string) === "/offers";
             const isActive =
               hasQuery || isSearchRoute
                 ? false
@@ -904,13 +887,10 @@ export function Header() {
                 setMoreOpen((prev) => {
                   if (prev && hoverJustOpenedRef.current) {
                     hoverJustOpenedRef.current = false;
-                    setHeaderForceVisible(true);
                     return true;
                   }
                   hoverJustOpenedRef.current = false;
-                  const next = !prev;
-                  setHeaderForceVisible(next || searchOpenRef.current);
-                  return next;
+                  return !prev;
                 });
               }}
               onKeyDown={(e) => {

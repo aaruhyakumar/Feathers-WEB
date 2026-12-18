@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import {
   ArrowRight,
   Compass,
+  GitCompareArrows,
   Layers,
   SlidersHorizontal,
   Wallet,
@@ -53,7 +54,7 @@ const CRITERIA: CriterionHighlight[] = [
 ];
 
 export function RacketFinderEntry() {
-  const { reducedMotion } = useMotionContext();
+  const { reducedMotion, isCompared, toggleCompare } = useMotionContext();
   const [activeCriterion, setActiveCriterion] =
     useState<CriterionHighlight["id"]>("style");
 
@@ -305,13 +306,41 @@ export function RacketFinderEntry() {
                   </div>
                 </div>
 
-                <TransitionLink
-                  href={`/products/${activeEntry.product.slug}`}
-                  className="btn-brand-primary btn-brand-sm min-h-[44px] lg:min-h-0 shrink-0"
-                >
-                  <span>View Racket</span>
-                  <ArrowRight size={13} strokeWidth={2} />
-                </TransitionLink>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={isCompared(activeEntry.product.slug)}
+                    aria-label={
+                      isCompared(activeEntry.product.slug)
+                        ? `Remove ${activeEntry.product.name} from compare`
+                        : `Compare ${activeEntry.product.name}`
+                    }
+                    title={
+                      isCompared(activeEntry.product.slug)
+                        ? "Added to compare"
+                        : "Compare"
+                    }
+                    onClick={() => toggleCompare(activeEntry.product!.slug)}
+                    className={`h-10 min-h-[44px] lg:min-h-0 px-3 rounded-full border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isCompared(activeEntry.product.slug)
+                        ? "border-[#162332] bg-[#162332] text-white"
+                        : "border-[#111C28]/18 bg-white text-[#111C28] hover:border-[#111C28]"
+                    }`}
+                  >
+                    <GitCompareArrows size={13} />
+                    <span className="hidden sm:inline">
+                      {isCompared(activeEntry.product.slug) ? "Added" : "Compare"}
+                    </span>
+                  </button>
+
+                  <TransitionLink
+                    href={`/products/${activeEntry.product.slug}`}
+                    className="btn-brand-primary btn-brand-sm min-h-[44px] lg:min-h-0 shrink-0"
+                  >
+                    <span>View Racket</span>
+                    <ArrowRight size={13} strokeWidth={2} />
+                  </TransitionLink>
+                </div>
               </div>
             )}
           </div>

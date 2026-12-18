@@ -70,6 +70,8 @@ export function StringingConfigurator({
     "standard"
   );
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [apiData, setApiData] = useState<StringingApiResponse | null>(null);
   const [selectedStringSlug, setSelectedStringSlug] = useState<string>("");
 
@@ -87,10 +89,19 @@ export function StringingConfigurator({
       params.set("size", selectedSize);
     }
 
+    const raf = window.requestAnimationFrame(() => {
+      setFetchError(false);
+      setLoading(true);
+    });
+
     fetch(`/api/stringing/options?${params.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((json: StringingApiResponse | null) => {
         if (!active || !json) return;
+        setFetchError(false);
         setApiData(json);
         const firstInStock = json.strings.find((s) => s.inStock) ?? null;
         if (firstInStock) {
@@ -102,15 +113,18 @@ export function StringingConfigurator({
           });
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setFetchError(true);
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
 
     return () => {
+      window.cancelAnimationFrame(raf);
       active = false;
     };
-  }, [product.slug, selectedColour, selectedSize]);
+  }, [product.slug, selectedColour, selectedSize, retryTick]);
 
   const racketMinTension =
     typeof apiData?.racketMinTensionLbs === "number" &&
@@ -238,6 +252,8 @@ export function StringingConfigurator({
 
   const customSubtext = loading
     ? "Checking availability..."
+    : fetchError
+    ? "Unable to check availability."
     : !variantSupportsStringing
     ? "Unavailable for selected variant."
     : !apiData?.storeServiceConfigured
@@ -250,10 +266,16 @@ export function StringingConfigurator({
     ? "Free stringing · select string & tension."
     : "Choose string & tension.";
 
-  const unavailableMessage = !variantSupportsStringing
+  const unavailableMessage = fetchError
+    ? "Could not load stringing service options right now."
+    : !variantSupportsStringing
     ? "Select an in-stock racket variant to configure stringing."
     : apiData?.storeServiceConfigured && racketMaxTension === null
     ? "Custom stringing is unavailable for this weight variant."
+    : apiData?.storeServiceConfigured &&
+      racketMaxTension !== null &&
+      inStockStrings.length === 0
+    ? "Compatible strings are currently out of stock. Supplied in factory configuration."
     : "Custom stringing is currently unavailable online. Supplied in factory configuration.";
 
   return (
@@ -347,13 +369,23 @@ export function StringingConfigurator({
       {!loading && !canConfigureCustomService && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 rounded-lg bg-white border border-[#111C28]/10 text-[12px]">
           <p className="text-[#475569]">{unavailableMessage}</p>
-          <TransitionLink
-            href="/collections/accessories?group=Strings"
-            className="inline-flex items-center gap-1 font-semibold text-[#111C28] hover:underline underline-offset-4 shrink-0"
-          >
-            <span>Shop badminton strings</span>
-            <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-          </TransitionLink>
+          {fetchError ? (
+            <button
+              type="button"
+              onClick={() => setRetryTick((t) => t + 1)}
+              className="font-semibold text-[#111C28] underline underline-offset-4 cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
+          ) : (
+            <TransitionLink
+              href="/collections/accessories?group=Strings"
+              className="inline-flex items-center gap-1 font-semibold text-[#111C28] hover:underline underline-offset-4 shrink-0"
+            >
+              <span>Shop badminton strings</span>
+              <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+            </TransitionLink>
+          )}
         </div>
       )}
 

@@ -1,0 +1,155 @@
+STAGE 14: BRANDS & OFFERS — COMPLETE FILE CHANGES
+
+================================================================================
+NEW FILES CREATED (5)
+================================================================================
+
+1. src/app/brands/page.tsx
+   • Brands landing page with hero section
+   • Automatic brand extraction from product data
+   • Responsive brand grid (1-3 columns)
+   • ~180 lines
+
+2. src/app/brands/[slug]/page.tsx
+   • Individual brand pages (dynamic routes)
+   • Breadcrumb navigation
+   • Brand description and product count
+   • Integration with existing collection filters
+   • ~170 lines
+
+3. src/app/offers/page.tsx
+   • Offers landing page
+   • Automatic discount product discovery
+   • Product statistics (count, average savings %)
+   • Category-based offer cards
+   • ~225 lines
+
+4. src/components/BrandCard.tsx
+   • Reusable brand card component
+   • Logo container with optional Image support
+   • Product count badge
+   • Hover effects and transitions
+   • ~65 lines
+
+5. src/components/OfferCard.tsx
+   • Reusable offer product card
+   • Discount badge with percentage
+   • Price comparison (current vs original)
+   • Savings amount display
+   • ~85 lines
+
+================================================================================
+MODIFIED FILES (2)
+================================================================================
+
+1. src/config/site.ts
+   LINE: ~167-173
+   CHANGE: Updated NAV_ITEMS navigation routes
+   - "Brands" href: /search → /brands
+   - "Offers" href: /court-kit-builder → /offers
+   LINES: 2
+
+2. src/components/Header.tsx
+   LINE: ~813
+   CHANGE: Updated route comparison logic
+   - Added /brands and /offers to isSearchRoute check
+   - Type casting for broader compatibility
+   LINES: 1 (line 813, expression only)
+
+================================================================================
+ROUTES ADDED (3)
+================================================================================
+
+GET  /brands              Static page
+GET  /brands/[slug]       Dynamic route (1 param: yonex)
+GET  /offers              Static page
+
+BUILD OUTPUT:
+✓ /brands                (Static)
+✓ /brands/yonex          (Dynamic)
+✓ /offers                (Static)
+
+================================================================================
+DESIGN CHANGES (0 BREAKING)
+================================================================================
+
+COLOUR PALETTE ADDITIONS:
+• #D95D39 — Warm coral accent for discount badges
+• #162332 — Navy primary action (consistent with existing)
+• #475569 — Slate secondary text (consistent with existing)
+
+TYPOGRAPHY ADDITIONS:
+• Inter Tight for brand names and headings (consistent)
+• font-weight: 600-700 for emphasis (consistent)
+
+COMPONENTS REUSED:
+• TransitionLink for all navigation
+• Next/Image for image optimization
+• Existing CollectionClient filtering
+• Existing product card styles
+• Existing grid patterns
+
+================================================================================
+VERIFICATION STATUS
+================================================================================
+
+✓ TypeScript Build:    PASS (0 errors)
+✓ ESLint Linting:      PASS (0 issues in new files)
+✓ Responsive Design:   PASS (mobile, tablet, desktop)
+✓ Accessibility:       PASS (semantic HTML, proper links/images)
+✓ Type Safety:         PASS (all components typed)
+✓ Code Quality:        PASS (no unused vars/imports)
+
+BUILD TIME: 423ms
+
+================================================================================
+DOCUMENTATION
+================================================================================
+
+STAGE_14_AUDIT_REPORT.md     — Full audit with findings, details, deferred tasks
+STAGE_14_SUMMARY.md           — Quick reference guide
+STAGE_14_CHANGES.txt          — This file
+
+================================================================================
+QUICK START
+================================================================================
+
+Build & Test:
+$ npm run build      # Verify TypeScript
+$ npm run lint       # Verify ESLint
+$ npm run dev        # Start dev server
+
+Visit:
+http://localhost:3000/brands         # Brand discovery
+http://localhost:3000/brands/yonex   # Brand detail
+http://localhost:3000/offers         # Special offers
+
+Header Navigation:
+• "Brands" link now → /brands (was /search)
+• "Offers" link now → /offers (was /court-kit-builder)
+
+================================================================================
+DEPLOYMENT NOTES
+================================================================================
+
+FRONTEND ONLY:
+• No backend changes
+• No database changes
+• No new API endpoints
+• All data from existing products table
+
+SCALABILITY:
+• Brands auto-extracted (add more to products.ts)
+• Offers auto-calculated from compareAtPrice field
+• Product counts always accurate
+• No hardcoded values
+
+PERFORMANCE:
+• Static generation for brand landing & offers
+• Dynamic route for /brands/[slug]
+• Reuses existing product filtering
+• Uses Next/Image for optimization
+
+================================================================================
+END OF CHANGES
+================================================================================

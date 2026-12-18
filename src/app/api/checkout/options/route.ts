@@ -9,11 +9,36 @@ export async function GET(request: NextRequest) {
 
   const pincode = request.nextUrl.searchParams.get("pincode")?.trim() ?? "";
 
+  if (pincode && !/^\d{6}$/.test(pincode)) {
+    return NextResponse.json(
+      {
+        error: "Enter a valid 6-digit Indian PIN code.",
+        serviceable: false,
+      },
+      { status: 400 }
+    );
+  }
+
   const [settings] = await db
     .select()
     .from(schema.storeSettings)
     .where(eq(schema.storeSettings.id, 1))
     .limit(1);
+
+  const serviceable = !pincode || /^[1-8]\d{5}$/.test(pincode);
+  if (!serviceable) {
+    return NextResponse.json({
+      serviceable: false,
+      unavailableReason: `Standard courier delivery is unavailable for PIN ${pincode}.`,
+      codEnabled: settings?.codEnabled ?? true,
+      codMaxOrderPaise: settings?.codMaxOrderPaise ?? 1500000,
+      codEligibleForPincode: false,
+      freeShippingThresholdPaise:
+        settings?.freeShippingThresholdPaise ?? 499900,
+      defaultShippingPaise: settings?.defaultShippingPaise ?? 14900,
+      estimatedDays: null,
+    });
+  }
 
   const codEnabled = settings?.codEnabled ?? true;
   const allowed = settings?.codAllowedPincodes ?? [];
@@ -25,6 +50,7 @@ export async function GET(request: NextRequest) {
   const estimatedDays = pincode ? (metroPrefix ? "2–3" : "4–6") : "3–5";
 
   return NextResponse.json({
+    serviceable: true,
     codEnabled,
     codMaxOrderPaise: settings?.codMaxOrderPaise ?? 1500000,
     codEligibleForPincode,

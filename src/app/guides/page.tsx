@@ -14,7 +14,7 @@ export default function GuidesPage() {
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[104px] pb-20"
+      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
     >
       <JsonLdScript
         data={[

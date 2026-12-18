@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   Check,
+  GitCompareArrows,
   ImageOff,
   Loader2,
   Minus,
@@ -53,7 +54,8 @@ export function ProductSpotlightModal({
   onAddSuccess,
   onOpenKit,
 }: ProductSpotlightModalProps) {
-  const { reducedMotion, addToBag } = useMotionContext();
+  const { reducedMotion, addToBag, isCompared, toggleCompare } =
+    useMotionContext();
   const [activeHotspotId, setActiveHotspotId] = useState<string>("");
   const [zoomed, setZoomed] = useState(false);
   const [showBack, setShowBack] = useState(false);
@@ -558,7 +560,7 @@ export function ProductSpotlightModal({
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <TransitionLink
                     href={`/products/${product.slug}`}
                     onClick={onClose}
@@ -567,6 +569,22 @@ export function ProductSpotlightModal({
                     <span>Full Spec Page</span>
                     <ArrowRight size={13} />
                   </TransitionLink>
+
+                  <button
+                    type="button"
+                    aria-pressed={isCompared(product.slug)}
+                    onClick={() => toggleCompare(product.slug)}
+                    className={`h-7 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isCompared(product.slug)
+                        ? "border-white bg-white text-black"
+                        : "border-white/25 text-white/80 hover:border-white hover:text-white"
+                    }`}
+                  >
+                    <GitCompareArrows size={12} />
+                    <span>
+                      {isCompared(product.slug) ? "Added to compare" : "Compare"}
+                    </span>
+                  </button>
 
                   <button
                     type="button"

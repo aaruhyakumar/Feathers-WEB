@@ -38,12 +38,9 @@ export async function generateMetadata({
 function StaticCollectionShell({ slug }: { slug: string }) {
   const cat = normalizeCategorySlug(slug);
   const heading = cat ? CATEGORY_SEO[cat].displayHeading : slug;
-  const desc =
-    cat === "racquets"
-      ? "Discover the right racket for your playing style, skill level and budget."
-      : cat
-      ? CATEGORY_SEO[cat].description
-      : "Browse Feathers Badminton equipment curated by specification.";
+  const desc = cat
+    ? CATEGORY_SEO[cat].displayDescription
+    : "Browse Feathers Badminton equipment curated by specification.";
   const items = cat ? getProductsByCategory(cat) : [];
 
   return (

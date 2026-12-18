@@ -159,8 +159,8 @@ export function GuidesHubClient() {
                 onClick={() => setSelectedCategory(cat)}
                 className={`h-9 px-4 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
                   active
-                    ? "bg-black text-white border-black font-semibold"
-                    : "bg-white text-black/80 border-black/15 hover:border-black hover:text-black"
+                    ? "bg-[#162332] text-white border-[#162332] font-semibold"
+                    : "bg-white text-[#111C28] border-[#111C28]/15 hover:border-[#111C28]"
                 }`}
               >
                 <span>{cat === "All" ? "All Guides" : cat}</span>
@@ -185,7 +185,7 @@ export function GuidesHubClient() {
       {showFeaturedBanner && (
         <section
           aria-label="Featured badminton buying guide"
-          className="rounded-3xl border border-black/14 bg-[#0B0C0F] text-white overflow-hidden grid grid-cols-1 lg:grid-cols-12"
+          className="rounded-2xl border border-[#162332] bg-[#162332] text-white overflow-hidden grid grid-cols-1 lg:grid-cols-12"
         >
           <div className="lg:col-span-7 p-7 sm:p-10 lg:p-12 flex flex-col justify-between gap-6">
             <div className="space-y-4">
@@ -231,7 +231,7 @@ export function GuidesHubClient() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#151820] to-[#08090B] flex items-center justify-center p-8 min-h-[260px] lg:min-h-[340px]">
+          <div className="lg:col-span-5 bg-[#F2F4F7] flex items-center justify-center p-8 min-h-[260px] lg:min-h-[340px]">
             <Image
               src={assetUrl(featuredGuide.coverImage)}
               alt={featuredGuide.coverImageAlt}

@@ -26,9 +26,6 @@ const nextConfig: NextConfig = {
           imageSizes: [64, 96, 128, 256, 384],
           minimumCacheTTL: 2592000,
         },
-        experimental: {
-          turbopackPluginRuntimeStrategy: "forceWorkerThreads" as const,
-        },
         async headers() {
           return [
             {

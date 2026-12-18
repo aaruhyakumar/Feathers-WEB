@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Product } from "@/data/products";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
+import { useMotionContext } from "@/providers/MotionProvider";
 
 interface ProductGalleryProps {
   product: Product;
@@ -52,6 +53,9 @@ export function ProductGallery({
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
   const fullscreenBtnRef = useRef<HTMLButtonElement>(null);
+  const fullscreenDialogRef = useRef<HTMLDivElement>(null);
+  const fullscreenCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const { acquireScrollLock } = useMotionContext();
 
   const stageHeightClass =
     GALLERY_HEIGHT_BY_CATEGORY[product.category] ??
@@ -74,8 +78,15 @@ export function ProductGallery({
 
   useEffect(() => {
     if (!fullscreenOpen) return;
-    const prevOverflow = document.body.style.overflow;
+    const releaseLock = acquireScrollLock();
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
+    const raf = window.requestAnimationFrame(() =>
+      fullscreenCloseBtnRef.current?.focus()
+    );
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         updateFullscreen(false);
@@ -83,15 +94,34 @@ export function ProductGallery({
         onSelectIndex((safeIdx + 1) % images.length);
       } else if (e.key === "ArrowLeft" && hasMultiple) {
         onSelectIndex((safeIdx - 1 + images.length) % images.length);
+      } else if (e.key === "Tab" && fullscreenDialogRef.current) {
+        const focusables = Array.from(
+          fullscreenDialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      window.cancelAnimationFrame(raf);
+      releaseLock();
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullscreenOpen, hasMultiple, images.length, safeIdx]);
+  }, [fullscreenOpen, hasMultiple, images.length, safeIdx, acquireScrollLock]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!zoomActive) return;
@@ -127,7 +157,7 @@ export function ProductGallery({
   };
 
   return (
-    <div className="w-full md:sticky md:top-[88px] flex flex-col gap-3">
+    <div className="w-full md:sticky md:top-[92px] lg:top-[96px] flex flex-col gap-3">
       {/* Main Clean Gallery Stage (Cool-grey, zero clutter badges/SKU) */}
       <div
         onMouseMove={handleMouseMove}
@@ -333,10 +363,12 @@ export function ProductGallery({
           className="fixed inset-0 z-[95] bg-[#0B131C]/90 flex items-center justify-center p-4 sm:p-8"
         >
           <div
+            ref={fullscreenDialogRef}
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-4xl h-[82vh] rounded-2xl bg-[#F2F4F7] border border-white/20 p-6 sm:p-10 flex items-center justify-center overflow-hidden"
           >
             <button
+              ref={fullscreenCloseBtnRef}
               type="button"
               onClick={() => updateFullscreen(false)}
               aria-label="Close full-screen product view"

@@ -15,6 +15,12 @@ import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { BASE_PATH, MOTION } from "@/config/site";
+import { type FilterableProduct } from "@/lib/collectionFilter";
+import {
+  COMPARE_STORAGE_KEY,
+  MAX_COMPARE_ITEMS,
+  parseCompareSlugs,
+} from "@/lib/compareSpecs";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -83,10 +89,18 @@ interface MotionContextValue {
   refreshThemeTriggers: () => void;
   cartCount: number;
   bagItems: BagItemInput[];
+  bagHydrated: boolean;
+  bagSyncError: string | null;
+  clearBagSyncError: () => void;
+  cartDrawerOpen: boolean;
+  openCartDrawer: () => void;
+  closeCartDrawer: () => void;
   addToBag: (item: BagItemInput) => void;
+  addItemsToBag: (items: BagItemInput[]) => Promise<boolean>;
   updateBagQuantity: (index: number, quantity: number) => void;
   replaceBagItem: (index: number, nextItem: BagItemInput) => void;
   removeFromBag: (index: number) => void;
+  restoreBagItem: (item: BagItemInput, index?: number) => void;
   clearBag: () => void;
   wishlistCount: number;
   wishlistSlugs: string[];
@@ -102,6 +116,23 @@ interface MotionContextValue {
     user: CustomerSessionSummary | null,
     mergedWishlistSlugs?: string[]
   ) => void;
+  compareSlugs: string[];
+  compareOpen: boolean;
+  acquireScrollLock: () => () => void;
+  compareLimitNotice: string | null;
+  compareCatalogStatus: "idle" | "loading" | "ready" | "error";
+  compareCatalogList: FilterableProduct[];
+  compareItems: FilterableProduct[];
+  unavailableCompareSlugs: string[];
+  isCompared: (slug: string) => boolean;
+  addToCompare: (slug: string) => { added: boolean; limitReached: boolean };
+  toggleCompare: (slug: string) => { added: boolean; limitReached: boolean };
+  removeFromCompare: (slug: string) => void;
+  clearCompare: () => void;
+  openCompare: () => void;
+  closeCompare: () => void;
+  clearCompareLimitNotice: () => void;
+  ensureCompareCatalog: (force?: boolean) => Promise<void>;
 }
 
 const MotionContext = createContext<MotionContextValue | null>(null);
@@ -143,7 +174,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     useState<TransitionPhase>("idle");
   const transitionPhaseRef = useRef<TransitionPhase>("idle");
   const [bagItems, setBagItems] = useState<BagItemInput[]>([]);
+  const bagItemsRef = useRef<BagItemInput[]>([]);
+  const [bagHydrated, setBagHydrated] = useState(false);
   const bagHydratedRef = useRef(false);
+  const [bagSyncError, setBagSyncError] = useState<string | null>(null);
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [wishlistSlugs, setWishlistSlugs] = useState<string[]>([]);
   const [wishlistSyncError, setWishlistSyncError] = useState<string | null>(
     null
@@ -154,15 +189,35 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const [customerUser, setCustomerUser] = useState<CustomerSessionSummary | null>(
     null
   );
+  const customerUserRef = useRef<CustomerSessionSummary | null>(null);
   const [customerAuthLoaded, setCustomerAuthLoaded] = useState(false);
 
+  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
+  const compareSlugsRef = useRef<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [scrollLockCount, setScrollLockCount] = useState(0);
+  const [compareLimitNotice, setCompareLimitNotice] = useState<string | null>(
+    null
+  );
+  const compareLimitTimerRef = useRef<number | null>(null);
+  const [compareCatalogMap, setCompareCatalogMap] = useState<
+    Record<string, FilterableProduct>
+  >({});
+  const [compareCatalogStatus, setCompareCatalogStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const compareFetchInFlightRef = useRef<Promise<void> | null>(null);
+
   useEffect(() => {
+    let initialBag: BagItemInput[] = [];
     let initialWish: string[] = [];
     try {
       const saved = window.localStorage.getItem("feathers_bag_v1");
       if (saved) {
         const parsed = JSON.parse(saved) as BagItemInput[];
         if (Array.isArray(parsed) && parsed.length > 0) {
+          initialBag = parsed;
+          bagItemsRef.current = parsed;
           requestAnimationFrame(() => setBagItems(parsed));
         }
       }
@@ -187,34 +242,91 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           );
         }
       }
+      const savedCompare = window.localStorage.getItem(COMPARE_STORAGE_KEY);
+      if (savedCompare) {
+        const parsedCompare = parseCompareSlugs(JSON.parse(savedCompare));
+        if (parsedCompare.length > 0) {
+          compareSlugsRef.current = parsedCompare;
+          requestAnimationFrame(() => setCompareSlugs(parsedCompare));
+        }
+      }
     } catch {
       // Ignore invalid localStorage payload
     } finally {
       bagHydratedRef.current = true;
       wishlistHydratedRef.current = true;
       recentHydratedRef.current = true;
+      requestAnimationFrame(() => setBagHydrated(true));
     }
 
-    // Check signed-in customer session & merge guest wishlist seamlessly
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === "feathers_bag_v1" && !customerUserRef.current) {
+        try {
+          const nextBag = e.newValue
+            ? (JSON.parse(e.newValue) as BagItemInput[])
+            : [];
+          if (Array.isArray(nextBag)) {
+            bagItemsRef.current = nextBag;
+            setBagItems(nextBag);
+          }
+        } catch {
+          bagItemsRef.current = [];
+          setBagItems([]);
+        }
+        return;
+      }
+      if (e.key !== COMPARE_STORAGE_KEY) return;
+      try {
+        const nextCompare = e.newValue
+          ? parseCompareSlugs(JSON.parse(e.newValue))
+          : [];
+        compareSlugsRef.current = nextCompare;
+        setCompareSlugs(nextCompare);
+      } catch {
+        compareSlugsRef.current = [];
+        setCompareSlugs([]);
+      }
+    };
+    window.addEventListener("storage", onStorageSync);
+
+    // Check signed-in customer session & merge guest wishlist + bag seamlessly
     let active = true;
     fetch("/api/customer/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then(async (json) => {
         if (!active) return;
         const user = (json?.user as CustomerSessionSummary | null) ?? null;
+        customerUserRef.current = user;
         setCustomerUser(user);
         if (user) {
-          const mergeRes = await fetch("/api/customer/wishlist/merge", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slugs: initialWish }),
-          }).catch(() => null);
-          if (active && mergeRes?.ok) {
-            const mergeJson = await mergeRes.json();
+          const [wishRes, bagRes] = await Promise.all([
+            fetch("/api/customer/wishlist/merge", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ slugs: initialWish }),
+            }).catch(() => null),
+            fetch("/api/customer/cart/merge", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ items: initialBag }),
+            }).catch(() => null),
+          ]);
+          if (active && wishRes?.ok) {
+            const mergeJson = await wishRes.json();
             if (Array.isArray(mergeJson?.slugs)) {
               setWishlistSlugs(mergeJson.slugs);
               try {
                 window.localStorage.removeItem("feathers_wishlist_v1");
+              } catch {}
+            }
+          }
+          if (active && bagRes?.ok) {
+            const bagJson = await bagRes.json();
+            if (Array.isArray(bagJson?.items)) {
+              bagItemsRef.current = bagJson.items;
+              setBagItems(bagJson.items);
+              try {
+                window.localStorage.removeItem("feathers_bag_v1");
               } catch {}
             }
           }
@@ -227,17 +339,24 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       active = false;
+      window.removeEventListener("storage", onStorageSync);
+      if (compareLimitTimerRef.current !== null) {
+        window.clearTimeout(compareLimitTimerRef.current);
+      }
     };
   }, []);
 
   useEffect(() => {
-    if (!bagHydratedRef.current) return;
+    bagItemsRef.current = bagItems;
+    if (!bagHydratedRef.current || !customerAuthLoaded || customerUser) {
+      return;
+    }
     try {
       window.localStorage.setItem("feathers_bag_v1", JSON.stringify(bagItems));
     } catch {
       // Ignore storage quota errors
     }
-  }, [bagItems]);
+  }, [bagItems, customerAuthLoaded, customerUser]);
 
   // Persist wishlist locally ONLY for unauthenticated guest sessions to preserve cross-account isolation
   useEffect(() => {
@@ -363,26 +482,227 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const clearCompareLimitNotice = useCallback(() => {
+    if (compareLimitTimerRef.current !== null) {
+      window.clearTimeout(compareLimitTimerRef.current);
+      compareLimitTimerRef.current = null;
+    }
+    setCompareLimitNotice(null);
+  }, []);
+
+  const showCompareLimitFeedback = useCallback(() => {
+    setCompareLimitNotice(
+      `Compare limit reached (${MAX_COMPARE_ITEMS} of ${MAX_COMPARE_ITEMS} products). Remove a product to add another.`
+    );
+    if (compareLimitTimerRef.current !== null) {
+      window.clearTimeout(compareLimitTimerRef.current);
+    }
+    compareLimitTimerRef.current = window.setTimeout(() => {
+      setCompareLimitNotice(null);
+      compareLimitTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  const commitCompareSlugs = useCallback((nextSlugs: string[]) => {
+    const clean = parseCompareSlugs(nextSlugs);
+    compareSlugsRef.current = clean;
+    setCompareSlugs(clean);
+    try {
+      window.localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const ensureCompareCatalog = useCallback(async (force = false) => {
+    if (!force && compareFetchInFlightRef.current) {
+      return compareFetchInFlightRef.current;
+    }
+    if (!force && Object.keys(compareCatalogMap).length > 0) {
+      return;
+    }
+
+    setCompareCatalogStatus("loading");
+    const task = fetch("/api/products")
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        const list: FilterableProduct[] = Array.isArray(json?.products)
+          ? json.products
+          : [];
+        const map: Record<string, FilterableProduct> = {};
+        for (const prod of list) {
+          map[prod.slug] = prod;
+        }
+        setCompareCatalogMap(map);
+        setCompareCatalogStatus("ready");
+      })
+      .catch(() => {
+        setCompareCatalogStatus("error");
+      })
+      .finally(() => {
+        compareFetchInFlightRef.current = null;
+      });
+
+    compareFetchInFlightRef.current = task;
+    return task;
+  }, [compareCatalogMap]);
+
+  useEffect(() => {
+    if (
+      (compareSlugs.length > 0 || compareOpen) &&
+      compareCatalogStatus === "idle"
+    ) {
+      const raf = window.requestAnimationFrame(() => {
+        void ensureCompareCatalog();
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [compareCatalogStatus, compareOpen, compareSlugs.length, ensureCompareCatalog]);
+
+  const isCompared = useCallback(
+    (slug: string) => compareSlugs.includes(slug.trim()),
+    [compareSlugs]
+  );
+
+  const addToCompare = useCallback(
+    (slug: string): { added: boolean; limitReached: boolean } => {
+      const clean = slug.trim();
+      if (!clean) return { added: false, limitReached: false };
+      const current = compareSlugsRef.current;
+      if (current.includes(clean)) {
+        return { added: false, limitReached: false };
+      }
+      if (current.length >= MAX_COMPARE_ITEMS) {
+        showCompareLimitFeedback();
+        return { added: false, limitReached: true };
+      }
+      clearCompareLimitNotice();
+      commitCompareSlugs([...current, clean]);
+      return { added: true, limitReached: false };
+    },
+    [clearCompareLimitNotice, commitCompareSlugs, showCompareLimitFeedback]
+  );
+
+  const toggleCompare = useCallback(
+    (slug: string): { added: boolean; limitReached: boolean } => {
+      const clean = slug.trim();
+      if (!clean) return { added: false, limitReached: false };
+      const current = compareSlugsRef.current;
+      if (current.includes(clean)) {
+        clearCompareLimitNotice();
+        commitCompareSlugs(current.filter((s) => s !== clean));
+        return { added: false, limitReached: false };
+      }
+      if (current.length >= MAX_COMPARE_ITEMS) {
+        showCompareLimitFeedback();
+        return { added: false, limitReached: true };
+      }
+      clearCompareLimitNotice();
+      commitCompareSlugs([...current, clean]);
+      return { added: true, limitReached: false };
+    },
+    [clearCompareLimitNotice, commitCompareSlugs, showCompareLimitFeedback]
+  );
+
+  const removeFromCompare = useCallback(
+    (slug: string) => {
+      const clean = slug.trim();
+      clearCompareLimitNotice();
+      const next = compareSlugsRef.current.filter((s) => s !== clean);
+      commitCompareSlugs(next);
+      if (next.length === 0) {
+        setCompareOpen(false);
+      }
+    },
+    [clearCompareLimitNotice, commitCompareSlugs]
+  );
+
+  const clearCompare = useCallback(() => {
+    clearCompareLimitNotice();
+    commitCompareSlugs([]);
+    setCompareOpen(false);
+  }, [clearCompareLimitNotice, commitCompareSlugs]);
+
+  const openCompare = useCallback(() => {
+    setCompareOpen(true);
+    void ensureCompareCatalog();
+  }, [ensureCompareCatalog]);
+
+  const closeCompare = useCallback(() => {
+    setCompareOpen(false);
+  }, []);
+
+  const acquireScrollLock = useCallback(() => {
+    setScrollLockCount((c) => c + 1);
+    return () => {
+      setScrollLockCount((c) => Math.max(0, c - 1));
+    };
+  }, []);
+
+  const compareCatalogList = useMemo(
+    () => Object.values(compareCatalogMap),
+    [compareCatalogMap]
+  );
+
+  const compareItems = useMemo(
+    () =>
+      compareSlugs
+        .map((s) => compareCatalogMap[s])
+        .filter((p): p is FilterableProduct => Boolean(p)),
+    [compareCatalogMap, compareSlugs]
+  );
+
+  const unavailableCompareSlugs = useMemo(() => {
+    if (compareCatalogStatus !== "ready") return [];
+    return compareSlugs.filter((s) => !compareCatalogMap[s]);
+  }, [compareCatalogMap, compareCatalogStatus, compareSlugs]);
+
   const setCustomerSession = useCallback(
     (
       user: CustomerSessionSummary | null,
       mergedWishlistSlugs?: string[]
     ) => {
+      customerUserRef.current = user;
       setCustomerUser(user);
       setCustomerAuthLoaded(true);
       setWishlistSyncError(null);
+      setBagSyncError(null);
       if (user === null) {
-        // Clear account-synced wishlist and guest keys on explicit logout for cross-account isolation
+        // Clear account-synced wishlist & bag for cross-account isolation on logout
         setWishlistSlugs([]);
+        bagItemsRef.current = [];
+        setBagItems([]);
+        setCartDrawerOpen(false);
         try {
           window.localStorage.removeItem("feathers_wishlist_v1");
           window.localStorage.removeItem("feathers_guest_wishlist_collections_v1");
           window.localStorage.removeItem("feathers_guest_wishlist_meta_v1");
+          window.localStorage.removeItem("feathers_bag_v1");
         } catch {}
       } else {
         if (Array.isArray(mergedWishlistSlugs)) {
           setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
         }
+        const guestBag = bagItemsRef.current;
+        void fetch("/api/customer/cart/merge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: guestBag }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => {
+            if (Array.isArray(json?.items)) {
+              bagItemsRef.current = json.items;
+              setBagItems(json.items);
+              try {
+                window.localStorage.removeItem("feathers_bag_v1");
+              } catch {}
+            }
+          })
+          .catch(() => {});
         try {
           window.localStorage.removeItem("feathers_wishlist_v1");
           window.localStorage.removeItem("feathers_guest_wishlist_collections_v1");
@@ -398,62 +718,203 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [bagItems]
   );
 
-  const addToBag = useCallback((incoming: BagItemInput) => {
-    const incomingSig = getBagItemSignature(incoming);
-    setBagItems((prev) => {
-      const idx = prev.findIndex(
+  const clearBagSyncError = useCallback(() => setBagSyncError(null), []);
+  const openCartDrawer = useCallback(() => setCartDrawerOpen(true), []);
+  const closeCartDrawer = useCallback(() => setCartDrawerOpen(false), []);
+
+  const persistBagSnapshot = useCallback(
+    async (
+      nextItems: BagItemInput[],
+      prevSnapshot: BagItemInput[]
+    ): Promise<boolean> => {
+      if (!customerUserRef.current) return true;
+      try {
+        const res = await fetch("/api/customer/cart", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: nextItems }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (Array.isArray(json?.items)) {
+          bagItemsRef.current = json.items;
+          setBagItems(json.items);
+        }
+        setBagSyncError(null);
+        return true;
+      } catch {
+        bagItemsRef.current = prevSnapshot;
+        setBagItems(prevSnapshot);
+        setBagSyncError(
+          "Could not update your shopping bag. Your previous bag has been restored."
+        );
+        return false;
+      }
+    },
+    []
+  );
+
+  const addToBag = useCallback(
+    (incoming: BagItemInput) => {
+      const prevSnapshot = bagItemsRef.current;
+      const incomingSig = getBagItemSignature(incoming);
+      const idx = prevSnapshot.findIndex(
         (x) => getBagItemSignature(x) === incomingSig
       );
+      let nextItems: BagItemInput[];
       if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = {
-          ...next[idx],
-          sku: incoming.sku ?? next[idx].sku,
-          quantity: next[idx].quantity + incoming.quantity,
+        nextItems = [...prevSnapshot];
+        nextItems[idx] = {
+          ...nextItems[idx],
+          sku: incoming.sku ?? nextItems[idx].sku,
+          variantId: incoming.variantId ?? nextItems[idx].variantId,
+          quantity: Math.min(20, nextItems[idx].quantity + incoming.quantity),
         };
-        return next;
+      } else {
+        nextItems = [
+          ...prevSnapshot,
+          { ...incoming, quantity: Math.max(1, Math.min(20, incoming.quantity)) },
+        ];
       }
-      return [...prev, incoming];
-    });
-  }, []);
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      void persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
 
-  const updateBagQuantity = useCallback((index: number, quantity: number) => {
-    setBagItems((prev) => {
-      if (index < 0 || index >= prev.length) return prev;
-      if (quantity <= 0) return prev.filter((_, i) => i !== index);
-      const next = [...prev];
-      next[index] = { ...next[index], quantity };
-      return next;
-    });
-  }, []);
+  const addItemsToBag = useCallback(
+    async (incomingList: BagItemInput[]): Promise<boolean> => {
+      if (incomingList.length === 0) return true;
+      const prevSnapshot = bagItemsRef.current;
+      let nextItems = [...prevSnapshot];
 
-  const removeFromBag = useCallback((index: number) => {
-    setBagItems((prev) => prev.filter((_, i) => i !== index));
-  }, []);
-
-  const replaceBagItem = useCallback((index: number, nextItem: BagItemInput) => {
-    setBagItems((prev) => {
-      if (index < 0 || index >= prev.length) return prev;
-      const nextSig = getBagItemSignature(nextItem);
-      const mergeIdx = prev.findIndex(
-        (existing, idx) => idx !== index && getBagItemSignature(existing) === nextSig
-      );
-      if (mergeIdx >= 0) {
-        const merged = prev.map((existing, idx) =>
-          idx === mergeIdx
-            ? { ...nextItem, quantity: existing.quantity + nextItem.quantity }
-            : existing
+      for (const incoming of incomingList) {
+        const incomingSig = getBagItemSignature(incoming);
+        const idx = nextItems.findIndex(
+          (x) => getBagItemSignature(x) === incomingSig
         );
-        return merged.filter((_, idx) => idx !== index);
+        if (idx >= 0) {
+          nextItems[idx] = {
+            ...nextItems[idx],
+            sku: incoming.sku ?? nextItems[idx].sku,
+            variantId: incoming.variantId ?? nextItems[idx].variantId,
+            quantity: Math.min(20, nextItems[idx].quantity + incoming.quantity),
+          };
+        } else {
+          nextItems = [
+            ...nextItems,
+            {
+              ...incoming,
+              quantity: Math.max(1, Math.min(20, incoming.quantity)),
+            },
+          ];
+        }
       }
-      const next = [...prev];
-      next[index] = nextItem;
-      return next;
-    });
-  }, []);
+
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      return persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
+
+  const updateBagQuantity = useCallback(
+    (index: number, quantity: number) => {
+      const prevSnapshot = bagItemsRef.current;
+      if (index < 0 || index >= prevSnapshot.length) return;
+      const nextItems =
+        quantity <= 0
+          ? prevSnapshot.filter((_, i) => i !== index)
+          : prevSnapshot.map((item, i) =>
+              i === index
+                ? { ...item, quantity: Math.max(1, Math.min(20, quantity)) }
+                : item
+            );
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      void persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
+
+  const removeFromBag = useCallback(
+    (index: number) => {
+      const prevSnapshot = bagItemsRef.current;
+      if (index < 0 || index >= prevSnapshot.length) return;
+      const nextItems = prevSnapshot.filter((_, i) => i !== index);
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      void persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
+
+  const restoreBagItem = useCallback(
+    (item: BagItemInput, index?: number) => {
+      const prevSnapshot = bagItemsRef.current;
+      const sig = getBagItemSignature(item);
+      if (prevSnapshot.some((x) => getBagItemSignature(x) === sig)) return;
+      const nextItems = [...prevSnapshot];
+      const safeIdx =
+        typeof index === "number" && index >= 0 && index <= nextItems.length
+          ? index
+          : nextItems.length;
+      nextItems.splice(safeIdx, 0, item);
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      void persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
+
+  const replaceBagItem = useCallback(
+    (index: number, nextItem: BagItemInput) => {
+      const prevSnapshot = bagItemsRef.current;
+      if (index < 0 || index >= prevSnapshot.length) return;
+      const nextSig = getBagItemSignature(nextItem);
+      const mergeIdx = prevSnapshot.findIndex(
+        (existing, idx) =>
+          idx !== index && getBagItemSignature(existing) === nextSig
+      );
+      const nextItems =
+        mergeIdx >= 0
+          ? prevSnapshot
+              .map((existing, idx) =>
+                idx === mergeIdx
+                  ? {
+                      ...nextItem,
+                      quantity: Math.min(20, existing.quantity + nextItem.quantity),
+                    }
+                  : existing
+              )
+              .filter((_, idx) => idx !== index)
+          : prevSnapshot.map((it, idx) => (idx === index ? nextItem : it));
+      bagItemsRef.current = nextItems;
+      setBagItems(nextItems);
+      setBagSyncError(null);
+      void persistBagSnapshot(nextItems, prevSnapshot);
+    },
+    [persistBagSnapshot]
+  );
 
   const clearBag = useCallback(() => {
+    const prevSnapshot = bagItemsRef.current;
+    bagItemsRef.current = [];
     setBagItems([]);
+    setBagSyncError(null);
+    if (customerUserRef.current) {
+      void fetch("/api/customer/cart", { method: "DELETE" }).catch(() => {
+        bagItemsRef.current = prevSnapshot;
+        setBagItems(prevSnapshot);
+        setBagSyncError("Could not clear your bag. Please try again.");
+      });
+    }
   }, []);
 
   const updateTransitionPhase = useCallback((next: TransitionPhase) => {
@@ -626,17 +1087,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [reducedMotion]);
 
-  // Pause Lenis while preloader is active
+  // Pause Lenis while preloader, comparison modal, or any overlay drawer is active
   useEffect(() => {
     const lenis = lenisRef.current;
     if (!lenis) return;
-    if (!preloaderDone) {
+    if (!preloaderDone || compareOpen || scrollLockCount > 0) {
       lenis.stop();
     } else {
       lenis.start();
       ScrollTrigger.refresh();
     }
-  }, [preloaderDone]);
+  }, [compareOpen, preloaderDone, scrollLockCount]);
 
   // ScrollTrigger-driven header & progress theme inversion over [data-theme="dark"] sections
   const refreshThemeTriggers = useCallback(() => {
@@ -786,10 +1247,18 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       refreshThemeTriggers,
       cartCount,
       bagItems,
+      bagHydrated,
+      bagSyncError,
+      clearBagSyncError,
+      cartDrawerOpen,
+      openCartDrawer,
+      closeCartDrawer,
       addToBag,
+      addItemsToBag,
       updateBagQuantity,
       replaceBagItem,
       removeFromBag,
+      restoreBagItem,
       clearBag,
       wishlistCount,
       wishlistSlugs,
@@ -802,6 +1271,23 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       customerUser,
       customerAuthLoaded,
       setCustomerSession,
+      compareSlugs,
+      compareOpen,
+      acquireScrollLock,
+      compareLimitNotice,
+      compareCatalogStatus,
+      compareCatalogList,
+      compareItems,
+      unavailableCompareSlugs,
+      isCompared,
+      addToCompare,
+      toggleCompare,
+      removeFromCompare,
+      clearCompare,
+      openCompare,
+      closeCompare,
+      clearCompareLimitNotice,
+      ensureCompareCatalog,
     }),
     [
       scrollTo,
@@ -817,10 +1303,18 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       refreshThemeTriggers,
       cartCount,
       bagItems,
+      bagHydrated,
+      bagSyncError,
+      clearBagSyncError,
+      cartDrawerOpen,
+      openCartDrawer,
+      closeCartDrawer,
       addToBag,
+      addItemsToBag,
       updateBagQuantity,
       replaceBagItem,
       removeFromBag,
+      restoreBagItem,
       clearBag,
       wishlistCount,
       wishlistSlugs,
@@ -833,6 +1327,23 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       customerUser,
       customerAuthLoaded,
       setCustomerSession,
+      compareSlugs,
+      compareOpen,
+      acquireScrollLock,
+      compareLimitNotice,
+      compareCatalogStatus,
+      compareCatalogList,
+      compareItems,
+      unavailableCompareSlugs,
+      isCompared,
+      addToCompare,
+      toggleCompare,
+      removeFromCompare,
+      clearCompare,
+      openCompare,
+      closeCompare,
+      clearCompareLimitNotice,
+      ensureCompareCatalog,
     ]
   );
 

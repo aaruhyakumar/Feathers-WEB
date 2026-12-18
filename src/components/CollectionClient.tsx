@@ -18,12 +18,11 @@ import {
 } from "lucide-react";
 import { MOTION } from "@/config/site";
 import { PRODUCTS, Product, formatINR } from "@/data/products";
-import { CATEGORY_SEO, normalizeCategorySlug } from "@/lib/seo";
+import { CATEGORY_SEO, getSubcategoryDisplay, normalizeCategorySlug } from "@/lib/seo";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 import { CollectionProductCard } from "@/components/CollectionProductCard";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
-import { CollectionCompareModal } from "@/components/CollectionCompareModal";
 import {
   CollectionFacets,
   CollectionFilterState,
@@ -39,8 +38,6 @@ import {
 const STATIC_POOL: FilterableProduct[] = PRODUCTS.map(
   mapStaticProductToFilterable
 );
-
-const COMPARE_STORAGE_KEY = "feathers_compare_v1";
 
 type FilterGroupKey =
   | "brands"
@@ -74,32 +71,27 @@ function formatTechnicalLabel(raw: string): string {
 
 const CATEGORY_COPY: Record<
   string,
-  { eyebrow: string; subtitle: string }
+  { subtitle: string }
 > = {
   racquets: {
-    eyebrow: "",
     subtitle:
-      "Discover the right racket for your playing style, skill level and budget.",
+      "Find the right racket for your playing style, from powerful smashes to fast, controlled rallies.",
   },
   shoes: {
-    eyebrow: "BADMINTON COURT SHOES · INDIA",
     subtitle:
-      "Non-marking indoor badminton footwear filtered by UK shoe size, CM foot length, colourway, and cushioning chassis.",
+      "Move confidently on court with lightweight, comfortable shoes built for grip and stability.",
   },
   bags: {
-    eyebrow: "BADMINTON KIT BAGS · TOURNAMENT CARRY",
     subtitle:
-      "Shop 4-racket match duffels, 6-racket thermo-lined bags, and 9-racket hard-shell kit bags with ventilated shoe pockets.",
+      "Carry everything you need for the court, from everyday practice to competitive tournaments.",
   },
   accessories: {
-    eyebrow: "BADMINTON ACCESSORIES · SHUTTLES · STRINGS · GRIPS",
     subtitle:
-      "BWF-approved feather shuttlecocks, high-repulsion strings, Super Grap overgrips, wristbands, towels, and insulated court bottles.",
+      "Complete your game with strings, grips, towels and everyday court essentials.",
   },
   apparel: {
-    eyebrow: "BADMINTON APPAREL · JERSEY & COURT SOCKS",
     subtitle:
-      "Breathable quick-dry badminton crew tees and cushioned 3D-ergo court socks built for high-humidity match rallies.",
+      "Stay comfortable on court with breathable sportswear designed for unrestricted movement.",
   },
 };
 
@@ -438,32 +430,81 @@ function FilterSection({
   );
 }
 
-export function CollectionClient({ slug }: { slug: string }) {
+export interface CollectionClientProps {
+  slug: string;
+  scopedBrand?: string;
+  hideHeader?: boolean;
+}
+
+const CATEGORY_FILTER_LABELS: Record<string, string> = {
+  racquets: "Rackets",
+  shoes: "Court shoes",
+  bags: "Kit bags",
+  accessories: "Accessories",
+  apparel: "Apparel",
+};
+
+const CATEGORY_ORDER = ["racquets", "shoes", "bags", "accessories", "apparel"];
+
+export function CollectionClient({
+  slug,
+  scopedBrand,
+  hideHeader = false,
+}: CollectionClientProps) {
   const category = slug.toLowerCase();
+  const normalizedBrand = scopedBrand?.trim() || null;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { reducedMotion, wishlistSlugs, toggleWishlist } = useMotionContext();
+  const {
+    reducedMotion,
+    wishlistSlugs,
+    toggleWishlist,
+    compareSlugs,
+    isCompared,
+    toggleCompare,
+    openCompare,
+  } = useMotionContext();
 
-  const storageKey = `feathers_collection_filters_${category}`;
+  const storageKey = normalizedBrand
+    ? `feathers_brand_filters_${normalizedBrand.toLowerCase()}`
+    : `feathers_collection_filters_${category}`;
   const searchParamsString = searchParams.toString();
   const hydratedRef = useRef(false);
   const hadUrlParamsRef = useRef(Boolean(searchParamsString));
   const [liveCatalog, setLiveCatalog] = useState<FilterableProduct[] | null>(null);
+
+  const staticScopedPool = useMemo(() => {
+    if (!normalizedBrand) return STATIC_POOL;
+    return STATIC_POOL.filter(
+      (p) => p.brand.toLowerCase() === normalizedBrand.toLowerCase()
+    );
+  }, [normalizedBrand]);
+
+  const activePool = useMemo(() => {
+    const source = liveCatalog ?? staticScopedPool;
+    if (!normalizedBrand) return source;
+    return source.filter(
+      (p) => p.brand.toLowerCase() === normalizedBrand.toLowerCase()
+    );
+  }, [liveCatalog, normalizedBrand, staticScopedPool]);
 
   const [filterState, setFilterState] = useState<CollectionFilterState>(() => {
     const parsed = parseCollectionFilterParams(
       new URLSearchParams(searchParamsString),
       category
     );
+    if (normalizedBrand) {
+      parsed.brands = [];
+    }
     return parsed;
   });
 
-  // Restore saved filters from sessionStorage when landing on bare collection URL
+  // Restore saved filters from sessionStorage when landing on bare /collections/[slug] URL
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
-    if (searchParamsString) return;
+    if (normalizedBrand || searchParamsString) return;
     let rafId = 0;
     try {
       const saved = window.sessionStorage.getItem(storageKey);
@@ -472,7 +513,13 @@ export function CollectionClient({ slug }: { slug: string }) {
           new URLSearchParams(saved),
           category
         );
-        const qs = serializeCollectionFilterParams(restored, false).toString();
+        if (normalizedBrand) {
+          restored.brands = [];
+        }
+        const qs = serializeCollectionFilterParams(
+          restored,
+          Boolean(normalizedBrand)
+        ).toString();
         rafId = window.requestAnimationFrame(() => {
           setFilterState(restored);
           if (qs) {
@@ -487,7 +534,7 @@ export function CollectionClient({ slug }: { slug: string }) {
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [category, pathname, router, searchParamsString, storageKey]);
+  }, [category, normalizedBrand, pathname, router, searchParamsString, storageKey]);
 
   // Synchronize filterState on external URL changes including browser Back/Forward to empty params
   useEffect(() => {
@@ -502,6 +549,9 @@ export function CollectionClient({ slug }: { slug: string }) {
       new URLSearchParams(searchParamsString),
       category
     );
+    if (normalizedBrand) {
+      parsed.brands = [];
+    }
     const rafId = window.requestAnimationFrame(() => setFilterState(parsed));
     try {
       if (searchParamsString) {
@@ -513,15 +563,11 @@ export function CollectionClient({ slug }: { slug: string }) {
       // Ignore storage failures
     }
     return () => window.cancelAnimationFrame(rafId);
-  }, [category, searchParamsString, storageKey]);
+  }, [category, normalizedBrand, searchParamsString, storageKey]);
 
   const initialStatic = useMemo(
-    () =>
-      filterAndSortProducts(
-        liveCatalog ?? STATIC_POOL,
-        filterState
-      ),
-    [filterState, liveCatalog]
+    () => filterAndSortProducts(activePool, filterState),
+    [activePool, filterState]
   );
 
   const [products, setProducts] = useState<FilterableProduct[]>(
@@ -531,46 +577,13 @@ export function CollectionClient({ slug }: { slug: string }) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [apiNotice, setApiNotice] = useState(false);
 
-  // Mobile drawer + Quick View + Compare state
+  // Mobile drawer + Quick View state
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileDraft, setMobileDraft] =
     useState<CollectionFilterState>(filterState);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
-  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
-  const [compareOpen, setCompareOpen] = useState(false);
-
-  useEffect(() => {
-    let rafId = 0;
-    try {
-      const raw = window.localStorage.getItem(COMPARE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as string[];
-        if (Array.isArray(parsed)) {
-          rafId = window.requestAnimationFrame(() =>
-            setCompareSlugs(parsed.slice(0, 4))
-          );
-        }
-      }
-    } catch {
-      // Ignore invalid localStorage payload
-    }
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        COMPARE_STORAGE_KEY,
-        JSON.stringify(compareSlugs)
-      );
-    } catch {
-      // Ignore storage failures
-    }
-  }, [compareSlugs]);
 
   // Lock background page scroll and support Escape key when mobile filter drawer is open
   useEffect(() => {
@@ -589,14 +602,15 @@ export function CollectionClient({ slug }: { slug: string }) {
 
   const applyFilterState = useCallback(
     (next: CollectionFilterState) => {
-      const optimistic = filterAndSortProducts(
-        liveCatalog ?? STATIC_POOL,
-        next
-      );
+      const sanitized = normalizedBrand ? { ...next, brands: [] } : next;
+      const optimistic = filterAndSortProducts(activePool, sanitized);
       setProducts(optimistic.products);
       setFacets(optimistic.facets);
-      setFilterState(next);
-      const qs = serializeCollectionFilterParams(next, false).toString();
+      setFilterState(sanitized);
+      const qs = serializeCollectionFilterParams(
+        sanitized,
+        Boolean(normalizedBrand)
+      ).toString();
       try {
         if (qs) window.sessionStorage.setItem(storageKey, qs);
         else window.sessionStorage.removeItem(storageKey);
@@ -605,15 +619,22 @@ export function CollectionClient({ slug }: { slug: string }) {
       }
       router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [liveCatalog, pathname, router, storageKey]
+    [activePool, normalizedBrand, pathname, router, storageKey]
   );
 
   // Sync filtered & sorted results from /api/products without wiping the existing grid
   useEffect(() => {
     const controller = new AbortController();
     let settled = false;
-    const apiParams = serializeCollectionFilterParams(filterState, true);
-    const fallback = filterAndSortProducts(STATIC_POOL, filterState);
+    const apiState = normalizedBrand
+      ? {
+          ...filterState,
+          category: "all",
+          brands: [normalizedBrand],
+        }
+      : filterState;
+    const apiParams = serializeCollectionFilterParams(apiState, true);
+    const fallback = filterAndSortProducts(activePool, filterState);
 
     const loadingTimer = window.setTimeout(() => {
       if (!settled && !controller.signal.aborted) {
@@ -628,12 +649,22 @@ export function CollectionClient({ slug }: { slug: string }) {
         settled = true;
         window.clearTimeout(loadingTimer);
         if (json && Array.isArray(json.products) && json.facets) {
-          setProducts(json.products);
-          setFacets(json.facets);
-          setApiNotice(false);
-          if (json.products.length === json.facets.totalMatched) {
-            setLiveCatalog((prev) => prev ?? json.products);
+          if (normalizedBrand) {
+            const brandLivePool = (json.products as FilterableProduct[]).filter(
+              (p) => p.brand.toLowerCase() === normalizedBrand.toLowerCase()
+            );
+            setLiveCatalog(brandLivePool);
+            const computed = filterAndSortProducts(brandLivePool, filterState);
+            setProducts(computed.products);
+            setFacets(computed.facets);
+          } else {
+            setProducts(json.products);
+            setFacets(json.facets);
+            if (json.products.length === json.facets.totalMatched) {
+              setLiveCatalog((prev) => prev ?? json.products);
+            }
           }
+          setApiNotice(false);
         } else {
           setProducts(fallback.products);
           setFacets(fallback.facets);
@@ -656,7 +687,7 @@ export function CollectionClient({ slug }: { slug: string }) {
       window.clearTimeout(loadingTimer);
       controller.abort();
     };
-  }, [filterState]);
+  }, [activePool, filterState, normalizedBrand]);
 
   const toggleGroupValue = useCallback(
     (
@@ -675,10 +706,34 @@ export function CollectionClient({ slug }: { slug: string }) {
   );
 
   const clearAllFilters = useCallback(() => {
-    const empty = createEmptyFilterState(category);
+    const empty = createEmptyFilterState(normalizedBrand ? "all" : category);
     empty.sort = filterState.sort;
     applyFilterState(empty);
-  }, [applyFilterState, category, filterState.sort]);
+  }, [applyFilterState, category, filterState.sort, normalizedBrand]);
+
+  const activeCategory = normalizedBrand ? filterState.category : category;
+
+  const brandCategoryTabs = useMemo(() => {
+    if (!normalizedBrand) return [];
+    const counts = facets.categories;
+    const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    const orderedCats = Object.keys(counts)
+      .filter((k) => (counts[k] ?? 0) > 0)
+      .sort((a, b) => {
+        const ia = CATEGORY_ORDER.indexOf(a.toLowerCase());
+        const ib = CATEGORY_ORDER.indexOf(b.toLowerCase());
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+
+    return [
+      { id: "all", label: "All products", count: total },
+      ...orderedCats.map((catId) => ({
+        id: catId.toLowerCase(),
+        label: CATEGORY_FILTER_LABELS[catId.toLowerCase()] ?? catId,
+        count: counts[catId] ?? 0,
+      })),
+    ];
+  }, [facets.categories, normalizedBrand]);
 
   const activeChips = useMemo<FilterChip[]>(() => {
     const chips: FilterChip[] = [];
@@ -696,7 +751,9 @@ export function CollectionClient({ slug }: { slug: string }) {
       );
     };
 
-    pushList("brands", "Brand", filterState.brands);
+    if (!normalizedBrand) {
+      pushList("brands", "Brand", filterState.brands);
+    }
     pushList("series", "Series", filterState.series);
     pushList("weights", "Weight", filterState.weights);
     pushList("balances", "Balance", filterState.balances);
@@ -704,8 +761,16 @@ export function CollectionClient({ slug }: { slug: string }) {
     pushList("levels", "Level", filterState.levels);
     pushList("playStyles", "Style", filterState.playStyles);
     pushList("gripSizes", "Grip", filterState.gripSizes);
-    pushList("groups", category === "bags" ? "Bag type" : "Type", filterState.groups);
-    pushList("sizes", category === "bags" ? "Capacity" : "Size", filterState.sizes);
+    pushList(
+      "groups",
+      activeCategory === "bags" ? "Bag type" : "Type",
+      filterState.groups
+    );
+    pushList(
+      "sizes",
+      activeCategory === "bags" ? "Capacity" : "Size",
+      filterState.sizes
+    );
     pushList("cms", "Foot length", filterState.cms);
     pushList("colours", "Colour", filterState.colours);
     pushList("features", "Feature", filterState.features);
@@ -728,7 +793,7 @@ export function CollectionClient({ slug }: { slug: string }) {
       chips.push({ key: "inStockOnly", label: "In stock only" });
     }
     return chips;
-  }, [category, facets.priceRange.max, facets.priceRange.min, filterState]);
+  }, [activeCategory, facets.priceRange.max, facets.priceRange.min, filterState, normalizedBrand]);
 
   const removeChip = (chip: FilterChip) => {
     if (chip.key === "price") {
@@ -743,28 +808,6 @@ export function CollectionClient({ slug }: { slug: string }) {
       applyFilterState(toggleGroupValue(filterState, chip.key, chip.value));
     }
   };
-
-  const toggleCompare = (slugToToggle: string) => {
-    setCompareSlugs((prev) => {
-      if (prev.includes(slugToToggle)) {
-        return prev.filter((s) => s !== slugToToggle);
-      }
-      if (prev.length >= 4) {
-        return [...prev.slice(1), slugToToggle];
-      }
-      return [...prev, slugToToggle];
-    });
-  };
-
-  const compareItems = useMemo(() => {
-    return compareSlugs
-      .map(
-        (s) =>
-          products.find((p) => p.slug === s) ??
-          STATIC_POOL.find((p) => p.slug === s)
-      )
-      .filter((p): p is FilterableProduct => Boolean(p));
-  }, [compareSlugs, products]);
 
   const renderFilterSections = (
     targetState: CollectionFilterState,
@@ -811,13 +854,15 @@ export function CollectionClient({ slug }: { slug: string }) {
           </label>
         </div>
 
-        {/* Brand */}
-        <FilterSection
-          title="Brand"
-          options={sortEntries(facets.brands)}
-          selected={targetState.brands}
-          onToggle={(v) => toggle("brands", v)}
-        />
+        {/* Brand (omitted when already scoped to a single brand page) */}
+        {!normalizedBrand && (
+          <FilterSection
+            title="Brand"
+            options={sortEntries(facets.brands)}
+            selected={targetState.brands}
+            onToggle={(v) => toggle("brands", v)}
+          />
+        )}
 
         {/* Price Range (Dual-Handle Slider across all categories with varying prices) */}
         {facets.priceRange.max > facets.priceRange.min && (
@@ -838,8 +883,38 @@ export function CollectionClient({ slug }: { slug: string }) {
           />
         )}
 
+        {/* Cross-category filters when viewing all categories of a brand */}
+        {(normalizedBrand ? targetState.category : category) === "all" && (
+          <>
+            <FilterSection
+              title="Series"
+              options={sortEntries(facets.series)}
+              selected={targetState.series}
+              onToggle={(v) => toggle("series", v)}
+            />
+            <FilterSection
+              title="Playing level"
+              options={sortEntries(facets.levels, [
+                "Beginner",
+                "Intermediate",
+                "Advanced",
+                "Pro",
+              ])}
+              selected={targetState.levels}
+              onToggle={(v) => toggle("levels", v)}
+            />
+            <FilterSection
+              title="Colour"
+              options={sortEntries(facets.colours)}
+              selected={targetState.colours}
+              onToggle={(v) => toggle("colours", v)}
+              defaultOpen={false}
+            />
+          </>
+        )}
+
         {/* Category-Specific Badminton Filters */}
-        {category === "racquets" && (
+        {(normalizedBrand ? targetState.category : category) === "racquets" && (
           <>
             <FilterSection
               title="Racket weight"
@@ -912,7 +987,7 @@ export function CollectionClient({ slug }: { slug: string }) {
           </>
         )}
 
-        {category === "shoes" && (
+        {(normalizedBrand ? targetState.category : category) === "shoes" && (
           <>
             <FilterSection
               title="Shoe size"
@@ -960,7 +1035,7 @@ export function CollectionClient({ slug }: { slug: string }) {
           </>
         )}
 
-        {category === "bags" && (
+        {(normalizedBrand ? targetState.category : category) === "bags" && (
           <>
             <FilterSection
               title="Bag type"
@@ -979,7 +1054,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("sizes", v)}
             />
             <FilterSection
-              title="Compartments & build"
+              title="Compartments & design"
               options={sortEntries(facets.features)}
               selected={targetState.features}
               onToggle={(v) => toggle("features", v)}
@@ -987,7 +1062,7 @@ export function CollectionClient({ slug }: { slug: string }) {
           </>
         )}
 
-        {category === "accessories" && (
+        {(normalizedBrand ? targetState.category : category) === "accessories" && (
           <>
             <FilterSection
               title="Product type"
@@ -1002,7 +1077,7 @@ export function CollectionClient({ slug }: { slug: string }) {
               onToggle={(v) => toggle("groups", v)}
             />
             <FilterSection
-              title="Size & speed"
+              title="Size and speed"
               options={sortEntries(facets.sizes)}
               selected={targetState.sizes}
               onToggle={(v) => toggle("sizes", v)}
@@ -1021,7 +1096,7 @@ export function CollectionClient({ slug }: { slug: string }) {
           </>
         )}
 
-        {category === "apparel" && (
+        {(normalizedBrand ? targetState.category : category) === "apparel" && (
           <>
             <FilterSection
               title="Size"
@@ -1048,104 +1123,150 @@ export function CollectionClient({ slug }: { slug: string }) {
   };
 
   const copy = CATEGORY_COPY[category] ?? {
-    eyebrow: "LIVE COLLECTION · POSTGRESQL INVENTORY",
     subtitle: "Tournament-spec badminton equipment curated by discipline.",
   };
 
-  return (
-    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-[56px] sm:pt-[52px] md:pt-[44px] lg:pt-[48px]">
-      {/* Compact Collection Header */}
-      <div className="border-b border-[#111C28]/10 pb-6 mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="max-w-2xl">
-          {category === "racquets" ? (
-            <nav
-              aria-label="Breadcrumb"
-              className="text-[12px] text-[#475569] mb-2 flex items-center gap-1.5"
-            >
-              <TransitionLink
-                href="/"
-                className="hover:text-[#111C28] transition-colors"
-              >
-                Home
-              </TransitionLink>
-              <span aria-hidden="true">/</span>
-              <span className="text-[#111C28] font-medium">Rackets</span>
-            </nav>
-          ) : (
-            copy.eyebrow && (
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-1.5">
-                {copy.eyebrow}
-              </span>
-            )
-          )}
-          <h1
-            className={
-              category === "racquets"
-                ? "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.08] text-[#111C28]"
-                : "text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-none uppercase"
-            }
-            style={{
-              fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
-            }}
-          >
-            {(() => {
-              const cat = normalizeCategorySlug(slug);
-              return cat ? CATEGORY_SEO[cat].displayHeading : slug;
-            })()}
-          </h1>
-          <p className="text-[13.5px] sm:text-[14.5px] text-[#475569] mt-2 leading-relaxed">
-            {copy.subtitle}
-          </p>
-        </div>
+  // Check for subcategory context (e.g., Shuttlecocks within Accessories)
+  const normalizedCat = normalizeCategorySlug(slug);
+  const groupParam = filterState.groups.length === 1 ? filterState.groups[0] : null;
+  const subcategoryDisplay =
+    normalizedCat === "accessories"
+      ? getSubcategoryDisplay(normalizedCat, groupParam)
+      : null;
 
-        <div className="flex flex-wrap items-center gap-2">
-          {category === "racquets" ? (
-            <>
-              <TransitionLink
-                href="/racket-finder"
-                className="h-10 px-5 rounded-full bg-[#162332] hover:bg-[#0B131C] text-white text-[13px] font-semibold inline-flex items-center transition-colors"
+  const displayHeading =
+    subcategoryDisplay?.displayHeading ??
+    (normalizedCat ? CATEGORY_SEO[normalizedCat].displayHeading : slug);
+  
+  const displayDescription = subcategoryDisplay?.displayDescription ?? copy.subtitle;
+
+  return (
+    <div
+      className={
+        hideHeader
+          ? "w-full"
+          : "w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-[56px] sm:pt-[52px] md:pt-[44px] lg:pt-[48px]"
+      }
+    >
+      {/* Compact Collection Header (omitted when rendered inside a Brand page) */}
+      {!hideHeader && (
+        <div className="border-b border-[#111C28]/10 pb-6 mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            {category === "racquets" ? (
+              <nav
+                aria-label="Breadcrumb"
+                className="text-[12px] text-[#475569] mb-2 flex items-center gap-1.5"
               >
-                Find My Racket
-              </TransitionLink>
-              {compareItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(true)}
-                  className="h-10 px-4 rounded-full border border-[#111C28]/25 bg-white text-[#111C28] hover:border-[#111C28] text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                <TransitionLink
+                  href="/"
+                  className="hover:text-[#111C28] transition-colors"
                 >
-                  <GitCompareArrows size={13} />
-                  <span>Compare ({compareItems.length})</span>
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <TransitionLink
-                href="/court-kit-builder"
-                className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
-              >
-                Court Kit Builder
-              </TransitionLink>
-              {compareItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(true)}
-                  className="h-9 px-4 rounded-full border border-black bg-white text-black hover:bg-black hover:text-white text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center gap-1.5 transition-colors"
+                  Home
+                </TransitionLink>
+                <span aria-hidden="true">/</span>
+                <span className="text-[#111C28] font-medium">Rackets</span>
+              </nav>
+            ) : null}
+            <h1
+              className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.08] text-[#111C28]"
+              style={{
+                fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+              }}
+            >
+              {displayHeading}
+            </h1>
+            <p className="text-[13.5px] sm:text-[14.5px] text-[#475569] mt-2 leading-relaxed">
+              {displayDescription}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {category === "racquets" ? (
+              <>
+                <TransitionLink
+                  href="/racket-finder"
+                  className="h-10 px-5 rounded-full bg-[#162332] hover:bg-[#0B131C] text-white text-[13px] font-semibold inline-flex items-center transition-colors"
                 >
-                  <GitCompareArrows size={13} />
-                  <span>Compare ({compareItems.length})</span>
-                </button>
-              )}
-              <TransitionLink
-                href="/search"
-                className="h-9 px-5 rounded-full bg-black text-white hover:bg-black/85 text-[11px] font-semibold uppercase tracking-[0.06em] inline-flex items-center transition-colors"
-              >
-                Search All
-              </TransitionLink>
-            </>
-          )}
+                  Find My Racket
+                </TransitionLink>
+                {compareSlugs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openCompare}
+                    className="h-10 px-4 rounded-full border border-[#111C28]/25 bg-white text-[#111C28] hover:border-[#111C28] text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <GitCompareArrows size={13} />
+                    <span>Compare ({compareSlugs.length})</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <TransitionLink
+                  href="/court-kit-builder"
+                  className="h-9 px-4 rounded-full border border-black/20 bg-white text-black hover:border-black text-[11px] font-semibold inline-flex items-center transition-colors"
+                >
+                  Build your kit
+                </TransitionLink>
+                {compareSlugs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openCompare}
+                    className="h-9 px-4 rounded-full border border-[#111C28]/25 bg-white text-[#111C28] hover:border-[#111C28] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <GitCompareArrows size={13} />
+                    <span>Compare ({compareSlugs.length})</span>
+                  </button>
+                )}
+                <TransitionLink
+                  href="/search"
+                  className="h-9 px-5 rounded-full bg-black text-white hover:bg-black/85 text-[11px] font-semibold inline-flex items-center transition-colors"
+                >
+                  Browse all products
+                </TransitionLink>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Dynamic Brand Category Navigation */}
+      {normalizedBrand && brandCategoryTabs.length > 1 && (
+        <nav
+          aria-label={`${normalizedBrand} categories`}
+          className="flex flex-wrap items-center gap-2 mb-5"
+        >
+          {brandCategoryTabs.map((tab) => {
+            const isSelected = filterState.category === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  const reset = createEmptyFilterState(tab.id);
+                  reset.sort = filterState.sort;
+                  applyFilterState(reset);
+                }}
+                className={`min-h-[38px] px-4 py-1.5 rounded-full border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isSelected
+                    ? "bg-[#162332] text-white border-[#162332] font-semibold"
+                    : "bg-white text-[#111C28] border-[#111C28]/18 hover:border-[#111C28]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`text-[11px] tabular-nums ${
+                    isSelected ? "text-white/80" : "text-[#64748B]"
+                  }`}
+                >
+                  ({tab.count})
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Top Toolbar: Count + Mobile Filter Trigger + Active Chips + Sort */}
       <div
@@ -1172,15 +1293,15 @@ export function CollectionClient({ slug }: { slug: string }) {
             <span className="text-[13px] font-medium text-[#475569] tabular-nums">
               {(() => {
                 const singular =
-                  category === "racquets" ? "racket" : "product";
+                  activeCategory === "racquets" ? "racket" : "product";
                 const plural =
-                  category === "racquets" ? "rackets" : "products";
+                  activeCategory === "racquets" ? "rackets" : "products";
                 const noun = products.length === 1 ? singular : plural;
                 return products.length < facets.totalMatched
                   ? `${products.length} of ${facets.totalMatched} ${plural}`
                   : `${products.length} ${noun}`;
               })()}
-              {isUpdating ? " · Updating..." : ""}
+              {isUpdating ? " · Updating results…" : ""}
             </span>
 
             {apiNotice && (
@@ -1278,29 +1399,30 @@ export function CollectionClient({ slug }: { slug: string }) {
         <div className="flex-1 w-full min-w-0">
           {products.length === 0 ? (
             <div className="border border-black/15 rounded-xl p-10 sm:p-14 text-center flex flex-col items-center gap-4 bg-[#F8F9FA]">
-              <span className="type-label text-black/55">0 MATCHING RESULTS</span>
-              <h2 className="type-heading text-[24px] sm:text-[30px]">
-                No gear matches these filters.
+              <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#111C28]">
+                No products found
               </h2>
-              <p className="text-[14px] text-black/65 max-w-md">
-                Try removing one or more badminton specification filters or reset
-                to view the complete {slug} lineup.
+              <p className="text-[13.5px] text-[#475569] max-w-lg leading-relaxed">
+                Try adjusting your filters to find the right equipment.
               </p>
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="btn-solid-black px-7 py-3 type-label mt-1"
+                className="h-10 px-5 rounded-full bg-[#162332] text-white hover:bg-[#0B131C] text-[13px] font-semibold cursor-pointer transition-colors"
               >
-                Clear All Filters
+                Clear filters
               </button>
             </div>
           ) : (
             <>
               <h2 className="sr-only">
-                {(normalizeCategorySlug(slug)
-                  ? CATEGORY_SEO[normalizeCategorySlug(slug)!].displayHeading
-                  : "Badminton Gear")}{" "}
-                Lineup ({products.length})
+                {normalizedBrand
+                  ? `${normalizedBrand} lineup (${products.length})`
+                  : `${
+                      normalizeCategorySlug(slug)
+                        ? CATEGORY_SEO[normalizeCategorySlug(slug)!].displayHeading
+                        : "Badminton Gear"
+                    } Lineup (${products.length})`}
               </h2>
               <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">
                 {products.map((product) => (
@@ -1308,7 +1430,7 @@ export function CollectionClient({ slug }: { slug: string }) {
                     key={product.slug}
                     product={product}
                     isWishlisted={wishlistSlugs.includes(product.slug)}
-                    isCompared={compareSlugs.includes(product.slug)}
+                    isCompared={isCompared(product.slug)}
                     onToggleWishlist={toggleWishlist}
                     onToggleCompare={toggleCompare}
                     onQuickView={(fallback) =>
@@ -1323,52 +1445,6 @@ export function CollectionClient({ slug }: { slug: string }) {
           )}
         </div>
       </div>
-
-      {/* Sticky Compare Bar */}
-      <AnimatePresence>
-        {compareItems.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: reducedMotion ? 0.05 : 0.25 }}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-24px)] max-w-[780px] rounded-full bg-black text-white border border-white/25 px-4 sm:px-6 py-3 shadow-2xl flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] shrink-0">
-                Compare ({compareItems.length}/4)
-              </span>
-              <div className="hidden sm:flex items-center gap-2 truncate">
-                {compareItems.map((it) => (
-                  <span
-                    key={it.slug}
-                    className="px-2.5 py-1 rounded-full bg-white/10 font-mono text-[10px] truncate max-w-[140px]"
-                  >
-                    {it.name}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCompareSlugs([])}
-                className="px-3 py-1.5 rounded-full border border-white/25 font-mono text-[10px] uppercase tracking-[0.12em] hover:border-white"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={() => setCompareOpen(true)}
-                className="px-4 py-1.5 rounded-full bg-white text-black font-mono text-[10px] uppercase tracking-[0.12em] font-semibold hover:bg-white/90"
-              >
-                Compare Now
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Mobile Filter Drawer / Bottom Sheet */}
       <AnimatePresence>
@@ -1400,7 +1476,16 @@ export function CollectionClient({ slug }: { slug: string }) {
               <div className="px-6 py-5 border-b border-black flex items-center justify-between">
                 <div>
                   <span className="text-[12px] font-medium text-[#475569] block capitalize">
-                    {category === "racquets" ? "Rackets" : slug}
+                    {normalizedBrand
+                      ? `${normalizedBrand} · ${
+                          activeCategory === "all"
+                            ? "All products"
+                            : CATEGORY_FILTER_LABELS[activeCategory] ??
+                              activeCategory
+                        }`
+                      : category === "racquets"
+                      ? "Rackets"
+                      : slug}
                   </span>
                   <h3 className="text-[20px] font-bold text-[#111C28]">Filters</h3>
                 </div>
@@ -1422,7 +1507,9 @@ export function CollectionClient({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const empty = createEmptyFilterState(category);
+                    const empty = createEmptyFilterState(
+                      normalizedBrand ? "all" : category
+                    );
                     empty.sort = filterState.sort;
                     setMobileDraft(empty);
                     applyFilterState(empty);
@@ -1442,10 +1529,8 @@ export function CollectionClient({ slug }: { slug: string }) {
                 >
                   Show results (
                   {
-                    filterAndSortProducts(
-                      liveCatalog ?? STATIC_POOL,
-                      mobileDraft
-                    ).products.length
+                    filterAndSortProducts(activePool, mobileDraft).products
+                      .length
                   }
                   )
                 </button>
@@ -1459,18 +1544,6 @@ export function CollectionClient({ slug }: { slug: string }) {
       <QuickViewDrawer
         product={quickViewProduct}
         onClose={() => setQuickViewProduct(null)}
-      />
-
-      {/* Side-by-Side Comparison Modal */}
-      <CollectionCompareModal
-        open={compareOpen}
-        items={compareItems}
-        catalogProducts={PRODUCTS}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(s) =>
-          setCompareSlugs((prev) => prev.filter((item) => item !== s))
-        }
-        onClear={() => setCompareSlugs([])}
       />
     </div>
   );

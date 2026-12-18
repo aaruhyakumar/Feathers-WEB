@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { LifeBuoy, Mail, Phone, Send } from "lucide-react";
+import { AlertCircle, Check, LifeBuoy, Mail, Phone, Send } from "lucide-react";
 import { TransitionLink } from "@/components/TransitionLink";
 import type { CustomerOrderDetail } from "@/components/account/OrderTrackingView";
 
@@ -19,23 +19,25 @@ interface SupportCentreTabProps {
   tickets: CustomerSupportTicketItem[];
   orders: CustomerOrderDetail[];
   onRefresh: () => Promise<void>;
+  initialOrderNumber?: string;
 }
 
 const TOPICS = [
-  { value: "order_help", label: "Order Assistance & Delivery" },
-  { value: "return_exchange", label: "Return or Size Exchange" },
-  { value: "warranty", label: "Manufacturer Warranty Enquiry" },
-  { value: "damaged_incorrect", label: "Damaged or Incorrect Item" },
-  { value: "product_enquiry", label: "General Equipment Enquiry" },
+  { value: "order_help", label: "Order assistance & delivery" },
+  { value: "return_exchange", label: "Return or size exchange" },
+  { value: "warranty", label: "Manufacturer warranty enquiry" },
+  { value: "damaged_incorrect", label: "Damaged or incorrect item" },
+  { value: "product_enquiry", label: "General equipment enquiry" },
 ] as const;
 
 export function SupportCentreTab({
   tickets,
   orders,
   onRefresh,
+  initialOrderNumber,
 }: SupportCentreTabProps) {
   const [topic, setTopic] = useState<string>("order_help");
-  const [orderNumber, setOrderNumber] = useState("");
+  const [orderNumber, setOrderNumber] = useState(initialOrderNumber ?? "");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,61 +68,87 @@ export function SupportCentreTab({
       setSubject("");
       setMessage("");
       setFeedback(
-        "Support ticket recorded. Our Indiranagar team responds via email/phone using your registered contact details."
+        "Support request recorded. Our Indiranagar team responds via email or phone using your registered contact details."
       );
       await onRefresh();
+    } catch {
+      setError("Network error while submitting support request.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-8">
-      {/* Official Contact Channels & Policies */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="border border-black rounded-[24px] p-6 space-y-3 bg-white">
-          <span className="type-label text-black/55 block">
-            PRO SHOP SUPPORT CHANNELS
-          </span>
-          <h2 className="font-semibold text-lg">Feathers Badminton Pvt. Ltd.</h2>
-          <p className="text-xs sm:text-sm text-black/70 leading-relaxed">
+    <div className="space-y-6">
+      <div>
+        <h2
+          className="text-[20px] font-bold text-[#111C28]"
+          style={{
+            fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
+          }}
+        >
+          Help & support
+        </h2>
+        <p className="text-[13.5px] text-[#475569] mt-0.5">
+          Reach our Bengaluru store team or raise a support enquiry.
+        </p>
+      </div>
+
+      {/* Contact Channels & Policies */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-[#111C28]/12 bg-white p-5 sm:p-6 space-y-2.5">
+          <h3 className="text-[15.5px] font-bold text-[#111C28]">
+            Feathers Badminton Pvt. Ltd.
+          </h3>
+          <p className="text-[13px] text-[#475569] leading-relaxed">
             100ft Road, Indiranagar, Bengaluru, Karnataka 560038
             <br />
-            Open Daily: 10:00 AM – 8:30 PM IST
+            Open daily: 10:00 AM – 8:30 PM IST
           </p>
-          <div className="flex flex-wrap gap-4 pt-1 text-xs font-mono">
-            <span className="inline-flex items-center gap-1.5">
-              <Mail size={13} />
+          <div className="flex flex-wrap gap-4 pt-1 text-[12.5px] text-[#111C28]">
+            <a
+              href="mailto:support@feathersbadminton.in"
+              className="inline-flex items-center gap-1.5 hover:underline underline-offset-2"
+            >
+              <Mail size={13} className="text-[#162332]" />
               <span>support@feathersbadminton.in</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Phone size={13} />
+            </a>
+            <a
+              href="tel:+919800010001"
+              className="inline-flex items-center gap-1.5 tabular-nums hover:underline underline-offset-2"
+            >
+              <Phone size={13} className="text-[#162332]" />
               <span>+91 98000 10001</span>
-            </span>
+            </a>
           </div>
         </div>
 
-        <div className="border border-black/25 rounded-[24px] p-6 space-y-3 bg-black/[0.02]">
-          <span className="type-label text-black/55 block">
-            VERIFIED POLICIES
-          </span>
-          <h2 className="font-semibold text-lg">Returns, Shipping &amp; Warranty</h2>
-          <p className="text-xs sm:text-sm text-black/70 leading-relaxed">
-            Eligible unused items carry a 7-day return &amp; exchange window with
-            GST credit-note refunds in 3–5 business days.
+        <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 sm:p-6 space-y-2.5">
+          <h3 className="text-[15.5px] font-bold text-[#111C28]">
+            Returns, shipping & policies
+          </h3>
+          <p className="text-[13px] text-[#475569] leading-relaxed">
+            Review our return eligibility window, shipping coverage and store
+            terms.
           </p>
-          <div className="flex flex-wrap gap-4 pt-1">
+          <div className="flex flex-wrap gap-4 pt-1 text-[13px] font-semibold text-[#162332]">
             <TransitionLink
               href="/policies/returns"
-              className="type-label link-underline"
+              className="hover:underline underline-offset-4"
             >
-              Returns Policy →
+              Returns policy →
             </TransitionLink>
             <TransitionLink
               href="/policies/shipping"
-              className="type-label link-underline"
+              className="hover:underline underline-offset-4"
             >
-              Shipping Policy →
+              Shipping policy →
+            </TransitionLink>
+            <TransitionLink
+              href="/policies/contact"
+              className="hover:underline underline-offset-4"
+            >
+              Contact page →
             </TransitionLink>
           </div>
         </div>
@@ -129,108 +157,165 @@ export function SupportCentreTab({
       {/* Submit Support Request */}
       <form
         onSubmit={handleSubmit}
-        className="border border-black rounded-[28px] p-6 sm:p-8 space-y-4 bg-white"
+        className="rounded-2xl border border-[#111C28]/12 bg-white p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-center gap-2">
-          <LifeBuoy size={16} />
-          <h3 className="font-semibold text-lg">Raise a Support Request</h3>
+          <LifeBuoy size={17} className="text-[#162332]" />
+          <h3 className="text-[16px] font-bold text-[#111C28]">
+            Raise a support request
+          </h3>
         </div>
 
         {error && (
-          <p className="text-xs font-mono text-red-700">{error}</p>
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-2 text-[13px] font-medium text-red-800"
+          >
+            <AlertCircle size={15} className="shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
         )}
         {feedback && (
-          <p className="text-xs font-mono text-emerald-700">{feedback}</p>
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-start gap-2 text-[13px] font-medium text-emerald-800"
+          >
+            <Check size={15} className="shrink-0 mt-0.5" />
+            <span>{feedback}</span>
+          </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-          <select
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            className="border border-black/30 rounded-full px-4 py-2.5 bg-white"
-          >
-            {TOPICS.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-
-          {orders.length > 0 ? (
-            <select
-              value={orderNumber}
-              onChange={(e) => setOrderNumber(e.target.value)}
-              className="border border-black/30 rounded-full px-4 py-2.5 bg-white font-mono text-xs"
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="support-topic"
+              className="block text-[13px] font-medium text-[#111C28]"
             >
-              <option value="">Link an Order (Optional)</option>
-              {orders.map((o) => (
-                <option key={o.id} value={o.orderNumber}>
-                  {o.orderNumber} ({o.status})
+              Topic
+            </label>
+            <select
+              id="support-topic"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+            >
+              {TOPICS.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
                 </option>
               ))}
             </select>
-          ) : (
-            <input
-              value={orderNumber}
-              onChange={(e) => setOrderNumber(e.target.value)}
-              placeholder="Order Number (Optional)"
-              className="border border-black/30 rounded-full px-4 py-2.5 font-mono text-xs"
-            />
-          )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="support-order"
+              className="block text-[13px] font-medium text-[#111C28]"
+            >
+              Related order (optional)
+            </label>
+            {orders.length > 0 ? (
+              <select
+                id="support-order"
+                value={orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+              >
+                <option value="">None selected</option>
+                {orders.map((o) => (
+                  <option key={o.id} value={o.orderNumber}>
+                    {o.orderNumber} ({o.status.replaceAll("_", " ")})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id="support-order"
+                value={orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                placeholder="Order reference (optional)"
+                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+              />
+            )}
+          </div>
         </div>
 
-        <input
-          required
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          placeholder="Subject *"
-          className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm"
-        />
+        <div className="space-y-1.5">
+          <label
+            htmlFor="support-subject"
+            className="block text-[13px] font-medium text-[#111C28]"
+          >
+            Subject <span className="text-red-700">*</span>
+          </label>
+          <input
+            id="support-subject"
+            required
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Brief summary of your enquiry"
+            className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+          />
+        </div>
 
-        <textarea
-          required
-          rows={4}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="Describe your order issue, return/exchange need, damaged item details, or equipment question *"
-          className="w-full border border-black/30 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-black"
-        />
+        <div className="space-y-1.5">
+          <label
+            htmlFor="support-message"
+            className="block text-[13px] font-medium text-[#111C28]"
+          >
+            Details <span className="text-red-700">*</span>
+          </label>
+          <textarea
+            id="support-message"
+            required
+            rows={4}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Describe your order question, return/exchange need, or equipment enquiry"
+            className="w-full rounded-xl border border-[#111C28]/20 bg-white px-3.5 py-2.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+          />
+        </div>
 
         <button
           type="submit"
           disabled={busy}
-          className="btn-solid-black px-7 py-3 type-label inline-flex items-center gap-2"
+          className="min-h-[42px] h-11 px-5 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13.5px] font-semibold inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer transition-colors"
         >
-          <Send size={13} />
-          <span>{busy ? "Submitting..." : "Submit Request"}</span>
+          <Send size={14} />
+          <span>{busy ? "Submitting..." : "Submit request"}</span>
         </button>
       </form>
 
       {/* Submitted Requests */}
       <div className="space-y-3">
-        <span className="type-label text-black/55 block">
-          YOUR SUPPORT REQUESTS ({tickets.length})
-        </span>
+        <h3 className="text-[15px] font-bold text-[#111C28]">
+          Your support requests ({tickets.length})
+        </h3>
         {tickets.length === 0 ? (
-          <div className="border border-black/20 rounded-2xl p-6 text-xs font-mono text-black/55">
-            No support requests raised yet.
+          <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-6 text-[13px] text-[#475569]">
+            No support requests submitted yet.
           </div>
         ) : (
-          <div className="divide-y divide-black/15 border border-black rounded-[24px] overflow-hidden bg-white">
+          <div className="divide-y divide-[#111C28]/10 border border-[#111C28]/12 rounded-2xl overflow-hidden bg-white">
             {tickets.map((t) => (
               <div key={t.id} className="p-5 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-sm">{t.subject}</span>
-                  <span className="px-3 py-0.5 rounded-full bg-black text-white text-[10px] font-mono uppercase">
-                    {t.status}
+                  <span className="font-semibold text-[14px] text-[#111C28]">
+                    {t.subject}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#F7F8FA] border border-[#111C28]/15 text-[#111C28] text-[11px] font-semibold">
+                    {t.status.replaceAll("_", " ")}
                   </span>
                 </div>
-                <p className="text-xs font-mono text-black/55">
-                  Topic: {t.topic.replaceAll("_", " ")}
+                <p className="text-[12px] text-[#475569]">
+                  {t.topic.replaceAll("_", " ")}
                   {t.orderNumber ? ` · Order ${t.orderNumber}` : ""} ·{" "}
-                  {new Date(t.createdAt).toLocaleDateString("en-IN")}
+                  {new Date(t.createdAt).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
                 </p>
-                <p className="text-xs text-black/75 pt-1">{t.message}</p>
+                <p className="text-[13px] text-[#475569] pt-1">{t.message}</p>
               </div>
             ))}
           </div>

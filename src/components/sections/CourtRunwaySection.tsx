@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  GitCompareArrows,
   Heart,
   ImageOff,
   Loader2,
@@ -101,6 +102,8 @@ export function CourtRunwaySection({
     cartCount,
     wishlistSlugs,
     toggleWishlist,
+    isCompared,
+    toggleCompare,
   } = useMotionContext();
 
   const [categoryId, setCategoryId] = useState<RunwayCategoryId>(defaultCategory);
@@ -1594,6 +1597,28 @@ export function CourtRunwaySection({
                   <span>3D View</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                aria-pressed={isCompared(activeProduct.slug)}
+                onClick={() => toggleCompare(activeProduct.slug)}
+                className={`w-full h-9 px-3 rounded-full border transition-colors text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                  isCompared(activeProduct.slug)
+                    ? isDark
+                      ? "border-white bg-white/15 text-white"
+                      : "border-[#162332] bg-[#162332] text-white"
+                    : isDark
+                    ? "border-white/15 bg-transparent text-white/80 hover:border-white/40 hover:text-white"
+                    : "border-black/15 bg-transparent text-[var(--brand-ink-muted)] hover:border-black hover:text-[var(--brand-ink)]"
+                }`}
+              >
+                <GitCompareArrows size={13} className="shrink-0" />
+                <span>
+                  {isCompared(activeProduct.slug)
+                    ? "Added to compare"
+                    : "Compare product"}
+                </span>
+              </button>
             </div>
           </div>
         </div>

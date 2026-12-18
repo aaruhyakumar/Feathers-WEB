@@ -514,6 +514,43 @@ export const customerWishlists = pgTable(
   (t) => [uniqueIndex("customer_wishlists_user_slug_idx").on(t.userId, t.productSlug)]
 );
 
+export interface StoredCartStringingJson {
+  mode: "custom" | "standard";
+  stringSlug?: string;
+  stringVariantId?: string;
+  stringSku?: string;
+  stringName?: string;
+  stringGauge?: string;
+  stringPrice?: number;
+  tensionLbs?: number | null;
+  serviceCharge?: number | null;
+}
+
+export const customerCartItems = pgTable(
+  "customer_cart_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    signature: text("signature").notNull(),
+    slug: text("slug").notNull(),
+    variantId: text("variant_id"),
+    sku: text("sku"),
+    colour: text("colour").notNull().default("Standard"),
+    size: text("size").notNull().default("Standard"),
+    quantity: integer("quantity").notNull().default(1),
+    stringingJson: jsonb("stringing_json").$type<StoredCartStringingJson | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_cart_user_sig_idx").on(t.userId, t.signature)]
+);
+
 export const customerAddresses = pgTable("customer_addresses", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id")

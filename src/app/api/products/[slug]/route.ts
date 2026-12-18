@@ -68,6 +68,7 @@ export async function GET(
           pricePaise: v.pricePaise,
           inStock: availableOnline > 0,
           availableOnline,
+          lowStockThreshold: v.lowStockThreshold,
         };
       }),
     },

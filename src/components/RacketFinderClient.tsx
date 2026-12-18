@@ -1,100 +1,215 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Check,
+  ChevronDown,
+  Compass,
+  Eye,
   GitCompareArrows,
+  Heart,
+  Info,
+  Layers,
   RotateCcw,
+  Scale,
+  Shield,
   ShoppingBag,
+  Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Target,
+  Trophy,
+  User,
+  Users,
+  Wallet,
+  Zap,
 } from "lucide-react";
 import { MOTION } from "@/config/site";
 import { PRODUCTS, Product, formatINR, getProductBySlug } from "@/data/products";
 import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
-import { CollectionCompareModal } from "@/components/CollectionCompareModal";
+import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import {
   FilterableProduct,
+  createEmptyFilterState,
+  filterAndSortProducts,
   mapStaticProductToFilterable,
+  serializeCollectionFilterParams,
 } from "@/lib/collectionFilter";
 import {
   BUDGET_BRACKETS,
   BalanceAnswer,
   BudgetId,
-  FINDER_QUESTIONS,
+  FINDER_OPTIONS,
   FinderAnswers,
   FlexAnswer,
+  PRIMARY_BUDGET_BRACKETS,
+  PlayingFormatAnswer,
   PlayingLevelAnswer,
   PlayingStyleAnswer,
+  RacketRecommendation,
+  WeightAnswer,
+  isProductPurchasable,
   recommendRackets,
 } from "@/lib/racketFinder";
-
-const COMPARE_STORAGE_KEY = "feathers_compare_v1";
 
 const STATIC_RACQUETS: FilterableProduct[] = PRODUCTS.filter(
   (p) => p.category === "racquets"
 ).map(mapStaticProductToFilterable);
 
-const QUESTION_STEPS = [
-  FINDER_QUESTIONS.level,
-  FINDER_QUESTIONS.style,
-  FINDER_QUESTIONS.balance,
-  FINDER_QUESTIONS.flex,
-  FINDER_QUESTIONS.budget,
-] as const;
+type FinderStage = "intro" | "quiz" | "results";
+
+interface QuizStepMeta {
+  step: number;
+  key: "level" | "format" | "style" | "equipment" | "budget";
+  shortLabel: string;
+  prompt: string;
+  subtitle: string;
+}
+
+const QUIZ_STEPS: readonly QuizStepMeta[] = [
+  {
+    step: 1,
+    key: "level",
+    shortLabel: "Experience",
+    prompt: "What is your playing experience?",
+    subtitle:
+      "Helps match frame forgiveness and shaft responsiveness to your swing speed.",
+  },
+  {
+    step: 2,
+    key: "format",
+    shortLabel: "Format",
+    prompt: "Which format do you play most often?",
+    subtitle:
+      "Doubles rewards rapid swing speed; singles favours rear-court power and stability.",
+  },
+  {
+    step: 3,
+    key: "style",
+    shortLabel: "Style",
+    prompt: "How would you describe your playing style?",
+    subtitle:
+      "Guides balance distribution and shot-control characteristics.",
+  },
+  {
+    step: 4,
+    key: "equipment",
+    shortLabel: "Specs",
+    prompt: "Do you have preferred racket specifications?",
+    subtitle:
+      "Choose preferred weight, balance or shaft feel — or keep No preference to let your playing profile lead.",
+  },
+  {
+    step: 5,
+    key: "budget",
+    shortLabel: "Budget",
+    prompt: "What is your preferred budget range?",
+    subtitle:
+      "Matches live FEATHERS store pricing and current online availability in ₹.",
+  },
+];
+
+function getOptionIcon(
+  group: "level" | "format" | "style",
+  value: string
+): React.ComponentType<{ size?: number; className?: string }> {
+  if (group === "level") {
+    if (value === "Beginner") return Sparkles;
+    if (value === "Intermediate") return Layers;
+    if (value === "Advanced") return Award;
+    return Trophy;
+  }
+  if (group === "format") {
+    if (value === "Singles") return User;
+    if (value === "Doubles") return Users;
+    return Shuffle;
+  }
+  if (value === "Attacking") return Zap;
+  if (value === "Defensive") return Shield;
+  if (value === "Control-oriented") return Target;
+  return Compass;
+}
+
+function resolveRecommendationImage(
+  product: FilterableProduct,
+  fallback?: Product
+): string {
+  return product.images[0] || fallback?.front || "";
+}
+
+function formatSpecChip(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (key === "head heavy") return "Head-heavy";
+  if (key === "head light") return "Head-light";
+  if (key === "even balance") return "Even balance";
+  if (key === "extra stiff") return "Extra stiff";
+  return raw;
+}
+
+function resolveDefaultVariant(
+  rec: RacketRecommendation
+) {
+  const p = rec.product;
+  if (rec.recommendedWeightVariant) {
+    const matched = p.variants.find(
+      (v) => v.sizeLabel === rec.recommendedWeightVariant && v.inStock
+    );
+    if (matched) return matched;
+  }
+  return (
+    p.variants.find((v) => v.inStock && v.availableOnline > 0) ??
+    p.variants[0]
+  );
+}
 
 export function RacketFinderClient() {
-  const { reducedMotion, addToBag } = useMotionContext();
+  const {
+    reducedMotion,
+    addToBag,
+    wishlistSlugs,
+    toggleWishlist,
+    compareSlugs,
+    isCompared: isSlugCompared,
+    toggleCompare,
+    openCompare,
+  } = useMotionContext();
 
   const [racquetsPool, setRacquetsPool] =
     useState<FilterableProduct[]>(STATIC_RACQUETS);
   const [liveSynced, setLiveSynced] = useState(false);
 
+  const [stage, setStage] = useState<FinderStage>("intro");
   const [stepIndex, setStepIndex] = useState(0);
-  const [showResults, setShowResults] = useState(false);
-  const [answers, setAnswers] = useState<FinderAnswers>({});
+  const [answers, setAnswers] = useState<FinderAnswers>({
+    weight: "No preference",
+    balance: "No preference",
+    flex: "No preference",
+  });
+  const [stepValidationMsg, setStepValidationMsg] = useState<string | null>(
+    null
+  );
   const [addedSlug, setAddedSlug] = useState<string | null>(null);
+  const [selectedVariantBySlug, setSelectedVariantBySlug] = useState<
+    Record<string, string>
+  >({});
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
+    null
+  );
 
-  // Synced comparison state (shared with CollectionClient)
-  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
-  const [compareOpen, setCompareOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(COMPARE_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setCompareSlugs(parsed.slice(0, 4));
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        COMPARE_STORAGE_KEY,
-        JSON.stringify(compareSlugs)
-      );
-    } catch {
-      // ignore storage errors
-    }
-  }, [compareSlugs]);
-
+  // Sync live racket prices, variants and stock counts
   useEffect(() => {
     let active = true;
-    fetch("/api/products?category=racquets")
+    fetch("/api/products?category=racquets", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (!active || !json?.products || !Array.isArray(json.products)) return;
+        if (!active || !Array.isArray(json?.products)) return;
         const dbRacquets = (json.products as FilterableProduct[]).filter(
           (p) => p.category === "racquets"
         );
@@ -104,105 +219,218 @@ export function RacketFinderClient() {
         }
       })
       .catch(() => {
-        // Static catalog pool remains active cleanly if offline
+        // Retain static catalogue cleanly offline
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const currentQuestion = QUESTION_STEPS[stepIndex];
-  const currentValue = answers[currentQuestion.key];
-  const progressPct = showResults
-    ? 100
-    : Math.round(((stepIndex + 1) / QUESTION_STEPS.length) * 100);
+  const currentStep = QUIZ_STEPS[stepIndex];
 
-  const handleSelectOption = (value: string) => {
-    const key = currentQuestion.key;
-    const nextAnswers: FinderAnswers = {
-      ...answers,
-      ...(key === "level" ? { level: value as PlayingLevelAnswer } : {}),
-      ...(key === "style" ? { style: value as PlayingStyleAnswer } : {}),
-      ...(key === "balance" ? { balance: value as BalanceAnswer } : {}),
-      ...(key === "flex" ? { flex: value as FlexAnswer } : {}),
-      ...(key === "budget" ? { budget: value as BudgetId } : {}),
-    };
-    setAnswers(nextAnswers);
-
-    if (stepIndex < QUESTION_STEPS.length - 1) {
-      setStepIndex((i) => i + 1);
-    } else {
-      setShowResults(true);
+  const isCurrentStepValid = useMemo(() => {
+    switch (currentStep.key) {
+      case "level":
+        return Boolean(answers.level);
+      case "format":
+        return Boolean(answers.format);
+      case "style":
+        return Boolean(answers.style);
+      case "equipment":
+        return Boolean(answers.weight && answers.balance && answers.flex);
+      case "budget":
+        return Boolean(answers.budget);
     }
-  };
+  }, [answers, currentStep.key]);
 
-  const handlePrev = () => {
-    if (showResults) {
-      setShowResults(false);
-      setStepIndex(QUESTION_STEPS.length - 1);
-      return;
-    }
-    if (stepIndex > 0) {
-      setStepIndex((i) => i - 1);
-    }
-  };
+  const progressPct =
+    stage === "results"
+      ? 100
+      : Math.round(((stepIndex + 1) / QUIZ_STEPS.length) * 100);
 
-  const handleNext = () => {
-    if (!currentValue) return;
-    if (stepIndex < QUESTION_STEPS.length - 1) {
-      setStepIndex((i) => i + 1);
-    } else {
-      setShowResults(true);
+  const budgetCounts = useMemo(() => {
+    const map = new Map<BudgetId, number>();
+    for (const bracket of PRIMARY_BUDGET_BRACKETS) {
+      const count = racquetsPool.filter((p) => {
+        const priceInr = Math.round(p.pricePaise / 100);
+        if (typeof bracket.min === "number" && priceInr < bracket.min) {
+          return false;
+        }
+        if (typeof bracket.max === "number" && priceInr > bracket.max) {
+          return false;
+        }
+        return true;
+      }).length;
+      map.set(bracket.id, count);
     }
-  };
-
-  const handleReset = () => {
-    setAnswers({});
-    setStepIndex(0);
-    setShowResults(false);
-  };
+    return map;
+  }, [racquetsPool]);
 
   const result = useMemo(
     () => recommendRackets(racquetsPool, answers),
     [racquetsPool, answers]
   );
 
-  const toggleCompare = (slug: string) => {
-    setCompareSlugs((prev) => {
-      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
-      if (prev.length >= 4) return [...prev.slice(1), slug];
-      return [...prev, slug];
-    });
+  const viewAllMatching = useMemo(() => {
+    const baseState = createEmptyFilterState("racquets");
+    baseState.inStockOnly = true;
+    if (typeof result.budgetBracket.min === "number") {
+      baseState.minPrice = result.budgetBracket.min;
+    }
+    if (typeof result.budgetBracket.max === "number") {
+      baseState.maxPrice = result.budgetBracket.max;
+    }
+
+    const strictState = {
+      ...baseState,
+      weights:
+        answers.weight && answers.weight !== "No preference"
+          ? [answers.weight]
+          : [],
+      balances:
+        answers.balance &&
+        answers.balance !== "No preference" &&
+        answers.balance !== "Not Sure"
+          ? [answers.balance]
+          : [],
+      flexes:
+        answers.flex &&
+        answers.flex !== "No preference" &&
+        answers.flex !== "Not Sure"
+          ? [answers.flex]
+          : [],
+    };
+
+    const strictCount = filterAndSortProducts(racquetsPool, strictState).products.length;
+    if (strictCount > 0) {
+      const qs = serializeCollectionFilterParams(strictState).toString();
+      return {
+        href: qs ? `/collections/racquets?${qs}` : "/collections/racquets",
+        count: strictCount,
+        strictApplied: true,
+      };
+    }
+
+    const budgetCount = filterAndSortProducts(racquetsPool, baseState).products.length;
+    if (budgetCount > 0) {
+      const qs = serializeCollectionFilterParams(baseState).toString();
+      return {
+        href: qs ? `/collections/racquets?${qs}` : "/collections/racquets",
+        count: budgetCount,
+        strictApplied: false,
+      };
+    }
+
+    const allInStockCount = racquetsPool.filter(isProductPurchasable).length;
+    const qs = serializeCollectionFilterParams({
+      ...createEmptyFilterState("racquets"),
+      inStockOnly: true,
+    }).toString();
+    return {
+      href: qs ? `/collections/racquets?${qs}` : "/collections/racquets",
+      count: allInStockCount,
+      strictApplied: false,
+    };
+  }, [answers.balance, answers.flex, answers.weight, racquetsPool, result.budgetBracket]);
+
+  const landingShowcase = useMemo(() => {
+    const slugs = [
+      "astrox-100-zz-kurenai",
+      "arcsaber-11-pro-emerald",
+      "nanoflare-1000-z-volt",
+    ];
+    return slugs
+      .map((s) => racquetsPool.find((p) => p.slug === s))
+      .filter((p): p is FilterableProduct => Boolean(p));
+  }, [racquetsPool]);
+
+  const handleStartFinder = () => {
+    setStage("quiz");
+    setStepIndex(0);
+    setStepValidationMsg(null);
   };
 
-  const compareItems = useMemo(() => {
-    const staticAll = PRODUCTS.map(mapStaticProductToFilterable);
-    return compareSlugs
-      .map(
-        (slug) =>
-          racquetsPool.find((p) => p.slug === slug) ??
-          staticAll.find((p) => p.slug === slug)
-      )
-      .filter((item): item is FilterableProduct => Boolean(item));
-  }, [compareSlugs, racquetsPool]);
+  const handleContinue = () => {
+    if (!isCurrentStepValid) {
+      setStepValidationMsg("Select an option to continue.");
+      return;
+    }
+    setStepValidationMsg(null);
+    if (stepIndex < QUIZ_STEPS.length - 1) {
+      setStepIndex((i) => i + 1);
+    } else {
+      setStage("results");
+    }
+  };
 
-  const handleAddRecommendedToBag = (product: FilterableProduct) => {
+  const handleBack = () => {
+    setStepValidationMsg(null);
+    if (stage === "results") {
+      setStage("quiz");
+      setStepIndex(QUIZ_STEPS.length - 1);
+      return;
+    }
+    if (stepIndex > 0) {
+      setStepIndex((i) => i - 1);
+    } else {
+      setStage("intro");
+    }
+  };
+
+  const handleReset = () => {
+    setAnswers({
+      weight: "No preference",
+      balance: "No preference",
+      flex: "No preference",
+    });
+    setStepIndex(0);
+    setStepValidationMsg(null);
+    setStage("quiz");
+  };
+
+  const isStepAccessible = (idx: number): boolean => {
+    const stepKey = QUIZ_STEPS[idx].key;
+    if (idx <= stepIndex) return true;
+    if (stepKey === "format") return Boolean(answers.level);
+    if (stepKey === "style") return Boolean(answers.level && answers.format);
+    if (stepKey === "equipment") {
+      return Boolean(answers.level && answers.format && answers.style);
+    }
+    if (stepKey === "budget") {
+      return Boolean(answers.level && answers.format && answers.style);
+    }
+    return false;
+  };
+
+  const handleAddRecommendedToBag = (rec: RacketRecommendation) => {
+    const product = rec.product;
     if (!product.inStock || product.totalAvailable <= 0) return;
+
+    const preferredVarId = selectedVariantBySlug[product.slug];
     const chosenVariant =
-      product.variants.find((v) => v.inStock && v.availableOnline > 0) ??
-      product.variants[0];
+      (preferredVarId
+        ? product.variants.find((v) => v.id === preferredVarId)
+        : undefined) ?? resolveDefaultVariant(rec);
+
+    if (chosenVariant && !chosenVariant.inStock) return;
+
     const staticProd = getProductBySlug(product.slug);
+    const priceInr = Math.round(
+      (chosenVariant?.pricePaise ?? product.pricePaise) / 100
+    );
 
     addToBag({
       slug: product.slug,
+      variantId: chosenVariant?.id,
       sku: chosenVariant?.sku,
+      category: "racquets",
       name: product.name,
       brand: product.brand,
-      price: Math.round(
-        (chosenVariant?.pricePaise ?? product.pricePaise) / 100
-      ),
-      image: product.images[0] ?? staticProd?.front ?? "",
-      size: chosenVariant?.sizeLabel ?? staticProd?.sizes[0]?.label ?? "4U / G5",
+      price: priceInr,
+      racketPrice: priceInr,
+      image: resolveRecommendationImage(product, staticProd),
+      size:
+        chosenVariant?.sizeLabel ?? staticProd?.sizes[0]?.label ?? "4U / G5",
       colour:
         chosenVariant?.colourName ??
         staticProd?.colours[0]?.name ??
@@ -216,608 +444,1521 @@ export function RacketFinderClient() {
     }, 1800);
   };
 
-  const buildFallbackProductForArtwork = (
-    item: FilterableProduct
-  ): Product => {
-    const existing = getProductBySlug(item.slug);
-    if (existing) return existing;
-    return {
-      slug: item.slug,
-      name: item.name,
-      brand: item.brand,
-      series: item.series,
-      category: "racquets",
-      price: Math.round(item.pricePaise / 100),
-      front: item.images[0] ?? "",
-      back: item.images[1] ?? item.images[0] ?? "",
-      gallery: item.images,
-      colours: [{ name: "Standard", hex: "#111111" }],
-      sizes: [{ label: "4U / G5", inStock: item.inStock }],
-      specs: {
-        weight: item.specs.weight || "4U",
-        balance: item.specs.balance || "Even Balance",
-        flex: item.specs.flex || "Medium",
-        level:
-          item.specs.level === "Beginner" ||
-          item.specs.level === "Intermediate" ||
-          item.specs.level === "Advanced" ||
-          item.specs.level === "Pro"
-            ? item.specs.level
-            : "Intermediate",
-      },
-      theme: "dark",
-      badges: item.badges,
-      inStock: item.inStock,
-    };
-  };
-
   const budgetLabel =
-    BUDGET_BRACKETS.find((b) => b.id === answers.budget)?.label ?? "Any Budget";
+    BUDGET_BRACKETS.find((b) => b.id === answers.budget)?.label ??
+    "Any budget";
+
+  const bestMatch = result.recommendations[0] ?? null;
+  const alternativeMatches = result.recommendations.slice(1);
 
   return (
-    <div className="site-container">
-      {/* Header Row */}
-      <div className="border-b border-white/15 pb-8 mb-10 flex flex-wrap items-end justify-between gap-6">
-        <div className="max-w-2xl">
-          <div className="flex items-center gap-2.5 mb-3">
-            <Sparkles size={14} className="text-white/75" />
-            <span className="type-label text-white/65">
-              FEATHERS SMART RACKET FINDER ·{" "}
-              {liveSynced ? "LIVE STORE INVENTORY" : "CATALOG ENGINE"}
-            </span>
-          </div>
-          <h1 className="type-heading text-white">
-            Find Your Perfect Racket.
-          </h1>
-          <p className="type-body text-white/65 mt-3">
-            Answer five court-focused questions to get transparent, spec-matched
-            recommendations from our live racket inventory.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {compareItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setCompareOpen(true)}
-              className="px-5 py-3 rounded-full border border-white/30 bg-white/10 text-white hover:bg-white hover:text-black transition-colors type-label inline-flex items-center gap-2"
-            >
-              <GitCompareArrows size={14} />
-              <span>Compare ({compareItems.length})</span>
-            </button>
-          )}
-          <TransitionLink
-            href="/collections/racquets"
-            className="px-6 py-3 rounded-full border border-white/25 text-white/85 hover:border-white hover:text-white transition-colors type-label"
-          >
-            Browse All Rackets
-          </TransitionLink>
-        </div>
-      </div>
-
-      {/* Progress Indicator + Answered Summary Strip */}
-      <div className="mb-10 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono uppercase tracking-[0.1em]">
-          <span className="text-white/70">
-            {showResults
-              ? "Recommendations Ready · 5 / 5 Complete"
-              : `Question ${stepIndex + 1} of ${QUESTION_STEPS.length}`}
-          </span>
-          <span className="text-white/55">{progressPct}%</span>
-        </div>
-
-        <div
-          className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden"
-          role="progressbar"
-          aria-valuenow={progressPct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div
-            className="h-full bg-white transition-all duration-300 ease-out"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        {/* Clickable Question Pills so users can jump back cleanly */}
-        <div className="flex flex-wrap gap-2 pt-1">
-          {QUESTION_STEPS.map((q, idx) => {
-            const val = answers[q.key];
-            const displayVal =
-              q.key === "budget" && val
-                ? BUDGET_BRACKETS.find((b) => b.id === val)?.label ?? val
-                : val;
-            const isCurrent = !showResults && idx === stepIndex;
-            const isAccessible = Boolean(val) || idx <= stepIndex;
-
-            return (
-              <button
-                key={q.key}
-                type="button"
-                disabled={!isAccessible}
-                onClick={() => {
-                  setShowResults(false);
-                  setStepIndex(idx);
-                }}
-                className={`px-3.5 py-1.5 rounded-full border text-[11px] font-mono uppercase tracking-[0.06em] transition-colors ${
-                  isCurrent
-                    ? "bg-white text-black border-white"
-                    : displayVal
-                    ? "bg-white/10 text-white border-white/25 hover:border-white"
-                    : "bg-transparent text-white/35 border-white/10 cursor-not-allowed"
-                }`}
+    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 space-y-8">
+      {/* Stage 1: Landing Introduction */}
+      {stage === "intro" && (
+        <div className="space-y-8">
+          <section className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-6 sm:p-8 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-6 space-y-5">
+              <nav
+                aria-label="Breadcrumb"
+                className="text-[12px] text-[#475569] flex items-center gap-1.5"
               >
-                {idx + 1}. {displayVal ? displayVal : q.key}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                <TransitionLink
+                  href="/"
+                  className="hover:text-[#111C28] transition-colors"
+                >
+                  Home
+                </TransitionLink>
+                <span aria-hidden="true">/</span>
+                <span className="text-[#111C28] font-medium">
+                  Smart Racket Finder
+                </span>
+              </nav>
 
-      {/* Main Content: Questionnaire Steps OR Results */}
-      <AnimatePresence mode="wait">
-        {!showResults ? (
-          <motion.div
-            key={`q-${currentQuestion.key}`}
-            initial={{ opacity: 0, y: reducedMotion ? 0 : 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: reducedMotion ? 0 : -10 }}
-            transition={{
-              duration: reducedMotion ? 0.05 : MOTION.durations.micro,
-              ease: MOTION.easeMotion,
-            }}
-            className="rounded-[28px] border border-white/15 bg-[#101010] p-6 sm:p-10 lg:p-12"
-          >
-            <div className="max-w-2xl mb-8">
-              <p className="type-label text-white/50 mb-3">
-                Step 0{currentQuestion.step} / 05
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
-                {currentQuestion.prompt}
-              </h2>
-              <p className="text-sm sm:text-base text-white/60 mt-2.5">
-                {currentQuestion.subtitle}
+              <div className="space-y-3">
+                <h1
+                  className="text-[32px] sm:text-[42px] lg:text-[48px] font-bold tracking-[-0.03em] leading-[1.08] text-[#111C28]"
+                  style={{
+                    fontFamily:
+                      'var(--font-inter-tight), "Inter Tight", sans-serif',
+                  }}
+                >
+                  Find the right racket for your game.
+                </h1>
+                <p className="text-[15px] sm:text-[16.5px] text-[#475569] max-w-xl leading-relaxed">
+                  Answer five short questions about your experience, format,
+                  playing style, feel preferences and budget to compare rackets
+                  matched directly against our live catalogue.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleStartFinder}
+                  className="min-h-[48px] px-7 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                >
+                  <span>Find my racket</span>
+                  <ArrowRight size={15} />
+                </button>
+                <TransitionLink
+                  href="/collections/racquets"
+                  className="min-h-[48px] px-6 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[#111C28] text-[14px] font-semibold inline-flex items-center transition-colors"
+                >
+                  Browse all rackets
+                </TransitionLink>
+              </div>
+
+              <p className="text-[12.5px] text-[#64748B]">
+                No sign-in required · Matches real specifications and live stock
+                across {racquetsPool.length} rackets
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {currentQuestion.options.map((opt) => {
-                const isSelected = currentValue === opt.value;
+            {/* Product-focused visual composition using existing catalogue assets */}
+            <div className="lg:col-span-6 grid grid-cols-3 gap-3 sm:gap-4 items-stretch">
+              {landingShowcase.map((racket) => {
+                const fallback = getProductBySlug(racket.slug);
+                const imgSrc = resolveRecommendationImage(racket, fallback);
+                const priceInr = Math.round(racket.pricePaise / 100);
                 return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handleSelectOption(opt.value)}
-                    className={`group text-left rounded-2xl border p-5 sm:p-6 transition-all flex items-start justify-between gap-4 ${
-                      isSelected
-                        ? "bg-white text-black border-white shadow-[0_12px_32px_rgba(255,255,255,0.12)]"
-                        : "bg-[#151515] text-white border-white/15 hover:border-white/60 hover:bg-[#1a1a1a]"
-                    }`}
+                  <TransitionLink
+                    key={racket.slug}
+                    href={`/products/${racket.slug}`}
+                    className="group rounded-2xl border border-[#111C28]/10 bg-white p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 hover:border-[#111C28]/25 transition-colors"
                   >
-                    <div className="space-y-1.5">
-                      <div className="text-lg font-semibold tracking-tight">
-                        {opt.label}
-                      </div>
-                      <p
-                        className={`text-xs sm:text-sm leading-relaxed ${
-                          isSelected ? "text-black/75" : "text-white/60"
-                        }`}
-                      >
-                        {opt.hint}
+                    <div className="relative aspect-[10/11] w-full bg-[#F2F4F7] rounded-xl overflow-hidden p-2.5">
+                      {imgSrc && (
+                        <Image
+                          src={imgSrc}
+                          alt={`${racket.brand} ${racket.name}`}
+                          fill
+                          sizes="(max-width: 1024px) 28vw, 190px"
+                          priority
+                          className="object-contain object-center transition-transform duration-300 group-hover:scale-[1.05]"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[11px] font-medium text-[#475569] truncate">
+                        {racket.specs.balance} · {racket.specs.flex}
+                      </p>
+                      <p className="text-[13px] font-semibold text-[#111C28] truncate">
+                        {racket.name}
+                      </p>
+                      <p className="text-[12.5px] font-bold text-[#162332] tabular-nums">
+                        {formatINR(priceInr)}
                       </p>
                     </div>
-                    <span
-                      className={`h-7 w-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                        isSelected
-                          ? "bg-black text-white border-black"
-                          : "border-white/25 text-white/50 group-hover:border-white group-hover:text-white"
-                      }`}
-                    >
-                      {isSelected ? (
-                        <Check size={14} strokeWidth={2.5} />
-                      ) : (
-                        <ArrowRight size={14} />
-                      )}
-                    </span>
+                  </TransitionLink>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Concise Process Overview */}
+          <section
+            aria-label="How recommendations work"
+            className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
+          >
+            {[
+              {
+                icon: Layers,
+                title: "1. Share how you play",
+                desc: "Tell us your experience level, whether you play singles or doubles, and your natural court style.",
+              },
+              {
+                icon: Scale,
+                title: "2. Optional spec preferences",
+                desc: "Pick weight, balance and shaft stiffness if you know what you like — or choose No preference.",
+              },
+              {
+                icon: Wallet,
+                title: "3. Budget & live stock match",
+                desc: "Every match is ranked from actual catalogue specifications, current pricing and available variants.",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-2xl border border-[#111C28]/10 bg-white p-5 space-y-2.5"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-[#F7F8FA] border border-[#111C28]/10 inline-flex items-center justify-center text-[#162332]">
+                    <Icon size={17} />
+                  </span>
+                  <h2 className="text-[15.5px] font-bold text-[#111C28]">
+                    {item.title}
+                  </h2>
+                  <p className="text-[13.5px] text-[#475569] leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </section>
+        </div>
+      )}
+
+      {/* Stage 2 & 3 Shared Header & Progress Bar */}
+      {stage !== "intro" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#111C28]/10">
+            <div className="space-y-1.5">
+              <nav
+                aria-label="Breadcrumb"
+                className="text-[12px] text-[#475569] flex items-center gap-1.5"
+              >
+                <TransitionLink
+                  href="/"
+                  className="hover:text-[#111C28] transition-colors"
+                >
+                  Home
+                </TransitionLink>
+                <span aria-hidden="true">/</span>
+                <button
+                  type="button"
+                  onClick={() => setStage("intro")}
+                  className="hover:text-[#111C28] transition-colors cursor-pointer"
+                >
+                  Smart Racket Finder
+                </button>
+                <span aria-hidden="true">/</span>
+                <span className="text-[#111C28] font-medium">
+                  {stage === "results" ? "Recommendations" : currentStep.shortLabel}
+                </span>
+              </nav>
+
+              <h1
+                className="text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.12] text-[#111C28]"
+                style={{
+                  fontFamily:
+                    'var(--font-inter-tight), "Inter Tight", sans-serif',
+                }}
+              >
+                {stage === "results"
+                  ? "Recommended rackets for your game"
+                  : "Smart Racket Finder"}
+              </h1>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {compareSlugs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openCompare}
+                  className="min-h-[40px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[12.5px] font-semibold text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <GitCompareArrows size={14} />
+                  <span>Compare ({compareSlugs.length})</span>
+                </button>
+              )}
+              <TransitionLink
+                href="/collections/racquets"
+                className="min-h-[40px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[12.5px] font-semibold text-[#111C28] inline-flex items-center transition-colors"
+              >
+                Browse all rackets
+              </TransitionLink>
+            </div>
+          </div>
+
+          {/* Step Progress Bar & Navigation Pills */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-[12.5px] font-medium text-[#475569]">
+              <span>
+                {stage === "results"
+                  ? "All 5 steps completed"
+                  : `Step ${currentStep.step} of ${QUIZ_STEPS.length}: ${currentStep.shortLabel}`}
+              </span>
+              <span className="tabular-nums">{progressPct}%</span>
+            </div>
+
+            <div
+              className="h-2 w-full rounded-full bg-[#F2F4F7] overflow-hidden"
+              role="progressbar"
+              aria-valuenow={progressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full bg-[#162332] transition-all duration-300 ease-out"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              {QUIZ_STEPS.map((q, idx) => {
+                const isCurrent = stage === "quiz" && idx === stepIndex;
+                const accessible = isStepAccessible(idx);
+                let stepValueLabel = "";
+                if (q.key === "level" && answers.level) stepValueLabel = answers.level;
+                if (q.key === "format" && answers.format) stepValueLabel = answers.format;
+                if (q.key === "style" && answers.style) stepValueLabel = answers.style;
+                if (q.key === "equipment" && answers.weight) {
+                  const chosen = [
+                    answers.weight !== "No preference" ? answers.weight : null,
+                    answers.balance !== "No preference" ? answers.balance : null,
+                    answers.flex !== "No preference" ? answers.flex : null,
+                  ].filter(Boolean);
+                  stepValueLabel =
+                    chosen.length > 0 ? chosen.join(" · ") : "Specs";
+                }
+                if (q.key === "budget" && answers.budget) {
+                  stepValueLabel = budgetLabel;
+                }
+
+                return (
+                  <button
+                    key={q.key}
+                    type="button"
+                    disabled={!accessible}
+                    onClick={() => {
+                      setStage("quiz");
+                      setStepIndex(idx);
+                      setStepValidationMsg(null);
+                    }}
+                    className={`min-h-[34px] px-3 py-1 rounded-full border text-[12px] font-medium transition-colors ${
+                      isCurrent
+                        ? "bg-[#162332] text-white border-[#162332] font-semibold cursor-pointer"
+                        : accessible
+                        ? "bg-[#F7F8FA] text-[#111C28] border-[#111C28]/15 hover:border-[#111C28] cursor-pointer"
+                        : "bg-white text-[#94A3B8] border-[#111C28]/10 cursor-not-allowed"
+                    }`}
+                  >
+                    {idx + 1}. {stepValueLabel || q.shortLabel}
                   </button>
                 );
               })}
             </div>
+          </div>
 
-            {/* Step Footer Controls */}
-            <div className="mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={stepIndex === 0}
-                  onClick={handlePrev}
-                  className="px-5 py-2.5 rounded-full border border-white/20 text-white/85 hover:border-white hover:text-white transition-colors type-label inline-flex items-center gap-2 disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  <ArrowLeft size={14} />
-                  <span>Previous</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-4 py-2.5 rounded-full text-white/55 hover:text-white transition-colors type-label inline-flex items-center gap-1.5"
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={!currentValue}
-                onClick={handleNext}
-                className="btn-solid-white px-6 py-3 type-label inline-flex items-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed"
+          <AnimatePresence mode="wait">
+            {/* Stage 2: Questionnaire */}
+            {stage === "quiz" ? (
+              <motion.section
+                key={`step-${currentStep.key}`}
+                initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
+                transition={{
+                  duration: reducedMotion ? 0.05 : MOTION.durations.micro,
+                  ease: MOTION.easeMotion,
+                }}
+                aria-label={currentStep.prompt}
+                className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 sm:p-8 lg:p-10 max-w-4xl mx-auto space-y-7"
               >
-                <span>
-                  {stepIndex === QUESTION_STEPS.length - 1
-                    ? "See Recommendations"
-                    : "Next Question"}
-                </span>
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="results-view"
-            initial={{ opacity: 0, y: reducedMotion ? 0 : 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: reducedMotion ? 0 : -10 }}
-            transition={{
-              duration: reducedMotion ? 0.05 : MOTION.durations.micro,
-              ease: MOTION.easeMotion,
-            }}
-            className="space-y-8"
-          >
-            {/* Results Header & Chosen Profile */}
-            <div className="rounded-[24px] border border-white/15 bg-[#101010] p-6 sm:p-8 flex flex-wrap items-center justify-between gap-5">
-              <div className="space-y-2">
-                <p className="type-label text-white/55">
-                  Your Player Profile · {result.totalBudgetMatches}{" "}
-                  {result.totalBudgetMatches === 1 ? "racquet" : "racquets"} in{" "}
-                  {budgetLabel}
-                </p>
-                <div className="flex flex-wrap gap-2 text-xs font-mono text-white/90">
-                  <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
-                    Level: {answers.level}
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
-                    Style: {answers.style}
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
-                    Balance: {answers.balance}
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
-                    Flex: {answers.flex}
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
-                    Budget: {budgetLabel}
-                  </span>
+                <div className="space-y-2 max-w-2xl">
+                  <p className="text-[12px] font-semibold text-[#475569]">
+                    Step {currentStep.step} of {QUIZ_STEPS.length}
+                  </p>
+                  <h2
+                    className="text-[22px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight text-[#111C28]"
+                    style={{
+                      fontFamily:
+                        'var(--font-inter-tight), "Inter Tight", sans-serif',
+                    }}
+                  >
+                    {currentStep.prompt}
+                  </h2>
+                  <p className="text-[13.5px] sm:text-[14.5px] text-[#475569]">
+                    {currentStep.subtitle}
+                  </p>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="px-5 py-2.5 rounded-full border border-white/25 text-white hover:bg-white hover:text-black transition-colors type-label inline-flex items-center gap-2"
-                >
-                  <SlidersHorizontal size={13} />
-                  <span>Edit Answers</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-5 py-2.5 rounded-full border border-white/15 text-white/75 hover:border-white hover:text-white transition-colors type-label inline-flex items-center gap-2"
-                >
-                  <RotateCcw size={13} />
-                  <span>Retake Finder</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Recommendations Grid OR Empty Budget Adjustment State */}
-            {result.recommendations.length > 0 ? (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {result.recommendations.map((rec, idx) => {
-                  const p = rec.product;
-                  const artworkProduct = buildFallbackProductForArtwork(p);
-                  const priceInr = Math.round(p.pricePaise / 100);
-                  const compareInr =
-                    p.compareAtPricePaise && p.compareAtPricePaise > p.pricePaise
-                      ? Math.round(p.compareAtPricePaise / 100)
-                      : null;
-                  const isCompared = compareSlugs.includes(p.slug);
-                  const isOutOfStock = !p.inStock || p.totalAvailable <= 0;
-                  const isAdded = addedSlug === p.slug;
-
+                {/* Single-select option grids for Steps 1, 2, 3 */}
+                {(currentStep.key === "level" ||
+                  currentStep.key === "format" ||
+                  currentStep.key === "style") && (() => {
+                  const singleStepKey = currentStep.key;
                   return (
-                    <article
-                      key={p.slug}
-                      className={`rounded-[28px] border flex flex-col justify-between overflow-hidden ${
-                        idx === 0
-                          ? "border-white bg-[#131313]"
-                          : "border-white/15 bg-[#0f0f0f]"
-                      }`}
-                    >
-                      <div>
-                        {/* Match Banner */}
-                        <div className="px-6 pt-5 pb-4 border-b border-white/10 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-[0.1em] ${
-                                idx === 0
-                                  ? "bg-white text-black font-semibold"
-                                  : "bg-white/15 text-white"
-                              }`}
-                            >
-                              #{idx + 1} · {rec.matchLabel}
-                            </span>
-                            <span className="text-xs font-mono text-white/70">
-                              {rec.matchScore}% Fit
-                            </span>
-                          </div>
-                          <span
-                            className={`text-[10px] font-mono uppercase tracking-[0.08em] ${
-                              isOutOfStock
-                                ? "text-red-300"
-                                : "text-emerald-400"
-                            }`}
-                          >
-                            {isOutOfStock
-                              ? "Out of Stock"
-                              : `${p.totalAvailable} Online`}
-                          </span>
-                        </div>
+                  <div
+                    className={`grid grid-cols-1 ${
+                      singleStepKey === "format"
+                        ? "sm:grid-cols-3"
+                        : "sm:grid-cols-2"
+                    } gap-3.5`}
+                  >
+                    {FINDER_OPTIONS[singleStepKey].map((opt) => {
+                      const isSelected = answers[singleStepKey] === opt.value;
+                      const Icon = getOptionIcon(singleStepKey, opt.value);
 
-                        {/* Product Studio Stage */}
-                        <TransitionLink
-                          href={`/products/${p.slug}`}
-                          className="block relative h-64 p-6 bg-gradient-to-b from-white/[0.04] to-transparent flex items-center justify-center group"
-                        >
-                          <AccessoryArtwork
-                            product={artworkProduct}
-                            className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
-                          />
-                        </TransitionLink>
-
-                        {/* Core Identity & Price */}
-                        <div className="px-6 pb-5 space-y-4">
-                          <div>
-                            <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-white/50">
-                              {p.brand} · {p.series}
-                            </p>
-                            <h3 className="text-xl font-semibold text-white mt-1">
-                              <TransitionLink
-                                href={`/products/${p.slug}`}
-                                className="hover:underline underline-offset-4"
-                              >
-                                {p.name}
-                              </TransitionLink>
-                            </h3>
-                            <div className="flex items-baseline gap-2.5 mt-2">
-                              <span className="text-2xl font-semibold text-white">
-                                {formatINR(priceInr)}
-                              </span>
-                              {compareInr && (
-                                <span className="text-sm text-white/40 line-through">
-                                  {formatINR(compareInr)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Key Technical Specs */}
-                          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-white/10 bg-black/40 p-3.5 text-xs">
-                            <div>
-                              <span className="block text-[10px] font-mono uppercase text-white/45">
-                                Weight
-                              </span>
-                              <span className="text-white font-medium">
-                                {p.specs.weight}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] font-mono uppercase text-white/45">
-                                Balance
-                              </span>
-                              <span className="text-white font-medium">
-                                {p.specs.balance}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] font-mono uppercase text-white/45">
-                                Flex
-                              </span>
-                              <span className="text-white font-medium">
-                                {p.specs.flex}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] font-mono uppercase text-white/45">
-                                Level / Style
-                              </span>
-                              <span className="text-white font-medium">
-                                {p.specs.level}
-                                {p.specs.playStyle ? ` · ${p.specs.playStyle}` : ""}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Match Explanations */}
-                          <div className="space-y-2">
-                            <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-white/55">
-                              Why It Fits You
-                            </p>
-                            <ul className="space-y-1.5 text-xs text-white/80 leading-relaxed">
-                              {rec.reasons.map((reason) => (
-                                <li key={reason} className="flex items-start gap-2">
-                                  <Check
-                                    size={13}
-                                    className="mt-0.5 shrink-0 text-white"
-                                  />
-                                  <span>{reason}</span>
-                                </li>
-                              ))}
-                            </ul>
-                            {rec.tradeoffNote && (
-                              <p className="text-[11px] text-amber-300/90 leading-relaxed pt-1">
-                                Note: {rec.tradeoffNote}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Card Action Bar */}
-                      <div className="px-6 pb-6 pt-4 border-t border-white/10 space-y-2.5">
-                        <div className="flex gap-2.5">
-                          <TransitionLink
-                            href={`/products/${p.slug}`}
-                            className="flex-1 py-3 px-4 rounded-full border border-white/30 text-white hover:bg-white hover:text-black transition-colors text-center type-label"
-                          >
-                            View Details
-                          </TransitionLink>
-                          <button
-                            type="button"
-                            disabled={isOutOfStock}
-                            onClick={() => handleAddRecommendedToBag(p)}
-                            className="btn-solid-white flex-1 py-3 px-4 type-label inline-flex items-center justify-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed"
-                          >
-                            {isOutOfStock ? (
-                              <span>Out of Stock</span>
-                            ) : isAdded ? (
-                              <>
-                                <Check size={13} />
-                                <span>Added</span>
-                              </>
-                            ) : (
-                              <>
-                                <ShoppingBag size={13} />
-                                <span>Add to Bag</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
+                      return (
                         <button
+                          key={opt.value}
                           type="button"
-                          onClick={() => toggleCompare(p.slug)}
-                          aria-pressed={isCompared}
-                          className={`w-full py-2.5 px-4 rounded-full border text-[11px] font-mono uppercase tracking-[0.08em] inline-flex items-center justify-center gap-2 transition-colors ${
-                            isCompared
-                              ? "bg-white text-black border-white"
-                              : "bg-transparent text-white/75 border-white/15 hover:border-white hover:text-white"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setStepValidationMsg(null);
+                            if (singleStepKey === "level") {
+                              setAnswers((prev) => ({
+                                ...prev,
+                                level: opt.value as PlayingLevelAnswer,
+                              }));
+                            } else if (singleStepKey === "format") {
+                              setAnswers((prev) => ({
+                                ...prev,
+                                format: opt.value as PlayingFormatAnswer,
+                              }));
+                            } else {
+                              setAnswers((prev) => ({
+                                ...prev,
+                                style: opt.value as PlayingStyleAnswer,
+                              }));
+                            }
+                            if (stepIndex < QUIZ_STEPS.length - 1) {
+                              setStepIndex((i) => i + 1);
+                            }
+                          }}
+                          className={`text-left rounded-2xl border p-5 transition-all flex items-start gap-3.5 cursor-pointer ${
+                            isSelected
+                              ? "border-[#162332] bg-white ring-1 ring-[#162332]/20 shadow-xs"
+                              : "border-[#111C28]/12 bg-white hover:border-[#111C28]/35"
                           }`}
                         >
-                          <GitCompareArrows size={13} />
-                          <span>
-                            {isCompared
-                              ? "Selected for Compare"
-                              : "Compare Racket"}
+                          <span
+                            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? "bg-[#162332] border-[#162332] text-white"
+                                : "bg-[#F7F8FA] border-[#111C28]/10 text-[#162332]"
+                            }`}
+                          >
+                            <Icon size={18} />
                           </span>
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              /* Honest Empty-Match State */
-              <div className="rounded-[28px] border border-white/15 bg-[#111111] p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-5">
-                <p className="type-label text-white/50">
-                  0 Matching Rackets in {budgetLabel}
-                </p>
-                <h2 className="text-2xl sm:text-3xl font-semibold text-white">
-                  No current store rackets sit within {budgetLabel}.
-                </h2>
-                <p className="text-sm sm:text-base text-white/70 leading-relaxed">
-                  Our live catalogue currently carries tour and pro-spec Yonex
-                  frames
-                  {result.lowestPricedInStock
-                    ? ` starting at ${formatINR(
-                        result.lowestPricedInStock.priceInr
-                      )} (${result.lowestPricedInStock.name})`
-                    : ""}
-                  . Adjust your budget below to view matched frames from live
-                  inventory.
-                </p>
 
-                {result.suggestedAvailableBrackets.length > 0 && (
-                  <div className="flex flex-wrap justify-center gap-3 pt-2">
-                    {result.suggestedAvailableBrackets.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() =>
-                          setAnswers((prev) => ({ ...prev, budget: b.id }))
-                        }
-                        className="btn-solid-white px-6 py-3 type-label"
-                      >
-                        Try {b.label}
-                      </button>
-                    ))}
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[15.5px] font-bold text-[#111C28]">
+                                {opt.label}
+                              </span>
+                              {isSelected && (
+                                <Check
+                                  size={16}
+                                  className="text-[#162332] shrink-0"
+                                  strokeWidth={2.5}
+                                />
+                              )}
+                            </div>
+                            <p className="text-[13px] text-[#475569] leading-relaxed">
+                              {opt.hint}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  );
+                })()}
+
+                {/* Step 4: Equipment Preferences (Weight, Balance, Shaft Flexibility) */}
+                {currentStep.key === "equipment" && (
+                  <div className="space-y-6">
+                    {/* Racket Weight */}
+                    <div className="space-y-2.5">
+                      <div>
+                        <h3 className="text-[15px] font-bold text-[#111C28]">
+                          Racket weight
+                        </h3>
+                        <p className="text-[12.5px] text-[#475569]">
+                          Lower U-numbers are slightly heavier (3U ≈ 88g) for more power; higher U-numbers (5U ≈ 78g) swing faster.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {FINDER_OPTIONS.weight.map((opt) => {
+                          const selected = answers.weight === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setAnswers((prev) => ({
+                                  ...prev,
+                                  weight: opt.value as WeightAnswer,
+                                }))
+                              }
+                              className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer space-y-1 ${
+                                selected
+                                  ? "border-[#162332] bg-white ring-1 ring-[#162332]/20"
+                                  : "border-[#111C28]/12 bg-white hover:border-[#111C28]/35"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[13.5px] font-bold text-[#111C28]">
+                                  {opt.label}
+                                </span>
+                                {selected && (
+                                  <Check
+                                    size={14}
+                                    className="text-[#162332] shrink-0"
+                                  />
+                                )}
+                              </div>
+                              <p className="text-[12px] text-[#475569] leading-snug">
+                                {opt.hint}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Balance Type */}
+                    <div className="space-y-2.5 pt-2 border-t border-[#111C28]/10">
+                      <div>
+                        <h3 className="text-[15px] font-bold text-[#111C28]">
+                          Balance point
+                        </h3>
+                        <p className="text-[12.5px] text-[#475569]">
+                          Where weight sits along the frame — affecting smash momentum versus swing agility.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {FINDER_OPTIONS.balance.map((opt) => {
+                          const selected = answers.balance === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setAnswers((prev) => ({
+                                  ...prev,
+                                  balance: opt.value as BalanceAnswer,
+                                }))
+                              }
+                              className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer space-y-1 ${
+                                selected
+                                  ? "border-[#162332] bg-white ring-1 ring-[#162332]/20"
+                                  : "border-[#111C28]/12 bg-white hover:border-[#111C28]/35"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[13.5px] font-bold text-[#111C28]">
+                                  {opt.label}
+                                </span>
+                                {selected && (
+                                  <Check
+                                    size={14}
+                                    className="text-[#162332] shrink-0"
+                                  />
+                                )}
+                              </div>
+                              <p className="text-[12px] text-[#475569] leading-snug">
+                                {opt.hint}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Shaft Flexibility */}
+                    <div className="space-y-2.5 pt-2 border-t border-[#111C28]/10">
+                      <div>
+                        <h3 className="text-[15px] font-bold text-[#111C28]">
+                          Shaft flexibility
+                        </h3>
+                        <p className="text-[12.5px] text-[#475569]">
+                          Flexible shafts help whip the shuttle on moderate swings; stiffer shafts respond sharply to fast swings.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {FINDER_OPTIONS.flex.map((opt) => {
+                          const selected = answers.flex === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setAnswers((prev) => ({
+                                  ...prev,
+                                  flex: opt.value as FlexAnswer,
+                                }))
+                              }
+                              className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer space-y-1 ${
+                                selected
+                                  ? "border-[#162332] bg-white ring-1 ring-[#162332]/20"
+                                  : "border-[#111C28]/12 bg-white hover:border-[#111C28]/35"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[13.5px] font-bold text-[#111C28]">
+                                  {opt.label}
+                                </span>
+                                {selected && (
+                                  <Check
+                                    size={14}
+                                    className="text-[#162332] shrink-0"
+                                  />
+                                )}
+                              </div>
+                              <p className="text-[12px] text-[#475569] leading-snug">
+                                {opt.hint}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                <div className="pt-2">
+                {/* Step 5: Budget */}
+                {currentStep.key === "budget" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {PRIMARY_BUDGET_BRACKETS.map((bracket) => {
+                      const isSelected = answers.budget === bracket.id;
+                      const matchCount = budgetCounts.get(bracket.id) ?? 0;
+
+                      return (
+                        <button
+                          key={bracket.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setStepValidationMsg(null);
+                            setAnswers((prev) => ({
+                              ...prev,
+                              budget: bracket.id,
+                            }));
+                            setStage("results");
+                          }}
+                          className={`text-left rounded-2xl border p-5 transition-all flex items-start justify-between gap-3.5 cursor-pointer ${
+                            isSelected
+                              ? "border-[#162332] bg-white ring-1 ring-[#162332]/20 shadow-xs"
+                              : "border-[#111C28]/12 bg-white hover:border-[#111C28]/35"
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[15.5px] font-bold text-[#111C28] tabular-nums">
+                                {bracket.label}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-[#F7F8FA] border border-[#111C28]/10 text-[11px] font-medium text-[#475569] tabular-nums">
+                                {matchCount}{" "}
+                                {matchCount === 1 ? "racket" : "rackets"}
+                              </span>
+                            </div>
+                            <p className="text-[13px] text-[#475569] leading-relaxed">
+                              {bracket.hint}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                              isSelected
+                                ? "bg-[#162332] text-white border-[#162332]"
+                                : "border-[#111C28]/20 text-[#475569]"
+                            }`}
+                          >
+                            {isSelected ? (
+                              <Check size={14} strokeWidth={2.5} />
+                            ) : (
+                              <ArrowRight size={14} />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {stepValidationMsg && (
+                  <p
+                    role="alert"
+                    className="text-[13px] font-medium text-red-700"
+                  >
+                    {stepValidationMsg}
+                  </p>
+                )}
+
+                {/* Navigation Footer */}
+                <div className="pt-5 border-t border-[#111C28]/10 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      className="min-h-[42px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[13px] font-semibold text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Back</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="min-h-[42px] px-3.5 rounded-xl text-[13px] font-medium text-[#475569] hover:text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowResults(false);
-                      setStepIndex(4);
-                    }}
-                    className="type-label text-white/70 hover:text-white underline underline-offset-4"
+                    disabled={!isCurrentStepValid}
+                    onClick={handleContinue}
+                    className="min-h-[44px] px-6 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13.5px] font-semibold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
                   >
-                    Return to Budget Question
+                    <span>
+                      {stepIndex === QUIZ_STEPS.length - 1
+                        ? "View recommendations"
+                        : "Continue"}
+                    </span>
+                    <ArrowRight size={14} />
                   </button>
                 </div>
-              </div>
-            )}
+              </motion.section>
+            ) : (
+              /* Stage 3: Results Experience */
+              <motion.section
+                key="results-stage"
+                initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
+                transition={{
+                  duration: reducedMotion ? 0.05 : MOTION.durations.micro,
+                  ease: MOTION.easeMotion,
+                }}
+                aria-label="Racket recommendations"
+                className="space-y-8"
+              >
+                {/* Summary of Customer Preferences */}
+                <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-2.5 flex-1 min-w-[260px]">
+                      <div className="space-y-1">
+                        <p className="text-[13px] font-semibold text-[#111C28]">
+                          {result.totalBudgetMatches > result.recommendations.length
+                            ? `Showing top ${result.recommendations.length} matches out of ${result.totalBudgetMatches} eligible rackets in ${budgetLabel}`
+                            : result.totalBudgetMatches > 0
+                            ? `Showing ${result.recommendations.length} matching ${
+                                result.recommendations.length === 1
+                                  ? "racket"
+                                  : "rackets"
+                              } in ${budgetLabel}`
+                            : `No purchasable rackets in ${budgetLabel}`}
+                          {liveSynced ? " · live stock" : ""}
+                        </p>
+                        <p className="text-[12px] text-[#475569]">
+                          Criteria fit reflects how closely each racket&apos;s
+                          catalogue specifications match your preferences — not a
+                          guarantee of on-court performance.
+                        </p>
+                      </div>
 
-            {/* Shared Compare Floating Trigger Bar */}
-            {compareItems.length >= 2 && (
-              <div className="rounded-2xl border border-white/25 bg-white text-black px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-                <span className="text-xs font-mono uppercase tracking-[0.08em]">
-                  Comparing {compareItems.length} rackets side-by-side
-                </span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setCompareSlugs([])}
-                    className="type-label text-black/60 hover:text-black"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCompareOpen(true)}
-                    className="btn-solid-black px-5 py-2.5 type-label"
-                  >
-                    Open Side-by-Side Comparison
-                  </button>
+                      <div className="flex flex-wrap gap-2 text-[12px] font-medium text-[#111C28]">
+                        {answers.level && (
+                          <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                            Experience: {answers.level}
+                          </span>
+                        )}
+                        {answers.format && (
+                          <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                            Format: {answers.format}
+                          </span>
+                        )}
+                        {answers.style && (
+                          <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                            Style: {answers.style}
+                          </span>
+                        )}
+                        {answers.weight && answers.weight !== "No preference" && (
+                          <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                            Weight: {answers.weight}
+                          </span>
+                        )}
+                        {answers.balance &&
+                          answers.balance !== "No preference" &&
+                          answers.balance !== "Not Sure" && (
+                            <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                              Balance: {formatSpecChip(answers.balance)}
+                            </span>
+                          )}
+                        {answers.flex &&
+                          answers.flex !== "No preference" &&
+                          answers.flex !== "Not Sure" && (
+                            <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                              Shaft flex: {answers.flex}
+                            </span>
+                          )}
+                        {(!answers.weight || answers.weight === "No preference") &&
+                          (!answers.balance ||
+                            answers.balance === "No preference" ||
+                            answers.balance === "Not Sure") &&
+                          (!answers.flex ||
+                            answers.flex === "No preference" ||
+                            answers.flex === "Not Sure") && (
+                            <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/10 text-[#475569]">
+                              Spec preferences: No preference
+                            </span>
+                          )}
+                        <span className="px-3 py-1 rounded-full bg-white border border-[#111C28]/12">
+                          Budget: {budgetLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {viewAllMatching.count > 0 && (
+                        <TransitionLink
+                          href={viewAllMatching.href}
+                          className="min-h-[40px] px-4 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <span>
+                            View all matching rackets ({viewAllMatching.count})
+                          </span>
+                          <ArrowRight size={13} />
+                        </TransitionLink>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStage("quiz");
+                          setStepIndex(0);
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[13px] font-semibold text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <SlidersHorizontal size={13} />
+                        <span>Edit preferences</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="min-h-[40px] px-4 rounded-xl border border-[#111C28]/15 bg-white hover:border-[#111C28] text-[13px] font-medium text-[#475569] hover:text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Start over</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      {/* Existing Feathers Comparison Modal */}
-      <CollectionCompareModal
-        open={compareOpen}
-        items={compareItems}
-        catalogProducts={PRODUCTS}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(slug) =>
-          setCompareSlugs((prev) => prev.filter((s) => s !== slug))
-        }
-        onClear={() => setCompareSlugs([])}
+                {/* Honest Catalog Coverage Advisory if preferences exceed stocked spec tiers */}
+                {result.catalogAdvisory && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2.5 text-[13px] text-amber-950">
+                    <Info
+                      size={16}
+                      className="text-amber-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>{result.catalogAdvisory}</span>
+                  </div>
+                )}
+
+                {bestMatch ? (
+                  <div className="space-y-8">
+                    {/* Best Suitable Racket Highlight Card */}
+                    {(() => {
+                      const rec = bestMatch;
+                      const p = rec.product;
+                      const staticProd = getProductBySlug(p.slug);
+                      const imgSrc = resolveRecommendationImage(p, staticProd);
+                      const selectedVariantId =
+                        selectedVariantBySlug[p.slug] ??
+                        resolveDefaultVariant(rec)?.id ??
+                        "";
+                      const activeVariant =
+                        p.variants.find((v) => v.id === selectedVariantId) ??
+                        resolveDefaultVariant(rec);
+                      const priceInr = Math.round(
+                        (activeVariant?.pricePaise ?? p.pricePaise) / 100
+                      );
+                      const compareInr =
+                        p.compareAtPricePaise &&
+                        p.compareAtPricePaise >
+                          (activeVariant?.pricePaise ?? p.pricePaise)
+                          ? Math.round(p.compareAtPricePaise / 100)
+                          : null;
+                      const discountPct = compareInr
+                        ? Math.round(((compareInr - priceInr) / compareInr) * 100)
+                        : null;
+                      const isAvailable =
+                        p.inStock &&
+                        p.totalAvailable > 0 &&
+                        (activeVariant ? activeVariant.inStock : true);
+                      const isWishlisted = wishlistSlugs.includes(p.slug);
+                      const isCompared = isSlugCompared(p.slug);
+                      const isAdded = addedSlug === p.slug;
+
+                      return (
+                        <article className="rounded-2xl border-2 border-[#162332] bg-white overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+                          {/* Left Product Stage */}
+                          <div className="lg:col-span-5 relative bg-[#F2F4F7] border-b lg:border-b-0 lg:border-r border-[#111C28]/10 p-3 sm:p-4 flex items-center justify-center min-h-[320px] sm:min-h-[390px] lg:min-h-[440px]">
+                            <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-2">
+                              <span className="px-3 py-1 rounded-full bg-[#162332] text-white text-[11px] font-semibold">
+                                Best match · {rec.matchScore}% criteria fit
+                              </span>
+                              {discountPct && discountPct > 0 && (
+                                <span className="px-2.5 py-1 rounded-full bg-[#D95D39] text-white text-[11px] font-semibold tabular-nums">
+                                  {discountPct}% OFF
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleWishlist(p.slug)}
+                              aria-label={
+                                isWishlisted
+                                  ? `Remove ${p.name} from wishlist`
+                                  : `Save ${p.name} to wishlist`
+                              }
+                              aria-pressed={isWishlisted}
+                              className={`absolute top-3.5 right-3.5 z-10 w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                                isWishlisted
+                                  ? "bg-[#111C28] text-white border-[#111C28]"
+                                  : "bg-white text-[#111C28] border-[#111C28]/15 hover:border-[#111C28]"
+                              }`}
+                            >
+                              <Heart
+                                size={15}
+                                fill={isWishlisted ? "currentColor" : "none"}
+                              />
+                            </button>
+
+                            <TransitionLink
+                              href={`/products/${p.slug}`}
+                              className="relative w-full h-[296px] sm:h-[372px] lg:h-[420px] flex items-center justify-center"
+                            >
+                              {imgSrc ? (
+                                <Image
+                                  src={imgSrc}
+                                  alt={`${p.brand} ${p.name}`}
+                                  fill
+                                  sizes="(max-width: 1024px) 86vw, 420px"
+                                  priority
+                                  className="object-contain object-center"
+                                />
+                              ) : staticProd ? (
+                                <AccessoryArtwork
+                                  product={staticProd}
+                                  className="max-h-full max-w-full"
+                                />
+                              ) : null}
+                            </TransitionLink>
+
+                            {staticProd && (
+                              <button
+                                type="button"
+                                onClick={() => setQuickViewProduct(staticProd)}
+                                className="absolute bottom-3.5 right-3.5 z-10 h-8 px-3 rounded-full border border-[#111C28]/15 bg-white hover:border-[#111C28] text-[11.5px] font-semibold text-[#111C28] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <Eye size={13} />
+                                <span>Quick view</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Right Spec & Rationale Panel */}
+                          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                            <div className="space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[12px] font-medium text-[#475569]">
+                                  {p.brand} · {p.series}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${
+                                    isAvailable
+                                      ? "text-emerald-700"
+                                      : "text-[#64748B]"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isAvailable
+                                        ? "bg-emerald-600"
+                                        : "bg-[#94A3B8]"
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  {isAvailable
+                                    ? `In stock (${p.totalAvailable} available)`
+                                    : "Out of stock"}
+                                </span>
+                              </div>
+
+                              <div>
+                                <h2
+                                  className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#111C28]"
+                                  style={{
+                                    fontFamily:
+                                      'var(--font-inter-tight), "Inter Tight", sans-serif',
+                                  }}
+                                >
+                                  <TransitionLink
+                                    href={`/products/${p.slug}`}
+                                    className="hover:underline underline-offset-4"
+                                  >
+                                    {p.name}
+                                  </TransitionLink>
+                                </h2>
+
+                                <div className="flex items-baseline gap-2.5 mt-2">
+                                  <span className="text-[24px] font-bold text-[#111C28] tabular-nums">
+                                    {formatINR(priceInr)}
+                                  </span>
+                                  {compareInr && (
+                                    <span className="text-[14px] text-[#64748B] line-through tabular-nums">
+                                      {formatINR(compareInr)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Key Specifications */}
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-[#111C28]/10 bg-[#F7F8FA] p-3.5 text-[12.5px]">
+                                <div>
+                                  <span className="block text-[11px] text-[#64748B]">
+                                    Weight
+                                  </span>
+                                  <span className="font-semibold text-[#111C28]">
+                                    {p.specs.weight || "Not specified"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block text-[11px] text-[#64748B]">
+                                    Balance
+                                  </span>
+                                  <span className="font-semibold text-[#111C28]">
+                                    {p.specs.balance
+                                      ? formatSpecChip(p.specs.balance)
+                                      : "Not specified"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block text-[11px] text-[#64748B]">
+                                    Shaft flex
+                                  </span>
+                                  <span className="font-semibold text-[#111C28]">
+                                    {p.specs.flex
+                                      ? formatSpecChip(p.specs.flex)
+                                      : "Not specified"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block text-[11px] text-[#64748B]">
+                                    Level
+                                  </span>
+                                  <span className="font-semibold text-[#111C28]">
+                                    {p.specs.level || "Not specified"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Explainable Match Reasons */}
+                              <div className="space-y-2.5">
+                                <p className="text-[12.5px] font-semibold text-[#111C28]">
+                                  Why this racket fits you
+                                </p>
+                                <ul className="space-y-1.5 text-[13px] text-[#475569]">
+                                  {rec.reasons.map((reason) => (
+                                    <li
+                                      key={reason}
+                                      className="flex items-start gap-2"
+                                    >
+                                      <Check
+                                        size={14}
+                                        className="text-emerald-700 shrink-0 mt-0.5"
+                                      />
+                                      <span>{reason}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                                {rec.comparisonTradeoff && (
+                                  <p className="text-[12.5px] text-[#334155] bg-[#F7F8FA] border border-[#111C28]/10 rounded-lg px-3 py-2">
+                                    Trade-off: {rec.comparisonTradeoff}
+                                  </p>
+                                )}
+                                {rec.tradeoffNote && (
+                                  <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                    Note: {rec.tradeoffNote}
+                                  </p>
+                                )}
+                                <details className="group pt-0.5">
+                                  <summary className="inline-flex items-center gap-1 text-[12px] font-medium text-[#475569] hover:text-[#111C28] cursor-pointer list-none select-none">
+                                    <ChevronDown
+                                      size={13}
+                                      className="transition-transform group-open:rotate-180"
+                                    />
+                                    <span>How this fit score was calculated</span>
+                                  </summary>
+                                  <p className="mt-1.5 text-[12px] text-[#64748B] pl-4">
+                                    Scored {rec.earnedPoints} / {rec.maxPoints}{" "}
+                                    weighted specification points ({rec.matchScore}%
+                                    preference compatibility across your chosen
+                                    experience, format, playing style and
+                                    optional spec filters; excludes criteria
+                                    marked No preference).
+                                  </p>
+                                </details>
+                              </div>
+                            </div>
+
+                            {/* Variant Selection & Shopping Actions */}
+                            <div className="space-y-3 pt-4 border-t border-[#111C28]/10">
+                              {p.variants.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label
+                                    htmlFor={`finder-var-${p.slug}`}
+                                    className="text-[12.5px] font-medium text-[#475569]"
+                                  >
+                                    Weight &amp; grip:
+                                  </label>
+                                  <select
+                                    id={`finder-var-${p.slug}`}
+                                    value={activeVariant?.id ?? ""}
+                                    onChange={(e) =>
+                                      setSelectedVariantBySlug((prev) => ({
+                                        ...prev,
+                                        [p.slug]: e.target.value,
+                                      }))
+                                    }
+                                    className="h-9 rounded-lg border border-[#111C28]/18 bg-[#F7F8FA] px-3 text-[12.5px] font-medium text-[#111C28] focus:outline-none focus:border-[#162332] cursor-pointer"
+                                  >
+                                    {p.variants.map((v) => (
+                                      <option
+                                        key={v.id}
+                                        value={v.id}
+                                        disabled={!v.inStock}
+                                      >
+                                        {v.title}
+                                        {!v.inStock ? " (Out of stock)" : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <button
+                                  type="button"
+                                  disabled={!isAvailable}
+                                  onClick={() => handleAddRecommendedToBag(rec)}
+                                  className={`min-h-[44px] px-6 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                    isAdded
+                                      ? "bg-emerald-700 text-white"
+                                      : "bg-[#162332] hover:bg-[#111C28] text-white"
+                                  }`}
+                                >
+                                  {isAdded ? (
+                                    <>
+                                      <Check size={15} />
+                                      <span>Added to bag</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ShoppingBag size={15} />
+                                      <span>
+                                        {isAvailable
+                                          ? "Add to bag"
+                                          : "Out of stock"}
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+
+                                <TransitionLink
+                                  href={`/products/${p.slug}`}
+                                  className="min-h-[44px] px-5 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[13.5px] font-semibold text-[#111C28] inline-flex items-center transition-colors"
+                                >
+                                  View details
+                                </TransitionLink>
+
+                                <button
+                                  type="button"
+                                  aria-pressed={isCompared}
+                                  onClick={() => toggleCompare(p.slug)}
+                                  className={`min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                    isCompared
+                                      ? "bg-[#162332] text-white border-[#162332]"
+                                      : "bg-white text-[#111C28] border-[#111C28]/20 hover:border-[#111C28]"
+                                  }`}
+                                >
+                                  <GitCompareArrows size={14} />
+                                  <span>
+                                    {isCompared ? "Added to compare" : "Compare"}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })()}
+
+                    {/* Alternative Recommendations */}
+                    {alternativeMatches.length > 0 && (
+                      <div className="space-y-4">
+                        <h2
+                          className="text-[20px] font-bold text-[#111C28]"
+                          style={{
+                            fontFamily:
+                              'var(--font-inter-tight), "Inter Tight", sans-serif',
+                          }}
+                        >
+                          Alternative recommendations
+                        </h2>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
+                          {alternativeMatches.map((rec, i) => {
+                            const p = rec.product;
+                            const staticProd = getProductBySlug(p.slug);
+                            const imgSrc = resolveRecommendationImage(
+                              p,
+                              staticProd
+                            );
+                            const activeVariant =
+                              p.variants.find(
+                                (v) => v.id === selectedVariantBySlug[p.slug]
+                              ) ?? resolveDefaultVariant(rec);
+                            const priceInr = Math.round(
+                              (activeVariant?.pricePaise ?? p.pricePaise) / 100
+                            );
+                            const compareInr =
+                              p.compareAtPricePaise &&
+                              p.compareAtPricePaise >
+                                (activeVariant?.pricePaise ?? p.pricePaise)
+                                ? Math.round(p.compareAtPricePaise / 100)
+                                : null;
+                            const isAvailable =
+                              p.inStock &&
+                              p.totalAvailable > 0 &&
+                              (activeVariant ? activeVariant.inStock : true);
+                            const isWishlisted = wishlistSlugs.includes(p.slug);
+                            const isCompared = isSlugCompared(p.slug);
+                            const isAdded = addedSlug === p.slug;
+
+                            return (
+                              <article
+                                key={p.slug}
+                                className="rounded-2xl border border-[#111C28]/12 bg-white overflow-hidden flex flex-col justify-between"
+                              >
+                                <div>
+                                  <div className="relative h-[272px] sm:h-[304px] bg-[#F2F4F7] border-b border-[#111C28]/8 p-2.5 sm:p-3 flex items-center justify-center">
+                                    <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-white border border-[#111C28]/12 text-[11px] font-semibold text-[#111C28]">
+                                      Option {i + 2} · {rec.matchLabel} (
+                                      {rec.matchScore}%)
+                                    </span>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleWishlist(p.slug)}
+                                      aria-label={
+                                        isWishlisted
+                                          ? `Remove ${p.name} from wishlist`
+                                          : `Save ${p.name} to wishlist`
+                                      }
+                                      aria-pressed={isWishlisted}
+                                      className={`absolute top-3 right-3 z-10 w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                                        isWishlisted
+                                          ? "bg-[#111C28] text-white border-[#111C28]"
+                                          : "bg-white text-[#111C28] border-[#111C28]/15 hover:border-[#111C28]"
+                                      }`}
+                                    >
+                                      <Heart
+                                        size={14}
+                                        fill={
+                                          isWishlisted ? "currentColor" : "none"
+                                        }
+                                      />
+                                    </button>
+
+                                    <TransitionLink
+                                      href={`/products/${p.slug}`}
+                                      className="relative w-full h-full py-1 flex items-center justify-center"
+                                    >
+                                      {imgSrc ? (
+                                        <Image
+                                          src={imgSrc}
+                                          alt={`${p.brand} ${p.name}`}
+                                          fill
+                                          sizes="(max-width: 768px) 84vw, 340px"
+                                          className="object-contain object-center"
+                                        />
+                                      ) : staticProd ? (
+                                        <AccessoryArtwork
+                                          product={staticProd}
+                                          className="max-h-full max-w-full"
+                                        />
+                                      ) : null}
+                                    </TransitionLink>
+
+                                    {staticProd && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setQuickViewProduct(staticProd)
+                                        }
+                                        className="absolute bottom-3 right-3 z-10 h-7 px-2.5 rounded-full border border-[#111C28]/15 bg-white hover:border-[#111C28] text-[11px] font-semibold text-[#111C28] inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Eye size={12} />
+                                        <span>Quick view</span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="p-5 space-y-3.5">
+                                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                                      <span className="text-[#475569] font-medium">
+                                        {p.brand} · {p.series}
+                                      </span>
+                                      <span
+                                        className={
+                                          isAvailable
+                                            ? "text-emerald-700 font-medium"
+                                            : "text-[#64748B]"
+                                        }
+                                      >
+                                        {isAvailable
+                                          ? "In stock"
+                                          : "Out of stock"}
+                                      </span>
+                                    </div>
+
+                                    <div>
+                                      <h3 className="text-[18px] font-bold text-[#111C28]">
+                                        <TransitionLink
+                                          href={`/products/${p.slug}`}
+                                          className="hover:underline underline-offset-4"
+                                        >
+                                          {p.name}
+                                        </TransitionLink>
+                                      </h3>
+                                      <div className="flex items-baseline gap-2 mt-1">
+                                        <span className="text-[19px] font-bold text-[#111C28] tabular-nums">
+                                          {formatINR(priceInr)}
+                                        </span>
+                                        {compareInr && (
+                                          <span className="text-[12.5px] text-[#64748B] line-through tabular-nums">
+                                            {formatINR(compareInr)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {[
+                                        p.specs.weight,
+                                        p.specs.balance
+                                          ? formatSpecChip(p.specs.balance)
+                                          : "",
+                                        p.specs.flex
+                                          ? formatSpecChip(p.specs.flex)
+                                          : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .map((chip) => (
+                                          <span
+                                            key={chip}
+                                            className="px-2.5 py-0.5 rounded-md bg-[#F7F8FA] border border-[#111C28]/10 text-[11.5px] font-medium text-[#111C28]"
+                                          >
+                                            {chip}
+                                          </span>
+                                        ))}
+                                    </div>
+
+                                    {rec.reasons.length > 0 && (
+                                      <ul className="space-y-1 text-[12.5px] text-[#475569]">
+                                        {rec.reasons.slice(0, 2).map((r) => (
+                                          <li
+                                            key={r}
+                                            className="flex items-start gap-1.5"
+                                          >
+                                            <Check
+                                              size={13}
+                                              className="text-emerald-700 shrink-0 mt-0.5"
+                                            />
+                                            <span>{r}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+
+                                    {rec.comparisonTradeoff && (
+                                      <p className="text-[12px] text-[#334155] bg-[#F7F8FA] border border-[#111C28]/10 rounded-lg px-2.5 py-1.5">
+                                        {rec.comparisonTradeoff}
+                                      </p>
+                                    )}
+
+                                    {rec.tradeoffNote && (
+                                      <p className="text-[11.5px] text-amber-800">
+                                        Note: {rec.tradeoffNote}
+                                      </p>
+                                    )}
+
+                                    <details className="group pt-0.5">
+                                      <summary className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#64748B] hover:text-[#111C28] cursor-pointer list-none select-none">
+                                        <ChevronDown
+                                          size={12}
+                                          className="transition-transform group-open:rotate-180"
+                                        />
+                                        <span>Score breakdown</span>
+                                      </summary>
+                                      <p className="mt-1 text-[11.5px] text-[#64748B] pl-3.5">
+                                        {rec.earnedPoints} / {rec.maxPoints}{" "}
+                                        criteria points ({rec.matchScore}% fit).
+                                      </p>
+                                    </details>
+                                  </div>
+                                </div>
+
+                                <div className="p-5 pt-0 space-y-2.5">
+                                  {p.variants.length > 1 && (
+                                    <select
+                                      aria-label={`Select variant for ${p.name}`}
+                                      value={activeVariant?.id ?? ""}
+                                      onChange={(e) =>
+                                        setSelectedVariantBySlug((prev) => ({
+                                          ...prev,
+                                          [p.slug]: e.target.value,
+                                        }))
+                                      }
+                                      className="w-full h-9 rounded-lg border border-[#111C28]/16 bg-[#F7F8FA] px-3 text-[12px] font-medium text-[#111C28] focus:outline-none focus:border-[#162332] cursor-pointer"
+                                    >
+                                      {p.variants.map((v) => (
+                                        <option
+                                          key={v.id}
+                                          value={v.id}
+                                          disabled={!v.inStock}
+                                        >
+                                          {v.title}
+                                          {!v.inStock ? " (Out of stock)" : ""}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={!isAvailable}
+                                      onClick={() =>
+                                        handleAddRecommendedToBag(rec)
+                                      }
+                                      className={`flex-1 min-h-[42px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                        isAdded
+                                          ? "bg-emerald-700 text-white"
+                                          : "bg-[#162332] hover:bg-[#111C28] text-white"
+                                      }`}
+                                    >
+                                      {isAdded ? (
+                                        <>
+                                          <Check size={14} />
+                                          <span>Added</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <ShoppingBag size={14} />
+                                          <span>
+                                            {isAvailable
+                                              ? "Add to bag"
+                                              : "Out of stock"}
+                                          </span>
+                                        </>
+                                      )}
+                                    </button>
+
+                                    <TransitionLink
+                                      href={`/products/${p.slug}`}
+                                      className="min-h-[42px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[13px] font-semibold text-[#111C28] inline-flex items-center"
+                                    >
+                                      View details
+                                    </TransitionLink>
+
+                                    <button
+                                      type="button"
+                                      aria-pressed={isCompared}
+                                      onClick={() => toggleCompare(p.slug)}
+                                      aria-label={
+                                        isCompared
+                                          ? `Remove ${p.name} from compare`
+                                          : `Compare ${p.name}`
+                                      }
+                                      className={`min-h-[42px] px-3.5 rounded-xl border text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                                        isCompared
+                                          ? "bg-[#162332] text-white border-[#162332]"
+                                          : "bg-white text-[#111C28] border-[#111C28]/20 hover:border-[#111C28]"
+                                      }`}
+                                    >
+                                      <GitCompareArrows size={14} />
+                                      <span>
+                                        {isCompared ? "Added" : "Compare"}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* Honest Empty-Budget State */
+                  <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-8 sm:p-10 text-center max-w-2xl mx-auto space-y-5">
+                    <div className="space-y-2">
+                      <p className="text-[12.5px] font-semibold text-[#475569]">
+                        0 rackets in {budgetLabel}
+                      </p>
+                      <h2
+                        className="text-[22px] sm:text-[26px] font-bold text-[#111C28]"
+                        style={{
+                          fontFamily:
+                            'var(--font-inter-tight), "Inter Tight", sans-serif',
+                        }}
+                      >
+                        No store rackets are currently priced in {budgetLabel}.
+                      </h2>
+                      <p className="text-[14px] text-[#475569] leading-relaxed">
+                        Current FEATHERS rackets start at{" "}
+                        {result.lowestPricedInStock
+                          ? `${formatINR(
+                              result.lowestPricedInStock.priceInr
+                            )} (${result.lowestPricedInStock.name})`
+                          : "standard store pricing"}
+                        . Select an available bracket below to see your top
+                        matched rackets.
+                      </p>
+                    </div>
+
+                    {result.suggestedAvailableBrackets.length > 0 && (
+                      <div className="flex flex-wrap justify-center gap-2.5">
+                        {result.suggestedAvailableBrackets.map((b) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() =>
+                              setAnswers((prev) => ({ ...prev, budget: b.id }))
+                            }
+                            className="min-h-[42px] px-4 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13px] font-semibold cursor-pointer transition-colors"
+                          >
+                            {b.label} ({b.count})
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAnswers((prev) => ({ ...prev, budget: "any" }))
+                          }
+                          className="min-h-[42px] px-4 rounded-xl border border-[#111C28]/20 bg-white hover:border-[#111C28] text-[13px] font-semibold text-[#111C28] cursor-pointer"
+                        >
+                          Show all rackets
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </motion.section>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+
+      <QuickViewDrawer
+        product={quickViewProduct}
+        onClose={() => setQuickViewProduct(null)}
       />
     </div>
   );

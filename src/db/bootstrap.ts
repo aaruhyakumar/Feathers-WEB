@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { PRODUCTS } from "@/data/products";
 import { hashPassword } from "@/lib/password";
 import { getDbState, resetCorruptedPgliteState, schema } from "./index";
@@ -353,6 +353,23 @@ ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS preferred_size text;
 ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_back_in_stock boolean NOT NULL DEFAULT false;
 ALTER TABLE customer_wishlists ADD COLUMN IF NOT EXISTS alert_price_drop boolean NOT NULL DEFAULT false;
 
+CREATE TABLE IF NOT EXISTS customer_cart_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  signature text NOT NULL,
+  slug text NOT NULL,
+  variant_id text,
+  sku text,
+  colour text NOT NULL DEFAULT 'Standard',
+  size text NOT NULL DEFAULT 'Standard',
+  quantity integer NOT NULL DEFAULT 1,
+  stringing_json jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS customer_cart_user_sig_idx ON customer_cart_items(user_id, signature);
+
 CREATE UNIQUE INDEX IF NOT EXISTS customer_wishlists_user_slug_idx
   ON customer_wishlists(user_id, product_slug);
 
@@ -528,10 +545,28 @@ async function seedDatabaseIfEmpty() {
       codAllowedPincodes: [],
       freeShippingThresholdPaise: 499900,
       defaultShippingPaise: 14900,
+      customStringingEnabled: true,
+      customStringingChargePaise: 20000,
       defaultSafetyBuffer: 1,
       reservationMinutes: 15,
       billingMode: "case_b_allocated",
     });
+  } else {
+    // Initialize default ₹200 stringing fee only if the singleton has never been configured
+    await db
+      .update(schema.storeSettings)
+      .set({
+        customStringingEnabled: true,
+        customStringingChargePaise: 20000,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.storeSettings.id, 1),
+          eq(schema.storeSettings.customStringingEnabled, false),
+          isNull(schema.storeSettings.customStringingChargePaise)
+        )
+      );
   }
 
   // 2. Initial admin & staff accounts

@@ -5,6 +5,7 @@ import { assetUrl } from "@/config/site";
 import { BUYING_GUIDES, type BuyingGuideArticle } from "@/data/guides";
 import { PRODUCTS, formatINR } from "@/data/products";
 import { TransitionLink } from "@/components/TransitionLink";
+import { GuideFaqAccordion } from "@/components/GuideFaqAccordion";
 
 export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
   const productMap = new Map(PRODUCTS.map((p) => [p.slug, p]));
@@ -103,12 +104,12 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
       {/* Main Layout: Table of Contents Sidebar + Readable Article Body */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* Table of Contents */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-[92px] space-y-5">
+        <aside className="lg:col-span-4 lg:sticky lg:top-[132px] space-y-5">
           <nav
             aria-label="Table of contents"
-            className="rounded-2xl border border-black/10 bg-[#F8F9FA] p-5 space-y-3"
+            className="rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-5 space-y-3"
           >
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#475569] block">
               Table of Contents
             </span>
             <ol className="space-y-2 text-[13px]">
@@ -161,8 +162,8 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
           </nav>
 
           {/* Interactive Tool Callout */}
-          <div className="rounded-2xl border border-black/12 bg-black text-white p-5 space-y-3">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60 block">
+          <div className="rounded-2xl border border-[#162332] bg-[#162332] text-white p-5 space-y-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70 block">
               NEED A PERSONALIZED MATCH?
             </span>
             <p className="text-[14px] font-semibold leading-snug">
@@ -296,10 +297,10 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
             <section
               id="guide-faq"
               aria-label="Frequently Asked Questions"
-              className="scroll-mt-24 space-y-4 pb-8 border-b border-black/10"
+              className="scroll-mt-32 space-y-4 pb-8 border-b border-[#111C28]/10"
             >
               <h2
-                className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-black"
+                className="text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#111C28]"
                 style={{
                   fontFamily:
                     'var(--font-inter-tight), "Inter Tight", sans-serif',
@@ -308,21 +309,7 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
                 Frequently Asked Questions
               </h2>
 
-              <div className="space-y-3">
-                {guide.faqs.map((faq) => (
-                  <div
-                    key={faq.question}
-                    className="rounded-xl border border-black/10 bg-[#F8F9FA] p-5 space-y-1.5"
-                  >
-                    <h3 className="text-[15.5px] font-semibold text-black">
-                      {faq.question}
-                    </h3>
-                    <p className="text-[14px] text-black/72 leading-relaxed">
-                      {faq.answer}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <GuideFaqAccordion items={guide.faqs} />
             </section>
           )}
         </div>

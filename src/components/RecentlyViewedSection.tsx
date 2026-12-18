@@ -11,12 +11,14 @@ interface RecentlyViewedSectionProps {
   excludeSlug?: string;
   limit?: number;
   liveAvailableSlugs?: Set<string> | null;
+  heading?: string;
 }
 
 export function RecentlyViewedSection({
   excludeSlug,
   limit = 4,
   liveAvailableSlugs = null,
+  heading = "Recently Viewed",
 }: RecentlyViewedSectionProps) {
   const { recentlyViewedSlugs } = useMotionContext();
 
@@ -44,7 +46,7 @@ export function RecentlyViewedSection({
 
   return (
     <section
-      aria-label="Recently Viewed"
+      aria-label={heading}
       className="pt-8 border-t border-[#111C28]/10 space-y-4"
     >
       <h2
@@ -53,7 +55,7 @@ export function RecentlyViewedSection({
           fontFamily: 'var(--font-inter-tight), "Inter Tight", sans-serif',
         }}
       >
-        Recently Viewed
+        {heading}
       </h2>
 
       <div className="flex gap-3.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible lg:pb-0">

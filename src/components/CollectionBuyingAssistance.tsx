@@ -99,7 +99,7 @@ export interface BuyingAssistanceConfig {
 
 const RACQUETS_CONFIG: BuyingAssistanceConfig = {
   id: "racquets",
-  heading: "Find the right racket for your game",
+  heading: "Find the right racket",
   description:
     "Understand the weight, balance and flexibility that suit your playing style.",
   primaryGuide: {
@@ -142,7 +142,7 @@ const RACQUETS_CONFIG: BuyingAssistanceConfig = {
 
 const SHOES_CONFIG: BuyingAssistanceConfig = {
   id: "shoes",
-  heading: "Find your perfect court shoes",
+  heading: "Find your perfect fit",
   description:
     "Choose the right fit, cushioning and grip for confident movement.",
   primaryGuide: {
@@ -173,7 +173,7 @@ const SHOES_CONFIG: BuyingAssistanceConfig = {
 
 const BAGS_CONFIG: BuyingAssistanceConfig = {
   id: "bags",
-  heading: "Carry everything you need",
+  heading: "Choose the right kit bag",
   description:
     "Find a badminton bag that suits your equipment and playing routine.",
   primaryGuide: {
@@ -225,7 +225,7 @@ const SHUTTLECOCKS_CONFIG: BuyingAssistanceConfig = {
 
 const APPAREL_CONFIG: BuyingAssistanceConfig = {
   id: "apparel",
-  heading: "Stay comfortable on court",
+  heading: "Dress for the court",
   description:
     "Choose breathable clothing and accessories that support your movement.",
   cards: [
@@ -246,7 +246,7 @@ const APPAREL_CONFIG: BuyingAssistanceConfig = {
 
 const ACCESSORIES_CONFIG: BuyingAssistanceConfig = {
   id: "accessories",
-  heading: "Complete your game",
+  heading: "Complete your court essentials",
   description:
     "Discover the essentials that complement your badminton equipment.",
   primaryGuide: {

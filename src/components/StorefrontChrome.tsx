@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { Header } from "@/components/Header";
 import { PageTransition } from "@/components/PageTransition";
 import { ScrollProgress } from "@/components/ScrollProgress";
+import { CompareFloatingBar } from "@/components/CompareFloatingBar";
+import { CartDrawer } from "@/components/CartDrawer";
 import { useMotionContext } from "@/providers/MotionProvider";
 
 const GrainOverlay = dynamic(
@@ -21,16 +23,18 @@ const ClickSpark = dynamic(
 function ChromeInner() {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
+  const isCheckoutRoute = pathname?.startsWith("/checkout") ?? false;
+  const hideChrome = isAdminRoute || isCheckoutRoute;
   const { setPreloaderDone } = useMotionContext();
 
   useEffect(() => {
     document.documentElement.classList.remove("has-custom-cursor");
-    if (isAdminRoute) {
+    if (hideChrome) {
       setPreloaderDone(true);
     }
-  }, [isAdminRoute, setPreloaderDone]);
+  }, [hideChrome, setPreloaderDone]);
 
-  if (isAdminRoute) {
+  if (hideChrome) {
     return null;
   }
 
@@ -41,6 +45,8 @@ function ChromeInner() {
       <GrainOverlay />
       <ClickSpark />
       <Header />
+      <CompareFloatingBar />
+      <CartDrawer />
     </>
   );
 }

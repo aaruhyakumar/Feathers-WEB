@@ -173,8 +173,8 @@ export const NAV_ITEMS = [
   { label: "Shuttlecocks", href: "/collections/accessories?group=Shuttles", megaKey: null },
   { label: "Apparel", href: "/collections/apparel", megaKey: null },
   { label: "Accessories", href: "/collections/accessories", megaKey: "accessories" as const },
-  { label: "Brands", href: "/search", megaKey: null },
-  { label: "Offers", href: "/court-kit-builder", megaKey: null },
+  { label: "Brands", href: "/brands", megaKey: null },
+  { label: "Offers", href: "/offers", megaKey: null },
 ] as const;
 
 export const MORE_NAV_ITEMS = [

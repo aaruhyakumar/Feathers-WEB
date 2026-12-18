@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { TransitionLink } from "@/components/TransitionLink";
+import { useMotionContext } from "@/providers/MotionProvider";
 import type {
   ProductReviewSummary,
   PublicProductReview,
@@ -116,6 +117,7 @@ export function ProductReviewsSection({
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const { acquireScrollLock } = useMotionContext();
 
   const onSummaryChangeRef = useRef(onSummaryChange);
   useEffect(() => {
@@ -363,12 +365,19 @@ export function ProductReviewsSection({
 
   useEffect(() => {
     if (!lightboxImage) return;
+    const release = acquireScrollLock();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLightboxImage(null);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxImage]);
+    return () => {
+      release();
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [lightboxImage, acquireScrollLock]);
 
   const hasPublishedReviews = summary.totalReviews > 0;
 

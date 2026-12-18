@@ -24,6 +24,7 @@ interface CollectionProductCardProps {
   onToggleWishlist: (slug: string) => void;
   onToggleCompare?: (slug: string) => void;
   onQuickView?: (product: Product, slug: string) => void;
+  uniformImageAspect?: boolean;
 }
 
 interface CategoryVisualConfig {
@@ -163,6 +164,7 @@ export function CollectionProductCard({
   onToggleWishlist,
   onToggleCompare,
   onQuickView,
+  uniformImageAspect = false,
 }: CollectionProductCardProps) {
   const { addToBag } = useMotionContext();
   const [added, setAdded] = useState(false);
@@ -172,6 +174,10 @@ export function CollectionProductCard({
   const visual =
     CATEGORY_VISUAL_CONFIG[product.category.toLowerCase()] ??
     DEFAULT_VISUAL_CONFIG;
+
+  // Override aspect ratio for search results (uniform aspect-square)
+  const displayAspect = uniformImageAspect ? "aspect-square" : visual.stageAspectClass;
+  const displayPadding = uniformImageAspect ? "p-3 sm:p-3.5" : visual.stagePaddingClass;
 
   const priceInr = Math.round(product.pricePaise / 100);
   const compareInr =
@@ -206,10 +212,13 @@ export function CollectionProductCard({
     if (!isAvailable) return;
     addToBag({
       slug: product.slug,
+      variantId: defaultVariant?.id,
       sku: defaultVariant?.sku,
+      category: fallback?.category ?? product.category,
       name: product.name,
       brand: product.brand,
       price: priceInr,
+      racketPrice: priceInr,
       image: imageSrc,
       size: defaultVariant?.sizeLabel || "Standard",
       colour: defaultVariant?.colourName || "Standard",
@@ -223,7 +232,7 @@ export function CollectionProductCard({
     <article className="group h-full rounded-2xl border border-[#111C28]/[0.1] bg-white text-[#111C28] hover:border-[#111C28]/[0.24] hover:shadow-[0_12px_28px_rgba(17,28,40,0.07)] transition-all duration-200 flex flex-col overflow-hidden">
       {/* 1. Product Image Stage (Category-proportioned cool-grey backdrop) */}
       <div
-        className={`relative ${visual.stageAspectClass} w-full bg-[#F2F4F7] border-b border-[#111C28]/[0.06] overflow-hidden`}
+        className={`relative ${displayAspect} w-full bg-[#F2F4F7] border-b border-[#111C28]/[0.06] overflow-hidden`}
       >
         {/* Verified Discount Badge (Upper-Left) */}
         {discountPct && discountPct > 0 && (
@@ -255,7 +264,7 @@ export function CollectionProductCard({
         <TransitionLink
           href={`/products/${product.slug}`}
           aria-label={`View ${product.brand} ${product.name}`}
-          className={`block w-full h-full ${visual.stagePaddingClass}`}
+          className={`block w-full h-full ${displayPadding}`}
         >
           <div className="relative w-full h-full flex items-center justify-center">
             {imageSrc ? (
@@ -301,13 +310,13 @@ export function CollectionProductCard({
             aria-pressed={isCompared}
             className={`absolute bottom-2.5 left-2.5 z-10 h-8 md:h-7 lg:h-8 xl:h-7 w-8 md:w-auto lg:w-8 xl:w-auto md:px-2.5 lg:px-0 xl:px-2.5 rounded-full border inline-flex items-center justify-center gap-1 shadow-[0_1px_2px_rgba(17,28,40,0.04)] transition-colors ${
               isCompared
-                ? "bg-[#111C28] text-white border-[#111C28]"
+                ? "bg-[#162332] text-white border-[#162332]"
                 : "bg-white/95 border-[#111C28]/12 text-[#111C28]/80 hover:border-[#111C28] hover:text-[#111C28]"
             }`}
           >
-            <GitCompareArrows size={13} />
-            <span className="hidden md:inline lg:hidden xl:inline text-[10.5px] font-semibold leading-none">
-              {isCompared ? "Added" : "Compare"}
+            {isCompared ? <Check size={12} /> : <GitCompareArrows size={13} />}
+            <span className="hidden md:inline lg:hidden xl:inline text-[10.5px] font-semibold leading-none whitespace-nowrap">
+              {isCompared ? "Added to compare" : "Compare"}
             </span>
           </button>
         )}
@@ -324,7 +333,7 @@ export function CollectionProductCard({
           >
             <Eye size={13} />
             <span className="hidden md:inline lg:hidden xl:inline text-[10.5px] font-semibold leading-none">
-              Quick View
+              Quick view
             </span>
           </button>
         )}
@@ -420,12 +429,12 @@ export function CollectionProductCard({
               {added ? (
                 <>
                   <Check size={14} strokeWidth={2.2} />
-                  <span>Added to Bag</span>
+                  <span>Added to bag</span>
                 </>
               ) : isAvailable ? (
                 <>
                   <ShoppingBag size={14} strokeWidth={1.9} />
-                  <span>Add to Bag</span>
+                  <span>Add to bag</span>
                 </>
               ) : (
                 <span>Out of stock</span>
@@ -436,7 +445,7 @@ export function CollectionProductCard({
               href={`/products/${product.slug}`}
               className="h-7 w-full rounded-lg inline-flex items-center justify-center gap-1.5 text-[12px] font-medium text-[#111C28]/75 hover:text-[#111C28] hover:bg-[#F3F5F8] transition-colors"
             >
-              <span>View Details</span>
+              <span>View details</span>
               <ArrowRight size={13} strokeWidth={1.9} />
             </TransitionLink>
           </div>

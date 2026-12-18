@@ -71,7 +71,7 @@ function FooterInner() {
   const pathname = usePathname();
   const [openSection, setOpenSection] = useState<string | null>("care");
 
-  if (pathname?.startsWith("/admin")) {
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) {
     return null;
   }
 
