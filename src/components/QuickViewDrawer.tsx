@@ -159,7 +159,12 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
   const drawerRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const prevFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Reset per-product state & fetch authoritative live API record
   useEffect(() => {
@@ -234,9 +239,11 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
     };
   }, [product, retryTick]);
 
+  const productSlug = product?.slug ?? null;
+
   // Background scroll lock (html + body + Lenis), Escape handling & keyboard focus trap
   useEffect(() => {
-    if (!product) return;
+    if (!productSlug) return;
 
     prevFocusedRef.current = document.activeElement as HTMLElement | null;
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -251,7 +258,7 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && drawerRef.current) {
@@ -285,7 +292,7 @@ export function QuickViewDrawer({ product, onClose }: QuickViewDrawerProps) {
       document.body.style.overflow = prevBodyOverflow;
       prevFocusedRef.current?.focus?.();
     };
-  }, [acquireScrollLock, onClose, product]);
+  }, [acquireScrollLock, productSlug]);
 
   const activeCatalogProduct = useMemo(() => {
     if (!product) return null;

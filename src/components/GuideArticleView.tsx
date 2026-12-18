@@ -94,7 +94,7 @@ export function GuideArticleView({ guide }: { guide: BuyingGuideArticle }) {
               height={480}
               sizes="(max-width: 1024px) 86vw, 400px"
               priority
-              quality={84}
+              quality={85}
               className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_22px_rgba(17,28,40,0.26)]"
             />
           </div>

@@ -7,11 +7,8 @@ import { formatINR } from "@/data/products";
 import type { OrderItemCustomizationSnapshot } from "@/db/schema";
 import { AccessoryArtwork } from "@/components/AccessoryArtwork";
 import { resolveOrderItemVisual } from "@/components/account/AccountOverviewPanel";
-import {
-  validateOrderItemForBuyAgain,
-  buildBuyAgainCartItem,
-  addBuyAgainToCart,
-} from "@/lib/buyAgain";
+import { validateOrderItemForBuyAgain } from "@/lib/buyAgain";
+import { useMotionContext } from "@/providers/MotionProvider";
 import type { FilterableProduct } from "@/lib/collectionFilter";
 import { ReturnRequestForm } from "./ReturnRequestForm";
 import { ReturnStatusTimeline } from "./ReturnStatusTimeline";
@@ -110,11 +107,14 @@ export function OrderTrackingView({
   order,
   allowInvoiceDownload = false,
   liveProducts = [],
+  onOrderUpdated,
 }: {
   order: CustomerOrderDetail;
   allowInvoiceDownload?: boolean;
   liveProducts?: FilterableProduct[];
+  onOrderUpdated?: () => void;
 }) {
+  const { addToBag } = useMotionContext();
   const [buyAgainStates, setBuyAgainStates] = useState<
     Record<string, { loading: boolean; success: boolean; error: string | null }>
   >({});
@@ -125,10 +125,9 @@ export function OrderTrackingView({
       [item.id]: { loading: true, success: false, error: null },
     }));
 
-    // Validate item availability
     const validation = validateOrderItemForBuyAgain(item, liveProducts);
 
-    if (!validation.isValid) {
+    if (!validation.isValid || !validation.variant) {
       setBuyAgainStates((prev) => ({
         ...prev,
         [item.id]: {
@@ -140,37 +139,104 @@ export function OrderTrackingView({
       return;
     }
 
-    // Build cart item with current prices
-    const cartItem = buildBuyAgainCartItem(item, validation);
-    if (!cartItem) {
-      setBuyAgainStates((prev) => ({
-        ...prev,
-        [item.id]: { loading: false, success: false, error: "Invalid item" },
-      }));
-      return;
-    }
+    const matchedProduct = liveProducts.find(
+      (p) =>
+        p.variants.some((v) => v.sku === item.sku) ||
+        p.name.toLowerCase() === item.productName.toLowerCase()
+    );
+    const matchedLiveVariant = matchedProduct?.variants.find(
+      (v) => v.sku === validation.variant!.sku
+    );
+    const visual = resolveOrderItemVisual(item.sku, item.productName, liveProducts);
 
-    // Add to cart
-    const result = await addBuyAgainToCart(cartItem);
+    const racketPriceInr = Math.round(validation.variant.pricePaise / 100);
+    let unitPriceInr = racketPriceInr;
+    let customStringingPayload:
+      | {
+          mode: "custom";
+          stringSlug: string;
+          stringVariantId?: string;
+          stringSku?: string;
+          stringName: string;
+          stringGauge?: string;
+          stringPrice: number;
+          tensionLbs: number | null;
+          serviceCharge: number | null;
+        }
+      | undefined;
 
-    if (result.success) {
-      setBuyAgainStates((prev) => ({
-        ...prev,
-        [item.id]: { loading: false, success: true, error: null },
-      }));
-      // Clear success state after 3 seconds
-      setTimeout(() => {
+    if (item.customization?.mode === "custom") {
+      const stringProd = liveProducts.find(
+        (p) => p.id === item.customization?.stringProductId
+      );
+      const stringVar = stringProd?.variants.find(
+        (v) => v.id === item.customization?.stringVariantId
+      );
+      if (stringProd && (!stringProd.inStock || (stringVar && !stringVar.inStock))) {
         setBuyAgainStates((prev) => ({
           ...prev,
-          [item.id]: { loading: false, success: false, error: null },
+          [item.id]: {
+            loading: false,
+            success: false,
+            error: `Selected string (${item.customization?.stringName}) is out of stock.`,
+          },
         }));
-      }, 3000);
-    } else {
+        return;
+      }
+      const stringPriceInr = Math.round(
+        (stringVar?.pricePaise ?? stringProd?.pricePaise ?? 0) / 100
+      );
+      unitPriceInr = racketPriceInr + stringPriceInr;
+      customStringingPayload = {
+        mode: "custom",
+        stringSlug: stringProd?.slug ?? "",
+        stringVariantId: item.customization.stringVariantId,
+        stringSku: stringVar?.sku,
+        stringName: item.customization.stringName,
+        stringGauge: stringProd?.specs.weight,
+        stringPrice: stringPriceInr,
+        tensionLbs: item.customization.tensionLbs,
+        serviceCharge: null,
+      };
+    }
+
+    const parts = item.variantLabel.split("·").map((s) => s.trim());
+    const resolvedColour =
+      matchedLiveVariant?.colourName || parts[0] || "Standard";
+    const resolvedSize =
+      matchedLiveVariant?.sizeLabel || parts[1] || "Standard";
+
+    addToBag({
+      slug: matchedProduct?.slug ?? visual.staticProduct?.slug ?? item.sku,
+      variantId: validation.variant.id,
+      sku: validation.variant.sku,
+      category: matchedProduct?.category ?? visual.staticProduct?.category,
+      name: matchedProduct?.name ?? item.productName,
+      brand: matchedProduct?.brand ?? visual.staticProduct?.brand ?? "Yonex",
+      price: unitPriceInr,
+      racketPrice: racketPriceInr,
+      image:
+        (visual.image && !visual.image.includes("placeholder")
+          ? visual.image
+          : "") ||
+        matchedProduct?.images[0] ||
+        "",
+      size: resolvedSize,
+      colour: resolvedColour,
+      quantity: Math.max(1, item.quantity),
+      ...(customStringingPayload ? { stringing: customStringingPayload } : {}),
+    });
+
+    setBuyAgainStates((prev) => ({
+      ...prev,
+      [item.id]: { loading: false, success: true, error: null },
+    }));
+    window.setTimeout(() => {
       setBuyAgainStates((prev) => ({
         ...prev,
-        [item.id]: { loading: false, success: false, error: result.error || "Failed to add to cart" },
+        [item.id]: { loading: false, success: false, error: null },
       }));
-    }
+    }, 2800);
   };
   const stageIdx = getCompletedStageIndex(order.status);
   const isException =
@@ -410,12 +476,12 @@ export function OrderTrackingView({
                   </div>
 
                   {/* Buy again button */}
-                  <div className="flex-shrink-0 flex items-end">
+                  <div className="flex-shrink-0 flex flex-col items-end justify-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleBuyAgain(item)}
                       disabled={buyAgainState.loading}
-                      className={`text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                      className={`text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                         buyAgainState.success
                           ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
                           : buyAgainState.error
@@ -426,7 +492,7 @@ export function OrderTrackingView({
                       {buyAgainState.success ? (
                         <>
                           <Check size={13} />
-                          <span>Added</span>
+                          <span>Added to bag</span>
                         </>
                       ) : buyAgainState.loading ? (
                         <>
@@ -440,16 +506,16 @@ export function OrderTrackingView({
                         </>
                       )}
                     </button>
+                    {buyAgainState.error && (
+                      <p role="alert" className="text-[11.5px] text-red-700 text-right max-w-[200px]">
+                        {buyAgainState.error}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-          {buyAgainStates[order.items[0]?.id]?.error && (
-            <div className="text-xs text-red-600 bg-red-50 border border-red-100 px-3 py-2 rounded-lg">
-              {buyAgainStates[order.items[0]?.id]?.error}
-            </div>
-          )}
         </div>
 
         <div className="space-y-3">
@@ -601,12 +667,9 @@ export function OrderTrackingView({
             <ReturnRequestForm
               order={order}
               onSubmitSuccess={() => {
-                // Refresh page or update state to show new return request
-                window.location.reload();
+                onOrderUpdated?.();
               }}
-              onSubmitError={(error) => {
-                console.error("Return submission error:", error);
-              }}
+              onSubmitError={() => {}}
             />
           </>
         )}

@@ -120,7 +120,7 @@ export function CompactProductCard({
               height={360}
               sizes="(max-width: 640px) 44vw, 220px"
               loading="lazy"
-              quality={78}
+              quality={80}
               className="max-h-[86%] max-w-[84%] w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-[1.05]"
             />
           ) : (

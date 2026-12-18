@@ -80,18 +80,20 @@ export function ShoeFitFinderModal({
   const [fitPreference, setFitPreference] =
     useState<ShoeFitPreferenceAnswer>("Regular Fit");
   const [brand, setBrand] = useState(product.brand);
+  const [prevProductBrand, setPrevProductBrand] = useState(product.brand);
   const [customBrandInput, setCustomBrandInput] = useState("");
   const [lengthError, setLengthError] = useState<string | null>(null);
+
+  if (prevProductBrand !== product.brand) {
+    setPrevProductBrand(product.brand);
+    setBrand(product.brand);
+    setCustomBrandInput("");
+  }
 
   const brandChoices = useMemo(
     () => [...getSupportedShoeBrands(product.brand), "Other Brand"],
     [product.brand]
   );
-
-  useEffect(() => {
-    setBrand(product.brand);
-    setCustomBrandInput("");
-  }, [product.brand]);
 
   useEffect(() => {
     if (!open) return;

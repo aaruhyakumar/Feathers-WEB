@@ -271,7 +271,7 @@ export function ProductGallery({
         {/* Bottom-Right Subtle Zoom & Fullscreen Controls */}
         <div className="absolute bottom-3.5 right-3.5 z-20 flex items-center gap-1.5">
           {hasMultiple && (
-            <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-white/95 border border-[#111C28]/12 mr-0.5">
+            <div className="flex items-center px-1.5 h-8 rounded-full bg-white/95 border border-[#111C28]/12 mr-0.5">
               {images.map((imgSrc, idx) => (
                 <button
                   key={imgSrc}
@@ -281,12 +281,16 @@ export function ProductGallery({
                     onSelectIndex(idx);
                     setZoomActive(false);
                   }}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === safeIdx
-                      ? "w-4 bg-[#162332]"
-                      : "w-1.5 bg-[#111C28]/25 hover:bg-[#111C28]/55"
-                  }`}
-                />
+                  className="min-w-[24px] h-8 px-1 flex items-center justify-center cursor-pointer"
+                >
+                  <span
+                    className={`h-1.5 rounded-full transition-all block ${
+                      idx === safeIdx
+                        ? "w-4 bg-[#162332]"
+                        : "w-1.5 bg-[#111C28]/25 hover:bg-[#111C28]/55"
+                    }`}
+                  />
+                </button>
               ))}
             </div>
           )}
@@ -343,7 +347,7 @@ export function ProductGallery({
                   alt={`${product.brand} ${product.name} (${selectedColour}) angle ${idx + 1}`}
                   fill
                   sizes="80px"
-                  quality={78}
+                  quality={80}
                   loading="lazy"
                   className="object-contain p-1.5"
                 />
@@ -383,7 +387,7 @@ export function ProductGallery({
                 alt={altText}
                 fill
                 sizes="(max-width: 1024px) 92vw, 900px"
-                quality={92}
+                quality={88}
                 className="object-contain object-center"
               />
             </div>

@@ -380,7 +380,7 @@ function FilterSection({
         </span>
         <ChevronDown
           size={14}
-          className={`text-black/50 transition-transform duration-200 ${
+          className={`text-black/65 transition-transform duration-200 ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -466,6 +466,7 @@ export function CollectionClient({
     isCompared,
     toggleCompare,
     openCompare,
+    acquireScrollLock,
   } = useMotionContext();
 
   const storageKey = normalizedBrand
@@ -583,26 +584,35 @@ export function CollectionClient({
 
   // Mobile drawer + Quick View state
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const mobileFilterCloseRef = useRef<HTMLButtonElement>(null);
   const [mobileDraft, setMobileDraft] =
     useState<CollectionFilterState>(filterState);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
 
-  // Lock background page scroll and support Escape key when mobile filter drawer is open
+  // Lock background page scroll, manage focus, and support Escape key when mobile filter drawer is open
   useEffect(() => {
     if (!mobileFiltersOpen) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const releaseLock = acquireScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileFiltersOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
+    const raf = window.requestAnimationFrame(() => {
+      mobileFilterCloseRef.current?.focus();
+    });
     return () => {
+      window.cancelAnimationFrame(raf);
       document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
+      prevFocused?.focus?.();
     };
-  }, [mobileFiltersOpen]);
+  }, [mobileFiltersOpen, acquireScrollLock]);
 
   const applyFilterState = useCallback(
     (next: CollectionFilterState) => {
@@ -657,10 +667,32 @@ export function CollectionClient({
             const brandLivePool = (json.products as FilterableProduct[]).filter(
               (p) => p.brand.toLowerCase() === normalizedBrand.toLowerCase()
             );
-            setLiveCatalog(brandLivePool);
-            const computed = filterAndSortProducts(brandLivePool, filterState);
-            setProducts(computed.products);
-            setFacets(computed.facets);
+            const hasNarrowingFilters =
+              apiState.category !== "all" ||
+              apiState.series.length > 0 ||
+              apiState.weights.length > 0 ||
+              apiState.balances.length > 0 ||
+              apiState.flexes.length > 0 ||
+              apiState.levels.length > 0 ||
+              apiState.playStyles.length > 0 ||
+              apiState.gripSizes.length > 0 ||
+              apiState.sizes.length > 0 ||
+              apiState.cms.length > 0 ||
+              apiState.colours.length > 0 ||
+              apiState.groups.length > 0 ||
+              apiState.features.length > 0 ||
+              apiState.minPrice !== undefined ||
+              apiState.maxPrice !== undefined ||
+              apiState.inStockOnly;
+            if (!hasNarrowingFilters) {
+              setLiveCatalog(brandLivePool);
+              const computed = filterAndSortProducts(brandLivePool, filterState);
+              setProducts(computed.products);
+              setFacets(computed.facets);
+            } else {
+              setProducts(json.products);
+              setFacets(json.facets);
+            }
           } else {
             setProducts(json.products);
             setFacets(json.facets);
@@ -852,7 +884,7 @@ export function CollectionClient({
                 In stock only
               </span>
             </span>
-            <span className="text-[11px] text-black/45 tabular-nums">
+            <span className="text-[11px] text-[#475569] tabular-nums">
               {facets.inStockCount}
             </span>
           </label>
@@ -1261,7 +1293,7 @@ export function CollectionClient({
                 <span>{tab.label}</span>
                 <span
                   className={`text-[11px] tabular-nums ${
-                    isSelected ? "text-white/80" : "text-[#64748B]"
+                    isSelected ? "text-white/85" : "text-[#475569]"
                   }`}
                 >
                   ({tab.count})
@@ -1494,6 +1526,7 @@ export function CollectionClient({
                   <h3 className="text-[20px] font-bold text-[#111C28]">Filters</h3>
                 </div>
                 <button
+                  ref={mobileFilterCloseRef}
                   type="button"
                   aria-label="Close filters"
                   onClick={() => setMobileFiltersOpen(false)}

@@ -23,12 +23,32 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*credentials*.json
+*service-account*.json
+.secrets/
 
-# debug
+# debug and logs
+*.log
+/logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+
+# temporary browser verification & audit dumps
+/tmp/
+*.tmp
+playwright-report/
+test-results/
+lighthouse-reports/
+.lighthouse/
+.screenshots/
+*customer*.json
+*sensitive*
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -44,8 +64,14 @@ next-env.d.ts
 /_incoming_images/
 /*.zip
 
-# local embedded PostgreSQL dev storage
+# local embedded PostgreSQL dev storage & db files
 /.data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
 
 # IDE metadata
 .idea/

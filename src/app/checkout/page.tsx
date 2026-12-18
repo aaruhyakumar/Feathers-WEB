@@ -884,16 +884,14 @@ export default function CheckoutPage() {
             }}
           />
         ) : isLoading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-            <div className="lg:col-span-7 space-y-5">
-              <div className="h-44 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
-              <div className="h-72 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
-              <div className="h-48 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
-            </div>
-            <div className="lg:col-span-5 h-96 rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] animate-pulse" />
+          <div className="max-w-xl mx-auto min-h-[300px] rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] p-6 space-y-4 animate-pulse">
+            <div className="w-12 h-12 rounded-full bg-white border border-[#111C28]/10 mx-auto" />
+            <div className="h-6 w-48 rounded-lg bg-[#E7ECF2] mx-auto" />
+            <div className="h-4 w-72 max-w-full rounded bg-[#E7ECF2] mx-auto" />
+            <div className="h-11 w-44 rounded-xl bg-[#E7ECF2] mx-auto mt-4" />
           </div>
         ) : bagItems.length === 0 ? (
-          <div className="max-w-xl mx-auto rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] py-16 px-6 text-center space-y-4">
+          <div className="max-w-xl mx-auto min-h-[300px] rounded-2xl border border-[#111C28]/10 bg-[#F7F8FA] py-16 px-6 text-center space-y-4 flex flex-col items-center justify-center">
             <div className="w-12 h-12 rounded-full bg-white border border-[#111C28]/10 mx-auto flex items-center justify-center text-[#162332]">
               <ShoppingBag size={20} />
             </div>

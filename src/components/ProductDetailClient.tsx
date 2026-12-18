@@ -1119,17 +1119,17 @@ export function ProductDetailClient({ product }: { product: Product }) {
           <div ref={primaryActionsRef} className="space-y-2.5 pt-1">
             <div className="flex items-center gap-2.5">
               {/* Quantity Control */}
-              <div className="h-11 inline-flex items-center border border-[#111C28]/20 rounded-xl bg-white px-2.5 gap-2.5 shrink-0">
+              <div className="h-11 inline-flex items-center border border-[#111C28]/20 rounded-xl bg-white px-1 gap-0.5 shrink-0">
                 <button
                   type="button"
                   aria-label="Decrease quantity"
                   disabled={clampedQuantity <= 1 || !canPurchase || submitting}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="p-1 text-[#111C28]/75 hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#111C28]/75 hover:bg-[#F7F8FA] hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
                   <Minus size={14} strokeWidth={1.85} />
                 </button>
-                <span className="text-[13.5px] font-semibold tabular-nums w-5 text-center text-[#111C28]">
+                <span className="text-[13.5px] font-semibold tabular-nums w-6 text-center text-[#111C28]">
                   {clampedQuantity}
                 </span>
                 <button
@@ -1143,7 +1143,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
                   onClick={() =>
                     setQuantity((q) => Math.min(effectiveMaxQty, q + 1))
                   }
-                  className="p-1 text-[#111C28]/75 hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#111C28]/75 hover:bg-[#F7F8FA] hover:text-[#111C28] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
                   <Plus size={14} strokeWidth={1.85} />
                 </button>

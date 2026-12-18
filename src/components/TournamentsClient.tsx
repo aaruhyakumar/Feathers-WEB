@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { formatINR } from "@/data/products";
+import { useMotionContext } from "@/providers/MotionProvider";
 import { TransitionLink } from "@/components/TransitionLink";
 
 export interface TournamentItem {
@@ -56,6 +57,7 @@ export function TournamentsClient({
 }: {
   initialTournaments?: TournamentItem[];
 }) {
+  const { acquireScrollLock } = useMotionContext();
   const [tournaments, setTournaments] =
     useState<TournamentItem[]>(initialTournaments);
   const [loading, setLoading] = useState(initialTournaments.length === 0);
@@ -117,12 +119,29 @@ export function TournamentsClient({
 
   useEffect(() => {
     if (!selected) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    const releaseLock = acquireScrollLock();
+
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById("reg-player-name")?.focus();
+    });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSelected(null);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected]);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      prevFocused?.focus?.();
+    };
+  }, [selected, acquireScrollLock]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,7 +329,7 @@ export function TournamentsClient({
 
                 <div className="pt-4 border-t border-[#111C28]/10 flex items-center justify-between gap-4 shrink-0">
                   <div className="min-w-0">
-                    <span className="block text-[11px] font-medium text-[#64748B] leading-tight">
+                    <span className="block text-[11px] font-medium text-[#475569] leading-tight">
                       Entry fee
                     </span>
                     <span className="block text-[17px] font-bold text-[#111C28] tabular-nums leading-tight mt-0.5">

@@ -40,6 +40,7 @@ export function ComparePageClient() {
     removeFromCompare,
     clearCompare,
     ensureCompareCatalog,
+    acquireScrollLock,
   } = useMotionContext();
 
   const [highlightDiffs, setHighlightDiffs] = useState(true);
@@ -64,6 +65,13 @@ export function ComparePageClient() {
 
   useEffect(() => {
     if (!pickerOpen) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    const releaseLock = acquireScrollLock();
+
     const raf = window.requestAnimationFrame(() => {
       pickerInputRef.current?.focus();
     });
@@ -74,8 +82,12 @@ export function ComparePageClient() {
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      prevFocused?.focus?.();
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, acquireScrollLock]);
 
   const urlSlugs = useMemo(
     () => parseCompareItemsQueryParam(rawItemsParam),

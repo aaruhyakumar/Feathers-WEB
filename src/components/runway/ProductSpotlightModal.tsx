@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -54,7 +54,7 @@ export function ProductSpotlightModal({
   onAddSuccess,
   onOpenKit,
 }: ProductSpotlightModalProps) {
-  const { reducedMotion, addToBag, isCompared, toggleCompare } =
+  const { reducedMotion, addToBag, isCompared, toggleCompare, acquireScrollLock } =
     useMotionContext();
   const [activeHotspotId, setActiveHotspotId] = useState<string>("");
   const [zoomed, setZoomed] = useState(false);
@@ -91,8 +91,20 @@ export function ProductSpotlightModal({
     };
   }, [activePreviewUrl]);
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!item) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    const releaseScrollLock = acquireScrollLock();
+
     const raf = requestAnimationFrame(() => {
       setActiveHotspotId(item.hotspots[0]?.id ?? "");
       setZoomed(false);
@@ -103,14 +115,18 @@ export function ProductSpotlightModal({
     });
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKeyDown);
+      releaseScrollLock();
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      prevFocused?.focus?.();
     };
-  }, [item, onClose]);
+  }, [item, acquireScrollLock]);
 
   const flipInitial = useMemo(() => {
     if (reducedMotion || !sourceRect || typeof window === "undefined") {

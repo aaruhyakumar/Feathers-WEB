@@ -88,6 +88,9 @@ export function Header() {
   const megaPanelRef = useRef<HTMLDivElement>(null);
   const compactPanelRef = useRef<HTMLDivElement>(null);
   const compactTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const mobileSearchTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileSearchRowRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
@@ -258,11 +261,15 @@ export function Header() {
     triggers[nextIdx]?.focus();
   };
 
-  const focusFirstInsidePanel = (panel: HTMLElement | null) => {
-    if (!panel) return;
+  const focusFirstInsidePanel = (
+    panelRef: React.RefObject<HTMLElement | null>
+  ) => {
     window.requestAnimationFrame(() => {
-      const first = panel.querySelector<HTMLElement>("a[href], button");
-      first?.focus();
+      window.requestAnimationFrame(() => {
+        const first =
+          panelRef.current?.querySelector<HTMLElement>("a[href], button");
+        first?.focus();
+      });
     });
   };
 
@@ -295,8 +302,26 @@ export function Header() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        const hadMega = Boolean(activeMega || moreOpen || mobileOpen);
+        const hadMega = Boolean(activeMega || moreOpen);
+        const hadMobileDrawer = mobileOpen;
         const hadCompact = compactMenuOpen;
+        const hadMobileSearch = mobileStickySearchOpen;
+        const activeEl = document.activeElement as HTMLElement | null;
+        const wasInsideMobileDrawer = Boolean(
+          activeEl && mobileNavRef.current?.contains(activeEl)
+        );
+        const wasInsideCompact = Boolean(
+          activeEl && compactPanelRef.current?.contains(activeEl)
+        );
+        const wasInsideMega = Boolean(
+          activeEl &&
+            (megaPanelRef.current?.contains(activeEl) ||
+              moreMenuRef.current?.contains(activeEl))
+        );
+        const wasInsideMobileSearch = Boolean(
+          activeEl && mobileSearchRowRef.current?.contains(activeEl)
+        );
+
         clearCloseTimer();
         setActiveMega(null);
         setMoreOpen(false);
@@ -305,22 +330,17 @@ export function Header() {
         setMobileExpandedKey(null);
         setMobileStickySearchOpen(false);
         setActiveSearchVariant(null);
-        if (hadCompact) {
-          const activeEl = document.activeElement as HTMLElement | null;
-          if (activeEl && compactPanelRef.current?.contains(activeEl)) {
-            compactTriggerRef.current?.focus();
-          }
-        } else if (hadMega) {
-          const activeEl = document.activeElement as HTMLElement | null;
-          if (
-            activeEl &&
-            (megaPanelRef.current?.contains(activeEl) ||
-              moreMenuRef.current?.contains(activeEl))
-          ) {
-            navRef.current
-              ?.querySelector<HTMLElement>('[aria-expanded="true"]')
-              ?.focus();
-          }
+
+        if (hadCompact && wasInsideCompact) {
+          compactTriggerRef.current?.focus();
+        } else if (hadMobileDrawer && wasInsideMobileDrawer) {
+          mobileMenuTriggerRef.current?.focus();
+        } else if (hadMega && wasInsideMega) {
+          navRef.current
+            ?.querySelector<HTMLElement>('[aria-expanded="true"]')
+            ?.focus();
+        } else if (hadMobileSearch && wasInsideMobileSearch) {
+          mobileSearchTriggerRef.current?.focus();
         }
       }
     };
@@ -330,6 +350,7 @@ export function Header() {
     activeMega,
     compactMenuOpen,
     mobileOpen,
+    mobileStickySearchOpen,
     moreOpen,
   ]);
 
@@ -542,6 +563,7 @@ export function Header() {
           {/* Left: Mobile Menu Trigger + Desktop Compact Menu Trigger + FEATHERS Logo */}
           <div className="flex items-center gap-0.5 min-[375px]:gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
             <button
+              ref={mobileMenuTriggerRef}
               type="button"
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileOpen}
@@ -579,7 +601,7 @@ export function Header() {
                     e.preventDefault();
                     setActiveSearchVariant(null);
                     setCompactMenuOpen(true);
-                    focusFirstInsidePanel(compactPanelRef.current);
+                    focusFirstInsidePanel(compactPanelRef);
                   }
                 }}
                 className={`hidden md:inline-flex items-center gap-1.5 h-10 lg:h-9 px-3 rounded-full border text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors cursor-pointer ${
@@ -634,6 +656,7 @@ export function Header() {
           <div className="flex items-center justify-end gap-0.5 min-[375px]:gap-1 sm:gap-2.5 shrink-0">
             {isCompact && (
               <button
+                ref={mobileSearchTriggerRef}
                 type="button"
                 aria-label={
                   mobileStickySearchOpen ? "Close search" : "Open search"
@@ -831,7 +854,7 @@ export function Header() {
                       } else if (e.key === "ArrowDown") {
                         e.preventDefault();
                         openMega(megaKey, "click");
-                        focusFirstInsidePanel(megaPanelRef.current);
+                        focusFirstInsidePanel(megaPanelRef);
                       }
                     }}
                     className={triggerClasses}
@@ -903,7 +926,7 @@ export function Header() {
                 } else if (e.key === "ArrowDown") {
                   e.preventDefault();
                   openMore("click");
-                  focusFirstInsidePanel(moreMenuRef.current);
+                  focusFirstInsidePanel(moreMenuRef);
                 }
               }}
               className={`inline-flex items-center gap-0.5 xl:gap-1 px-1.5 lg:px-2 xl:px-2.5 py-1.5 rounded-full text-[10.5px] lg:text-[12px] xl:text-[13px] font-medium uppercase tracking-[0.02em] xl:tracking-[0.03em] leading-none whitespace-nowrap transition-colors duration-200 cursor-pointer ${
@@ -1163,6 +1186,7 @@ export function Header() {
             }`}
           >
             <nav
+              ref={mobileNavRef}
               id="mobile-navigation-drawer"
               aria-label="Mobile"
               className="px-4 py-4 max-h-[calc(100svh-145px)] overflow-y-auto flex flex-col gap-1"
