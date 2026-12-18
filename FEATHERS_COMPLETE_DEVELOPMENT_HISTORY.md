@@ -250,6 +250,7 @@ All **28 Drizzle tables** exist in `src/db/schema.ts` and bootstrap idempotently
    - Owner legal/commercial confirmation required for placeholder company details (`Feathers Badminton Pvt. Ltd.`, `100ft Road, Indiranagar, Bengaluru 560038`, `+91 98000 10001`, `support@feathersbadminton.in`) used across footer, `/policies/contact`, and `/account` Support Centre, plus missing GSTIN / registered legal entity disclosures and grievance officer details.
    - Align `POLICIES.privacy` ("PCI-DSS compliant Indian payment gateway partners") & footer `"Supported Payments: UPI · Cards · Net Banking · Cash on Delivery"` once production payment gateway integration is enabled in `/checkout` (currently COD-only at checkout).
    - Tournament registration (`POST /api/tournaments/register`) records slot reservations without online entry-fee collection; paid entry checkout deferred to Phase 2 payment gateway integration.
+   - Tournament schedule fallback (`DEFAULT_TOURNAMENTS` in `src/app/tournaments/page.tsx`) and seeded tournament draws (`Feathers Bengaluru Open`, `Western India Carbon Classic`, `Chennai Feather Masters`, dates, venues, `entryFeePaise`, and pre-populated `registeredCount`) are placeholder event records requiring tournament organizer confirmation prior to public launch.
 
 ---
 

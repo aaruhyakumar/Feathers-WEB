@@ -1137,11 +1137,18 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const scrollTo = useCallback(
     (target: string | number | HTMLElement, immediate = false) => {
       if (lenisRef.current) {
+        const offset = typeof target === "number" ? 0 : -144;
         lenisRef.current.scrollTo(target, {
+          offset,
           immediate: immediate || reducedMotion,
         });
       } else if (typeof target === "number") {
         window.scrollTo(0, target);
+      } else if (typeof target === "string") {
+        const el = document.querySelector<HTMLElement>(target);
+        el?.scrollIntoView({ behavior: immediate || reducedMotion ? "auto" : "smooth", block: "start" });
+      } else {
+        target.scrollIntoView({ behavior: immediate || reducedMotion ? "auto" : "smooth", block: "start" });
       }
     },
     [reducedMotion]
@@ -1155,15 +1162,37 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         refreshThemeTriggers();
       }, 140);
 
+      const syncViewportScroll = () => {
+        const hash = typeof window !== "undefined" ? window.location.hash : "";
+        if (hash && hash.length > 1) {
+          const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+          if (target) {
+            if (lenisRef.current) {
+              lenisRef.current.scrollTo(target, {
+                offset: -144,
+                immediate: true,
+              });
+            } else {
+              target.scrollIntoView({ behavior: "auto", block: "start" });
+            }
+            return;
+          }
+        }
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(0, { immediate: true, force: true });
+        }
+        window.scrollTo(0, 0);
+      };
+
+      syncViewportScroll();
+      const postMountScrollRaf = requestAnimationFrame(() => {
+        syncViewportScroll();
+      });
+
       if (
         transitionPhaseRef.current === "holding" ||
         transitionPhaseRef.current === "entering"
       ) {
-        if (lenisRef.current) {
-          lenisRef.current.scrollTo(0, { immediate: true });
-        } else {
-          window.scrollTo(0, 0);
-        }
         const exitMs = reducedMotion
           ? 40
           : MOTION.durations.pageTransitionHalf * 1000;
@@ -1176,6 +1205,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         }, 0);
         return () => {
           cancelAnimationFrame(syncRaf);
+          cancelAnimationFrame(postMountScrollRaf);
           window.clearTimeout(timer);
           window.clearTimeout(exitTimer);
         };
@@ -1183,6 +1213,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
       return () => {
         cancelAnimationFrame(syncRaf);
+        cancelAnimationFrame(postMountScrollRaf);
         window.clearTimeout(timer);
       };
     },
@@ -1195,8 +1226,18 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
       if (href.startsWith("#")) {
         const target = document.querySelector<HTMLElement>(href);
-        if (target && lenisRef.current) {
-          lenisRef.current.scrollTo(target, { immediate: reducedMotion });
+        if (target) {
+          if (lenisRef.current) {
+            lenisRef.current.scrollTo(target, {
+              offset: -144,
+              immediate: reducedMotion,
+            });
+          } else {
+            target.scrollIntoView({
+              behavior: reducedMotion ? "auto" : "smooth",
+              block: "start",
+            });
+          }
         }
         return;
       }
@@ -1206,9 +1247,14 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           ? window.location.pathname.slice(BASE_PATH.length) || "/"
           : window.location.pathname;
 
-      if (href === currentPath) {
+      if (href === currentPath && !window.location.search && !window.location.hash) {
         if (lenisRef.current) {
           lenisRef.current.scrollTo(0, { immediate: reducedMotion });
+        } else {
+          window.scrollTo({
+            top: 0,
+            behavior: reducedMotion ? "auto" : "smooth",
+          });
         }
         return;
       }

@@ -786,7 +786,7 @@ export function Header() {
             const isMega = megaKey !== null;
             const isOpen = isMega && activeMega === megaKey;
             const hasQuery = item.href.includes("?");
-            const isSearchRoute = (item.href as string) === "/search" || (item.href as string) === "/brands" || (item.href as string) === "/offers";
+            const isSearchRoute = (item.href as string) === "/search";
             const isActive =
               hasQuery || isSearchRoute
                 ? false

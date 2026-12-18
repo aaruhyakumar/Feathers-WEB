@@ -70,7 +70,7 @@ export default function GuideArticlePage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
+      className="min-h-screen bg-white text-[#111C28] pt-[148px] sm:pt-[152px] md:pt-[144px] pb-20"
     >
       <Suspense
         fallback={

@@ -56,7 +56,7 @@ export const metadata: Metadata = getTournamentsMetadata();
 
 function TournamentsSkeleton() {
   return (
-    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 space-y-6 animate-pulse">
+    <div className="site-container space-y-6 animate-pulse">
       <div className="h-4 w-36 rounded bg-[#F2F4F7]" />
       <div className="h-10 w-80 rounded bg-[#F2F4F7]" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -72,7 +72,7 @@ export default function TournamentsPage() {
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
+      className="min-h-screen bg-white text-[#111C28] pt-[148px] sm:pt-[152px] md:pt-[144px] pb-20"
     >
       <JsonLdScript
         data={buildBreadcrumbJsonLd([

@@ -107,7 +107,7 @@ const POLICIES: Record<string, PolicyDoc> = {
       {
         id: "return-window",
         heading: "1. 7-Day Court Gear Return Window",
-        body: "Unused rackets (with factory grip plastic intact), unworn indoor shoes, and sealed bags may be returned within 7 days of delivery via the Orders portal (/account).",
+        body: "Unused rackets (with factory grip plastic intact), unworn indoor shoes, and sealed bags may be returned within 7 days of delivery via the Orders portal.",
       },
       {
         id: "refunds",
@@ -123,6 +123,11 @@ const POLICIES: Record<string, PolicyDoc> = {
     updated: "December 2026",
     sections: [
       {
+        id: "customer-support-desk",
+        heading: "Customer Support Desk",
+        body: "Email support@feathersbadminton.in or call +91 98000 10001 daily between 10:00 AM and 8:30 PM IST.",
+      },
+      {
         id: "flagship-pro-shop",
         heading: "Flagship Pro Shop",
         body: "Feathers Badminton Pvt. Ltd., 100ft Road, Indiranagar, Bengaluru, Karnataka 560038. Open Daily 10:00 AM – 8:30 PM IST.",
@@ -130,7 +135,7 @@ const POLICIES: Record<string, PolicyDoc> = {
       {
         id: "order-stringing-support",
         heading: "Order & Stringing Support",
-        body: "Email: support@feathersbadminton.in · Phone: +91 98000 10001 · Track existing orders anytime at /account.",
+        body: "Reach our Bengaluru team for order assistance, shipping updates, racket stringing guidance and return support, or manage active orders directly in your customer portal.",
       },
     ],
   },
@@ -185,6 +190,39 @@ async function PolicyContent({
     notFound();
   }
 
+  const quickLinks = [
+    {
+      policySlug: null,
+      href: "/account?tab=orders",
+      title: "Track order",
+      subtitle: "Live status & invoices",
+      icon: PackageSearch,
+    },
+    {
+      policySlug: "shipping",
+      href: "/policies/shipping",
+      title: "Shipping policy",
+      subtitle: "Dispatch & COD rules",
+      icon: Truck,
+    },
+    {
+      policySlug: "returns",
+      href: "/policies/returns",
+      title: "Returns & refunds",
+      subtitle: "Return eligibility window",
+      icon: RotateCcw,
+    },
+    {
+      policySlug: "contact",
+      href: "/policies/contact",
+      title: "Contact & support",
+      subtitle: "Store team & stringing help",
+      icon: LifeBuoy,
+    },
+  ]
+    .filter((item) => item.policySlug !== slug)
+    .slice(0, 3);
+
   return (
     <>
       <JsonLdScript
@@ -208,12 +246,16 @@ async function PolicyContent({
               Home
             </TransitionLink>
             <span aria-hidden="true">/</span>
-            <TransitionLink
-              href="/policies/contact"
-              className="hover:text-[#111C28] transition-colors"
-            >
-              Customer Care
-            </TransitionLink>
+            {slug === "contact" ? (
+              <span>Customer Care</span>
+            ) : (
+              <TransitionLink
+                href="/policies/contact"
+                className="hover:text-[#111C28] transition-colors"
+              >
+                Customer Care
+              </TransitionLink>
+            )}
             <span aria-hidden="true">/</span>
             <span className="text-[#111C28] font-medium" aria-current="page">
               {doc.title}
@@ -243,8 +285,8 @@ async function PolicyContent({
 
         {/* Two-Column Policy & Customer Care Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-start">
-          {/* Left Sticky Sidebar */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-[132px] space-y-5">
+          {/* Left Sticky Sidebar (below main document on mobile/tablet) */}
+          <aside className="lg:col-span-4 order-2 lg:order-1 lg:sticky lg:top-[108px] space-y-5">
             {doc.sections.length > 1 && (
               <nav
                 aria-label="On this page"
@@ -308,7 +350,7 @@ async function PolicyContent({
               </p>
               <div className="flex flex-wrap gap-2">
                 <TransitionLink
-                  href="/account"
+                  href="/account?tab=orders"
                   className="min-h-[40px] px-4 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <span>Order &amp; support portal</span>
@@ -318,70 +360,13 @@ async function PolicyContent({
             </div>
           </aside>
 
-          {/* Right Readable Document Body */}
-          <main className="lg:col-span-8 space-y-6">
-            {slug === "contact" && (
-              <section
-                aria-label="Store contact details and customer care links"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-              >
-                <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 space-y-3">
-                  <h2 className="text-[16px] font-bold text-[#111C28]">
-                    Customer Support Desk
-                  </h2>
-                  <div className="space-y-2.5 text-[13.5px] text-[#111C28]">
-                    <a
-                      href="mailto:support@feathersbadminton.in"
-                      className="flex items-center gap-2 hover:underline underline-offset-4 break-all"
-                    >
-                      <Mail size={15} className="text-[#162332] shrink-0" />
-                      <span>support@feathersbadminton.in</span>
-                    </a>
-                    <a
-                      href="tel:+919800010001"
-                      className="flex items-center gap-2 hover:underline underline-offset-4 tabular-nums"
-                    >
-                      <Phone size={15} className="text-[#162332] shrink-0" />
-                      <span>+91 98000 10001</span>
-                    </a>
-                    <div className="flex items-center gap-2 text-[#475569]">
-                      <Clock size={15} className="text-[#162332] shrink-0" />
-                      <span>Open Daily · 10:00 AM – 8:30 PM IST</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-5 space-y-3">
-                  <h2 className="text-[16px] font-bold text-[#111C28]">
-                    Flagship Pro Shop
-                  </h2>
-                  <p className="text-[13.5px] text-[#475569] leading-relaxed flex items-start gap-2">
-                    <MapPin size={15} className="text-[#162332] shrink-0 mt-0.5" />
-                    <span>
-                      Feathers Badminton Pvt. Ltd., 100ft Road, Indiranagar,
-                      Bengaluru, Karnataka 560038
-                    </span>
-                  </p>
-                  <p className="text-[12.5px] text-[#475569]">
-                    For online orders and return tracking, sign in at{" "}
-                    <TransitionLink
-                      href="/account"
-                      className="font-semibold text-[#162332] underline underline-offset-4"
-                    >
-                      My Account
-                    </TransitionLink>{" "}
-                    to log a tracked support request.
-                  </p>
-                </div>
-              </section>
-            )}
-
-            <div className="rounded-2xl border border-[#111C28]/12 bg-white divide-y divide-[#111C28]/10">
-              {doc.sections.map((s) => (
+          {/* Right Readable Document Body (appears first on mobile/tablet) */}
+          <main className="lg:col-span-8 order-1 lg:order-2 space-y-6">
+            {slug === "contact" ? (
+              <div className="rounded-2xl border border-[#111C28]/12 bg-white divide-y divide-[#111C28]/10">
                 <section
-                  key={s.id}
-                  id={s.id}
-                  className="scroll-mt-32 p-5 sm:p-7 space-y-2.5"
+                  id="customer-support-desk"
+                  className="scroll-mt-[148px] sm:scroll-mt-[152px] p-5 sm:p-7 space-y-3.5"
                 >
                   <h2
                     className="text-[18px] sm:text-[20px] font-bold text-[#111C28]"
@@ -390,61 +375,162 @@ async function PolicyContent({
                         'var(--font-inter-tight), "Inter Tight", sans-serif',
                     }}
                   >
-                    {s.heading}
+                    Customer Support Desk
+                  </h2>
+                  <div className="space-y-2.5 text-[14.5px] sm:text-[15px] text-[#111C28]">
+                    <div>
+                      <a
+                        href="mailto:support@feathersbadminton.in"
+                        className="inline-flex items-center gap-2.5 font-medium hover:underline underline-offset-4 break-all"
+                      >
+                        <Mail size={16} className="text-[#162332] shrink-0" />
+                        <span>support@feathersbadminton.in</span>
+                      </a>
+                    </div>
+                    <div>
+                      <a
+                        href="tel:+919800010001"
+                        className="inline-flex items-center gap-2.5 font-medium hover:underline underline-offset-4 tabular-nums"
+                      >
+                        <Phone size={16} className="text-[#162332] shrink-0" />
+                        <span>+91 98000 10001</span>
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-2.5 text-[#475569]">
+                      <Clock size={16} className="text-[#162332] shrink-0" />
+                      <span>Support hours: Open Daily · 10:00 AM – 8:30 PM IST</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section
+                  id="flagship-pro-shop"
+                  className="scroll-mt-[148px] sm:scroll-mt-[152px] p-5 sm:p-7 space-y-3.5"
+                >
+                  <h2
+                    className="text-[18px] sm:text-[20px] font-bold text-[#111C28]"
+                    style={{
+                      fontFamily:
+                        'var(--font-inter-tight), "Inter Tight", sans-serif',
+                    }}
+                  >
+                    Flagship Pro Shop
+                  </h2>
+                  <div className="space-y-2.5 text-[14.5px] sm:text-[15px] text-[#475569] leading-[1.7] max-w-[68ch]">
+                    <p className="flex items-start gap-2.5 text-[#111C28]">
+                      <MapPin
+                        size={16}
+                        className="text-[#162332] shrink-0 mt-1"
+                      />
+                      <span>
+                        Feathers Badminton Pvt. Ltd., 100ft Road, Indiranagar,
+                        Bengaluru, Karnataka 560038
+                      </span>
+                    </p>
+                    <p className="flex items-center gap-2.5">
+                      <Clock size={16} className="text-[#162332] shrink-0" />
+                      <span>Opening hours: Open Daily · 10:00 AM – 8:30 PM IST</span>
+                    </p>
+                  </div>
+                </section>
+
+                <section
+                  id="order-stringing-support"
+                  className="scroll-mt-[148px] sm:scroll-mt-[152px] p-5 sm:p-7 space-y-4"
+                >
+                  <h2
+                    className="text-[18px] sm:text-[20px] font-bold text-[#111C28]"
+                    style={{
+                      fontFamily:
+                        'var(--font-inter-tight), "Inter Tight", sans-serif',
+                    }}
+                  >
+                    Order &amp; Stringing Support
                   </h2>
                   <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.7] max-w-[68ch]">
-                    {s.body}
+                    Reach our Bengaluru store team for order assistance,
+                    shipping questions, custom racket stringing advice and
+                    returns support, or view your live order status directly.
                   </p>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <TransitionLink
+                      href="/account?tab=orders"
+                      className="min-h-[42px] px-5 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span>Track Order</span>
+                      <ArrowRight size={14} />
+                    </TransitionLink>
+                    <TransitionLink
+                      href="/account"
+                      className="min-h-[42px] px-5 rounded-xl border border-[#111C28]/18 bg-[#F7F8FA] hover:border-[#111C28] text-[#111C28] text-[13px] font-semibold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span>My Account</span>
+                    </TransitionLink>
+                  </div>
                 </section>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-[#111C28]/12 bg-white divide-y divide-[#111C28]/10">
+                {doc.sections.map((s) => (
+                  <section
+                    key={s.id}
+                    id={s.id}
+                    className="scroll-mt-[148px] sm:scroll-mt-[152px] p-5 sm:p-7 space-y-2.5"
+                  >
+                    <h2
+                      className="text-[18px] sm:text-[20px] font-bold text-[#111C28]"
+                      style={{
+                        fontFamily:
+                          'var(--font-inter-tight), "Inter Tight", sans-serif',
+                      }}
+                    >
+                      {s.heading}
+                    </h2>
+                    {slug === "returns" && s.id === "return-window" ? (
+                      <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.7] max-w-[68ch]">
+                        Unused rackets (with factory grip plastic intact),
+                        unworn indoor shoes, and sealed bags may be returned
+                        within 7 days of delivery via the{" "}
+                        <TransitionLink
+                          href="/account?tab=orders"
+                          className="font-semibold text-[#162332] underline underline-offset-4 hover:text-[#111C28]"
+                        >
+                          Orders portal
+                        </TransitionLink>
+                        .
+                      </p>
+                    ) : (
+                      <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.7] max-w-[68ch]">
+                        {s.body}
+                      </p>
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
 
             {/* Related Quick Links */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <TransitionLink
-                href="/account"
-                className="rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] hover:border-[#111C28] p-4 flex items-center gap-3 transition-colors"
-              >
-                <PackageSearch size={18} className="text-[#162332] shrink-0" />
-                <div>
-                  <span className="text-[13px] font-bold text-[#111C28] block">
-                    Track order
-                  </span>
-                  <span className="text-[11.5px] text-[#475569]">
-                    Live status &amp; invoices
-                  </span>
-                </div>
-              </TransitionLink>
-
-              <TransitionLink
-                href="/policies/shipping"
-                className="rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] hover:border-[#111C28] p-4 flex items-center gap-3 transition-colors"
-              >
-                <Truck size={18} className="text-[#162332] shrink-0" />
-                <div>
-                  <span className="text-[13px] font-bold text-[#111C28] block">
-                    Shipping policy
-                  </span>
-                  <span className="text-[11.5px] text-[#475569]">
-                    Dispatch &amp; COD rules
-                  </span>
-                </div>
-              </TransitionLink>
-
-              <TransitionLink
-                href="/policies/returns"
-                className="rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] hover:border-[#111C28] p-4 flex items-center gap-3 transition-colors"
-              >
-                <RotateCcw size={18} className="text-[#162332] shrink-0" />
-                <div>
-                  <span className="text-[13px] font-bold text-[#111C28] block">
-                    Returns &amp; refunds
-                  </span>
-                  <span className="text-[11.5px] text-[#475569]">
-                    Return eligibility window
-                  </span>
-                </div>
-              </TransitionLink>
+              {quickLinks.map((ql) => {
+                const Icon = ql.icon;
+                return (
+                  <TransitionLink
+                    key={ql.href + ql.title}
+                    href={ql.href}
+                    className="rounded-xl border border-[#111C28]/12 bg-[#F7F8FA] hover:border-[#111C28] p-4 flex items-center gap-3 transition-colors"
+                  >
+                    <Icon size={18} className="text-[#162332] shrink-0" />
+                    <div>
+                      <span className="text-[13px] font-bold text-[#111C28] block">
+                        {ql.title}
+                      </span>
+                      <span className="text-[11.5px] text-[#475569]">
+                        {ql.subtitle}
+                      </span>
+                    </div>
+                  </TransitionLink>
+                );
+              })}
             </div>
           </main>
         </div>
@@ -461,7 +547,7 @@ export default function PolicyPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-[#111C28] pt-[144px] sm:pt-[140px] pb-20"
+      className="min-h-screen bg-white text-[#111C28] pt-[148px] sm:pt-[152px] md:pt-[144px] pb-20"
     >
       <Suspense fallback={<PolicySkeleton />}>
         <PolicyContent params={params} />

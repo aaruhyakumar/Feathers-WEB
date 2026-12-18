@@ -27,6 +27,30 @@ export interface TournamentItem {
   isOpen: boolean;
 }
 
+function formatTournamentDate(raw: string): string {
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!isoMatch) {
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return raw;
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(parsed);
+  }
+  const year = Number(isoMatch[1]);
+  const month = Number(isoMatch[2]) - 1;
+  const day = Number(isoMatch[3]);
+  const utcDate = new Date(Date.UTC(year, month, day));
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(utcDate);
+}
+
 export function TournamentsClient({
   initialTournaments = [],
 }: {
@@ -142,9 +166,9 @@ export function TournamentsClient({
   };
 
   return (
-    <div className="w-full max-w-[1580px] mx-auto px-3.5 sm:px-6 lg:px-10 space-y-10">
+    <div className="site-container space-y-10">
       {/* Header & Breadcrumb */}
-      <header className="space-y-3 pb-6 border-b border-[#111C28]/12">
+      <header className="space-y-3 pb-7 border-b border-[#111C28]/12">
         <nav
           aria-label="Breadcrumb"
           className="text-[12px] text-[#475569] flex items-center gap-1.5"
@@ -232,54 +256,64 @@ export function TournamentsClient({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           {tournaments.map((t) => {
-            const isFull = !t.isOpen || t.registeredCount >= t.maxSlots;
+            const remainingSlots = Math.max(0, t.maxSlots - t.registeredCount);
+            const isFull = !t.isOpen || remainingSlots === 0;
             return (
               <article
                 key={t.id}
-                className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-6 flex flex-col justify-between gap-5"
+                className="rounded-2xl border border-[#111C28]/12 bg-[#F7F8FA] p-6 flex flex-col justify-between h-full gap-5"
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#475569]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar size={13} className="text-[#162332]" />
-                      <span>{t.startDate}</span>
+                <div className="space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-[#475569]">
+                    <span className="inline-flex items-center gap-1.5 text-[#111C28] font-semibold">
+                      <Calendar size={13} className="text-[#162332] shrink-0" />
+                      <span>{formatTournamentDate(t.startDate)}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <Users size={13} className="text-[#162332]" />
+                    <span
+                      className="inline-flex items-center gap-1.5 tabular-nums text-[#475569]"
+                      title={`${t.registeredCount} registered out of ${t.maxSlots} total slots`}
+                    >
+                      <Users size={13} className="text-[#162332] shrink-0" />
                       <span>
-                        {t.registeredCount}/{t.maxSlots} slots
+                        {remainingSlots === 0
+                          ? `Full (${t.maxSlots}/${t.maxSlots} filled)`
+                          : `${remainingSlots} of ${t.maxSlots} spots left`}
                       </span>
                     </span>
                   </div>
 
-                  <h2
-                    className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] text-[#111C28]"
-                    style={{
-                      fontFamily:
-                        'var(--font-inter-tight), "Inter Tight", sans-serif',
-                    }}
-                  >
-                    {t.title}
-                  </h2>
+                  <div className="space-y-2">
+                    <h2
+                      className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug text-[#111C28]"
+                      style={{
+                        fontFamily:
+                          'var(--font-inter-tight), "Inter Tight", sans-serif',
+                      }}
+                    >
+                      {t.title}
+                    </h2>
 
-                  <p className="text-[13.5px] text-[#475569] flex items-start gap-1.5">
-                    <MapPin size={14} className="text-[#162332] shrink-0 mt-0.5" />
-                    <span>
-                      {t.venue}, {t.city}
+                    <p className="text-[13.5px] text-[#475569] leading-snug flex items-start gap-1.5">
+                      <MapPin size={14} className="text-[#162332] shrink-0 mt-0.5" />
+                      <span>
+                        {t.venue}, {t.city}
+                      </span>
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-[#111C28]/12 text-[12px] font-medium text-[#111C28]">
+                      {t.category}
                     </span>
-                  </p>
-
-                  <span className="inline-block px-3 py-1 rounded-full bg-white border border-[#111C28]/12 text-[12px] font-medium text-[#111C28]">
-                    {t.category}
-                  </span>
+                  </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#111C28]/10 flex items-center justify-between gap-4">
-                  <div>
-                    <span className="block text-[11px] text-[#64748B]">
+                <div className="pt-4 border-t border-[#111C28]/10 flex items-center justify-between gap-4 shrink-0">
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-medium text-[#64748B] leading-tight">
                       Entry fee
                     </span>
-                    <span className="text-[16px] font-bold text-[#111C28] tabular-nums">
+                    <span className="block text-[17px] font-bold text-[#111C28] tabular-nums leading-tight mt-0.5">
                       {t.entryFeePaise === 0
                         ? "Free entry"
                         : formatINR(Math.round(t.entryFeePaise / 100))}
@@ -293,9 +327,9 @@ export function TournamentsClient({
                       setError(null);
                       setSelected(t);
                     }}
-                    className="min-h-[42px] px-5 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    className="min-h-[42px] px-5 rounded-xl bg-[#162332] hover:bg-[#111C28] text-white text-[13px] font-semibold shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
                   >
-                    {t.registeredCount >= t.maxSlots
+                    {remainingSlots === 0
                       ? "Slots full"
                       : !t.isOpen
                       ? "Registration closed"
@@ -401,7 +435,7 @@ export function TournamentsClient({
           role="dialog"
           aria-modal="true"
           aria-label={`Register for ${selected.title}`}
-          className="fixed inset-0 z-[90] bg-[#111C28]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] bg-[#111C28]/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelected(null);
           }}
