@@ -1357,6 +1357,34 @@ async function seedDatabaseIfEmpty() {
     }
   }
 
+  if (!isProd) {
+    const devCustomerEmail = (
+      process.env.SEED_CUSTOMER_EMAIL?.trim() || "customer@feathersbadminton.in"
+    ).toLowerCase();
+    const devCustomerPassword =
+      process.env.SEED_CUSTOMER_PASSWORD?.trim() || "FeathersCustomer!2026";
+    const [existingDevCustomer] = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.email, devCustomerEmail))
+      .limit(1);
+    if (!existingDevCustomer) {
+      await db
+        .insert(schema.users)
+        .values({
+          name: "Aarav Sharma",
+          email: devCustomerEmail,
+          phone: "+91 98450 22310",
+          passwordHash: hashPassword(devCustomerPassword),
+          role: "customer",
+          isActive: true,
+          twoFactorEnabled: false,
+          emailVerifiedAt: new Date(),
+        })
+        .onConflictDoNothing();
+    }
+  }
+
   // 3. Idempotent seed for products and variants from storefront catalog
   const existingProducts = await db
     .select({
