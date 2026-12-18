@@ -3,7 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
-import { requireCustomerUser } from "@/lib/customerAuth";
+import { recordAuditLog } from "@/lib/audit";
+import { revokeUserSessions } from "@/lib/auth";
+import {
+  requireCustomerUser,
+  setCustomerSessionCookie,
+} from "@/lib/customerAuth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { assertSameOrigin } from "@/lib/server/admin-gateway";
 
@@ -93,18 +98,39 @@ export async function PUT(request: NextRequest) {
       name: schema.users.name,
       email: schema.users.email,
       phone: schema.users.phone,
+      emailVerifiedAt: schema.users.emailVerifiedAt,
       createdAt: schema.users.createdAt,
     });
 
-  return NextResponse.json({
+  const passwordUpdated = Boolean(parsed.data.newPassword);
+  if (passwordUpdated) {
+    await revokeUserSessions(sessionUser.id);
+    await recordAuditLog({
+      actor: { id: updated.id, email: updated.email, role: "customer" },
+      action: "customer.password_changed",
+      entityType: "user",
+      entityId: updated.id,
+    });
+  }
+
+  const response = NextResponse.json({
     user: {
       id: updated.id,
       name: updated.name,
       email: updated.email,
       phone: updated.phone,
       role: "customer",
+      emailVerifiedAt: updated.emailVerifiedAt
+        ? updated.emailVerifiedAt.toISOString()
+        : null,
       createdAt: updated.createdAt.toISOString(),
     },
-    passwordUpdated: Boolean(parsed.data.newPassword),
+    passwordUpdated,
   });
+
+  if (passwordUpdated) {
+    await setCustomerSessionCookie(response, request, updated);
+  }
+
+  return response;
 }

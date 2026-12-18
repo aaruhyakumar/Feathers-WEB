@@ -63,6 +63,16 @@ const nextConfig: NextConfig = {
               destination: "/collections/accessories",
               permanent: true,
             },
+            {
+              source: "/collections/grips",
+              destination: "/collections/accessories?group=Grips",
+              permanent: true,
+            },
+            {
+              source: "/collections/grip",
+              destination: "/collections/accessories?group=Grips",
+              permanent: true,
+            },
           ];
         },
       }),

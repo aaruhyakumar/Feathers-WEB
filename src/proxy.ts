@@ -34,6 +34,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (
+    process.env.NODE_ENV !== "production" &&
     process.env.NEXT_PUBLIC_ADMIN_API_MODE === "mock" &&
     !pathname.startsWith("/api/admin")
   ) {

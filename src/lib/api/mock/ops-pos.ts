@@ -228,7 +228,7 @@ export const mockOpsPosApi: Pick<
       );
       const ret = store.returns.find((r) => r.id === id);
       if (!ret) throw new Error("Return record not found.");
-      const ALLOWED_RETURN_NEXT: Record<ReturnRecord["status"], ReturnRecord["status"] | null> = {
+      const ALLOWED_RETURN_NEXT: Partial<Record<ReturnRecord["status"], ReturnRecord["status"] | null>> = {
         requested: "approved",
         approved: "received",
         received: "refunded",

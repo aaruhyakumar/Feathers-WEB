@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { PRODUCTS, getProductBySlug } from "@/data/products";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { JsonLdScript } from "@/components/JsonLdScript";
@@ -10,6 +11,17 @@ import {
   CATEGORY_DISPLAY_NAMES,
   getProductMetadata,
 } from "@/lib/seo";
+import { getPublishedStorefrontProductBySlug } from "@/lib/server/storefront-products";
+
+const IS_STATIC_EXPORT = process.env.GITHUB_PAGES === "true";
+
+async function resolveProductForPage(slug: string) {
+  if (IS_STATIC_EXPORT) {
+    return getProductBySlug(slug) ?? null;
+  }
+  const dbRes = await getPublishedStorefrontProductBySlug(slug);
+  return dbRes?.product ?? null;
+}
 
 export function generateStaticParams() {
   return PRODUCTS.map((p) => ({ slug: p.slug }));
@@ -21,14 +33,36 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
-  if (!product) {
+  const staticFallback = getProductBySlug(slug);
+  if (
+    IS_STATIC_EXPORT ||
+    (!process.env.DATABASE_URL && process.env.NODE_ENV === "production")
+  ) {
+    if (!staticFallback) {
+      return {
+        title: "Product Not Found | FEATHERS BADMINTON",
+        robots: { index: false, follow: false },
+      };
+    }
+    return getProductMetadata(staticFallback);
+  }
+
+  const dbRes = await getPublishedStorefrontProductBySlug(slug).catch(() => null);
+  const resolved = dbRes?.product;
+  if (!resolved) {
     return {
       title: "Product Not Found | FEATHERS BADMINTON",
       robots: { index: false, follow: false },
     };
   }
-  return getProductMetadata(product);
+  const baseMeta = getProductMetadata(resolved);
+  if (dbRes?.liveMeta.seoTitle) {
+    baseMeta.title = dbRes.liveMeta.seoTitle;
+  }
+  if (dbRes?.liveMeta.seoDescription) {
+    baseMeta.description = dbRes.liveMeta.seoDescription;
+  }
+  return baseMeta;
 }
 
 async function ProductContent({
@@ -36,8 +70,11 @@ async function ProductContent({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  if (!IS_STATIC_EXPORT) {
+    await connection();
+  }
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await resolveProductForPage(slug);
   if (!product) {
     notFound();
   }

@@ -4,18 +4,28 @@ import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
 import { escapeHtml } from "@/lib/security/sanitize";
+import {
+  ensureOrderInvoice,
+  getInvoicePdfBytes,
+  InvoiceServiceError,
+} from "@/lib/server/invoice-service";
+
+const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
 
 function formatRsPaise(paise: number): string {
   return `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const user = await requireCustomerUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
   }
 
   const { id } = await context.params;
@@ -38,67 +48,87 @@ export async function GET(
     .limit(1);
 
   if (!order) {
-    return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Order not found." },
+      { status: 404, headers: NO_STORE_HEADERS }
+    );
   }
 
-  const [items, settingsRows] = await Promise.all([
-    db
-      .select()
-      .from(schema.orderItems)
-      .where(eq(schema.orderItems.orderId, order.id)),
-    db
-      .select()
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.id, 1))
-      .limit(1),
-  ]);
+  const invoiceEligible =
+    Boolean(order.billingInvoiceNumber) ||
+    order.paymentStatus === "paid" ||
+    order.paymentStatus === "partially_refunded" ||
+    order.paymentStatus === "refunded" ||
+    order.status === "invoiced" ||
+    order.status === "delivered";
 
-  const seller = settingsRows[0];
-  const sellerName = seller?.sellerName ?? "Feathers Badminton Pvt. Ltd.";
-  const sellerGstin = seller?.sellerGstin ?? "29AAACF1234K1Z9";
-  const sellerAddress =
-    seller?.sellerAddress ?? "100ft Road, Indiranagar, Bengaluru 560038";
-  const invoiceNumber = order.billingInvoiceNumber ?? order.orderNumber;
+  if (!invoiceEligible || order.status === "pending_payment" || order.status === "payment_failed") {
+    return NextResponse.json(
+      { error: "Tax invoice is available once payment or invoicing is completed." },
+      { status: 409, headers: NO_STORE_HEADERS }
+    );
+  }
 
-  const itemRowsHtml = items
-    .map(
-      (i) => `
+  let invResult;
+  try {
+    invResult = await ensureOrderInvoice(order.id, user.id);
+  } catch (err) {
+    if (err instanceof InvoiceServiceError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status, headers: NO_STORE_HEADERS }
+      );
+    }
+    throw err;
+  }
+
+  const doc = await getInvoicePdfBytes(invResult.invoice.id);
+  if (!doc) {
+    return NextResponse.json(
+      { error: "Invoice document unavailable." },
+      { status: 404, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (request.nextUrl.searchParams.get("format") === "html") {
+    const inv = doc.invoice;
+    const itemRowsHtml = inv.lineItems
+      .map(
+        (i) => `
       <tr>
         <td style="padding:10px;border-bottom:1px solid #ddd;">${escapeHtml(i.productName)}<br><small style="color:#555;">${escapeHtml(i.variantLabel)} · SKU ${escapeHtml(i.sku)}</small></td>
         <td style="padding:10px;border-bottom:1px solid #ddd;font-family:monospace;">${escapeHtml(i.hsnCode)}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;">${i.quantity}</td>
-        <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;">${escapeHtml(formatRsPaise(i.gstPaise))}</td>
+        <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;">${escapeHtml(formatRsPaise(i.cgstPaise + i.sgstPaise + i.igstPaise))}</td>
         <td style="padding:10px;border-bottom:1px solid #ddd;text-align:right;font-family:monospace;font-weight:600;">${escapeHtml(formatRsPaise(i.totalPaise))}</td>
       </tr>`
-    )
-    .join("");
+      )
+      .join("");
 
-  const html = `<!doctype html>
+    const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Tax Invoice ${escapeHtml(invoiceNumber)}</title>
+  <title>Tax Invoice ${escapeHtml(inv.invoiceNumber)}</title>
 </head>
 <body style="font-family:Inter,sans-serif;max-width:760px;margin:32px auto;padding:28px;border:1px solid #000;color:#111;">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #000;padding-bottom:16px;">
     <div>
       <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#555;">TAX INVOICE / BILL OF SUPPLY</div>
-      <h1 style="margin:6px 0 0;font-size:22px;">${escapeHtml(sellerName)}</h1>
-      <div style="font-size:12px;color:#444;margin-top:4px;">GSTIN: ${escapeHtml(sellerGstin)} · ${escapeHtml(sellerAddress)}</div>
+      <h1 style="margin:6px 0 0;font-size:22px;">${escapeHtml(inv.sellerName)}</h1>
+      <div style="font-size:12px;color:#444;margin-top:4px;">GSTIN: ${escapeHtml(inv.sellerGstin)} · ${escapeHtml(inv.sellerAddress)}</div>
     </div>
     <div style="text-align:right;font-family:monospace;font-size:12px;">
-      <div><strong>Invoice No:</strong> ${escapeHtml(invoiceNumber)}</div>
-      <div><strong>Order No:</strong> ${escapeHtml(order.orderNumber)}</div>
-      <div><strong>Date:</strong> ${escapeHtml(order.createdAt.toISOString().slice(0, 10))}</div>
+      <div><strong>Invoice No:</strong> ${escapeHtml(inv.invoiceNumber)}</div>
+      <div><strong>Order No:</strong> ${escapeHtml(inv.orderNumber)}</div>
+      <div><strong>Date:</strong> ${escapeHtml(inv.issuedAt.toISOString().slice(0, 10))}</div>
     </div>
   </div>
-
   <div style="margin:18px 0;font-size:13px;line-height:1.5;">
-    <strong>Billed / Shipped To:</strong> ${escapeHtml(order.customerName)} (${escapeHtml(order.customerEmail)})<br/>
-    ${escapeHtml(order.shippingAddress.line1)}, ${escapeHtml(order.shippingAddress.city)}, ${escapeHtml(order.shippingAddress.state)} - ${escapeHtml(order.shippingAddress.pincode)}
-    ${order.shippingAddress.gstin ? `<br/>Buyer GSTIN: ${escapeHtml(order.shippingAddress.gstin)}` : ""}
+    <strong>Billed To:</strong> ${escapeHtml(inv.customerName)} (${escapeHtml(inv.customerEmail)})<br/>
+    ${escapeHtml(inv.billingAddress.line1)}, ${escapeHtml(inv.billingAddress.city)}, ${escapeHtml(inv.billingAddress.state)} - ${escapeHtml(inv.billingAddress.pincode)}
+    ${inv.customerGstin ? `<br/>Buyer GSTIN: ${escapeHtml(inv.customerGstin)}` : ""}
   </div>
-
   <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:14px;">
     <thead>
       <tr style="background:#f5f5f5;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.08em;">
@@ -111,24 +141,38 @@ export async function GET(
     </thead>
     <tbody>${itemRowsHtml}</tbody>
   </table>
-
   <div style="margin-top:18px;text-align:right;font-family:monospace;font-size:13px;line-height:1.8;">
-    <div>Taxable Subtotal: ${escapeHtml(formatRsPaise(order.subtotalPaise))}</div>
-    <div>Included GST: ${escapeHtml(formatRsPaise(order.gstPaise))}</div>
-    <div>Shipping: ${order.shippingPaise === 0 ? "FREE" : escapeHtml(formatRsPaise(order.shippingPaise))}</div>
-    ${order.discountPaise > 0 ? `<div>Discount: -${escapeHtml(formatRsPaise(order.discountPaise))}</div>` : ""}
-    <div style="font-size:16px;font-weight:700;border-top:1px solid #000;padding-top:8px;margin-top:6px;">Grand Total: ${escapeHtml(formatRsPaise(order.totalPaise))}</div>
+    <div>Taxable Subtotal: ${escapeHtml(formatRsPaise(inv.taxablePaise))}</div>
+    ${
+      inv.igstPaise > 0
+        ? `<div>IGST: ${escapeHtml(formatRsPaise(inv.igstPaise))}</div>`
+        : `<div>CGST: ${escapeHtml(formatRsPaise(inv.cgstPaise))} · SGST: ${escapeHtml(formatRsPaise(inv.sgstPaise))}</div>`
+    }
+    <div>Shipping: ${inv.shippingPaise === 0 ? "FREE" : escapeHtml(formatRsPaise(inv.shippingPaise))}</div>
+    ${inv.discountPaise > 0 ? `<div>Discount: -${escapeHtml(formatRsPaise(inv.discountPaise))}</div>` : ""}
+    <div style="font-size:16px;font-weight:700;border-top:1px solid #000;padding-top:8px;margin-top:6px;">Grand Total: ${escapeHtml(formatRsPaise(inv.totalPaise))}</div>
   </div>
 </body>
 </html>`;
 
-  return new NextResponse(html, {
+    return new NextResponse(html, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Disposition": `attachment; filename="Feathers-Invoice-${order.orderNumber}.html"`,
+        "Cache-Control": "private, no-store",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  return new NextResponse(new Uint8Array(doc.buffer), {
     status: 200,
     headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Disposition": `attachment; filename="Feathers-Invoice-${order.orderNumber}.html"`,
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="Feathers-Invoice-${order.orderNumber}.pdf"`,
       "Cache-Control": "private, no-store",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
       "X-Content-Type-Options": "nosniff",
     },
   });

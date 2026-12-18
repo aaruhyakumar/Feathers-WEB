@@ -194,6 +194,26 @@ export function OrderDetailDrawer({
                 {order.shipment.trackingNumber ?? "—"}
               </span>
             </div>
+            {order.shipment.trackingUrl && (
+              <div className="flex justify-between text-[var(--admin-secondary)]">
+                <span>Tracking Link</span>
+                <a
+                  href={order.shipment.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[var(--admin-text)] underline"
+                >
+                  Open Courier Page
+                </a>
+              </div>
+            )}
+            {order.cancellation && (
+              <div className="pt-2 border-t border-[var(--admin-border)] text-[11px] text-[var(--admin-amber)]">
+                Cancellation ({order.cancellation.status}): {order.cancellation.reason}
+                {order.cancellation.refundRequired &&
+                  ` · ${order.cancellation.refundStatus} (${formatInr(order.cancellation.refundAmountPaise)})`}
+              </div>
+            )}
             {order.notes && (
               <div className="pt-2 border-t border-[var(--admin-border)] text-[11px] text-[var(--admin-secondary)] whitespace-pre-wrap">
                 {order.notes}

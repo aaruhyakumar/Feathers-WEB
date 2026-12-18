@@ -1,10 +1,12 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { ROLE_PERMISSIONS } from "@/config/admin";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { recordAuditLog } from "@/lib/audit";
 import { requireAdminApi } from "@/lib/server/admin-gateway";
+import { revalidateStorefrontCatalogue } from "@/lib/server/storefront-revalidate";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -112,6 +114,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const canSeeCustomerEmail = ROLE_PERMISSIONS[auth.user.role].canManageCustomers;
+
   const enriched = rows.map((r) => {
     const reports = reportsByReview.get(r.id) ?? [];
     const unresolvedReportCount = reports.filter((rep) => !rep.resolved).length;
@@ -122,7 +126,7 @@ export async function GET(request: NextRequest) {
       productName: r.productName,
       productBrand: r.productBrand,
       customerName: r.customerName,
-      customerEmail: r.customerEmail,
+      ...(canSeeCustomerEmail ? { customerEmail: r.customerEmail } : {}),
       rating: r.rating,
       title: r.title,
       reviewText: r.reviewText,
@@ -240,6 +244,15 @@ export async function PATCH(request: NextRequest) {
     },
   });
 
+  const [prod] = await db
+    .select({ slug: schema.products.slug })
+    .from(schema.products)
+    .where(eq(schema.products.id, existing.productId))
+    .limit(1);
+  if (prod) {
+    revalidateStorefrontCatalogue([prod.slug]);
+  }
+
   return NextResponse.json({ ok: true });
 }
 
@@ -288,6 +301,15 @@ export async function DELETE(request: NextRequest) {
     },
     afterData: null,
   });
+
+  const [prod] = await db
+    .select({ slug: schema.products.slug })
+    .from(schema.products)
+    .where(eq(schema.products.id, existing.productId))
+    .limit(1);
+  if (prod) {
+    revalidateStorefrontCatalogue([prod.slug]);
+  }
 
   return NextResponse.json({ ok: true });
 }

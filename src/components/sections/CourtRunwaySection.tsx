@@ -102,7 +102,81 @@ export function CourtRunwaySection({
   } = useMotionContext();
 
   const [categoryId, setCategoryId] = useState<RunwayCategoryId>(defaultCategory);
-  const items = useMemo(() => getRunwayItems(categoryId), [categoryId]);
+  const [liveBySlug, setLiveBySlug] = useState<Map<
+    string,
+    {
+      name: string;
+      description?: string;
+      pricePaise: number;
+      compareAtPricePaise: number | null;
+      inStock: boolean;
+      images: string[];
+    }
+  > | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/products")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!active || !Array.isArray(json?.products)) return;
+        const map = new Map<
+          string,
+          {
+            name: string;
+            description?: string;
+            pricePaise: number;
+            compareAtPricePaise: number | null;
+            inStock: boolean;
+            images: string[];
+          }
+        >();
+        for (const p of json.products) {
+          if (typeof p?.slug === "string") {
+            map.set(p.slug, {
+              name: p.name,
+              description: p.description,
+              pricePaise: p.pricePaise,
+              compareAtPricePaise: p.compareAtPricePaise ?? null,
+              inStock: Boolean(p.inStock),
+              images: Array.isArray(p.images) ? p.images : [],
+            });
+          }
+        }
+        if (map.size > 0) setLiveBySlug(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const items = useMemo(() => {
+    const base = getRunwayItems(categoryId);
+    if (!liveBySlug) return base;
+    const synced = base
+      .filter((item) => liveBySlug.has(item.product.slug))
+      .map((item) => {
+        const live = liveBySlug.get(item.product.slug)!;
+        const nextPrice = Math.round(live.pricePaise / 100);
+        const nextCompare =
+          live.compareAtPricePaise && Math.round(live.compareAtPricePaise / 100) > nextPrice
+            ? Math.round(live.compareAtPricePaise / 100)
+            : undefined;
+        return {
+          ...item,
+          product: {
+            ...item.product,
+            name: live.name || item.product.name,
+            description: live.description ?? item.product.description,
+            price: nextPrice,
+            compareAtPrice: nextCompare,
+            inStock: live.inStock,
+          },
+        };
+      });
+    return synced.length > 0 ? synced : base;
+  }, [categoryId, liveBySlug]);
   const activeCategory = useMemo(
     () =>
       RUNWAY_CATEGORIES.find((c) => c.id === categoryId) ?? RUNWAY_CATEGORIES[0],

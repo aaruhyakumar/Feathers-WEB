@@ -172,6 +172,8 @@ export async function getProductReviewsPayload(params: {
   viewerId: string | null;
   sort: ReviewSortOption;
   ratingFilter: number | null;
+  page?: number;
+  pageSize?: number;
 }) {
   const db = getDb();
   const { productId, viewerId, sort, ratingFilter } = params;
@@ -368,9 +370,17 @@ export async function getProductReviewsPayload(params: {
     }
   }
 
+  const totalMatching = publicReviews.length;
+  const page = Math.max(1, params.page || 1);
+  const pageSize = Math.min(100, Math.max(1, params.pageSize || 50));
+  const offset = (page - 1) * pageSize;
+
   return {
     summary,
-    reviews: publicReviews,
+    reviews: publicReviews.slice(offset, offset + pageSize),
+    totalMatching,
+    page,
+    pageSize,
     myReview,
     viewerVerifiedPurchase,
   };

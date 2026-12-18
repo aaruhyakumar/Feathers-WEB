@@ -47,7 +47,13 @@ export async function GET(request: NextRequest) {
   ];
 
   for (const o of orders) {
-    if (o.status === "cancelled" || o.status === "payment_failed") continue;
+    if (
+      o.status === "pending_payment" ||
+      o.status === "cancelled" ||
+      o.status === "payment_failed"
+    ) {
+      continue;
+    }
     const oItems = itemsByOrder.get(o.id) ?? [];
     for (const item of oItems) {
       lines.push(
@@ -79,6 +85,7 @@ export async function GET(request: NextRequest) {
   return new NextResponse(lines.join("\n"), {
     status: 200,
     headers: {
+      "Cache-Control": "no-store, private",
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="feathers-billing-export.csv"',
     },

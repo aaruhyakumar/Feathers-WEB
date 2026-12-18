@@ -13,6 +13,8 @@ import type {
   GlobalSearchResults,
   HomepageBanner,
   InventoryAdjustmentInput,
+  InventoryAlertItem,
+  InventorySummary,
   Invoice,
   LoginFormInput,
   NotificationAlert,
@@ -71,9 +73,22 @@ export interface AdminApiClient {
     list: (query: PaginatedQuery) => Promise<PaginatedResult<Order>>;
     getById: (id: string) => Promise<Order | null>;
     confirm: (id: string) => Promise<Order>;
+    beginProcessing?: (id: string) => Promise<Order>;
+    markInvoiced?: (id: string) => Promise<Order>;
     pack: (id: string, scannedSkus: string[]) => Promise<Order>;
     createLabel: (id: string, courier: string) => Promise<Order>;
-    markShipped: (id: string, courier: string, trackingNumber: string) => Promise<Order>;
+    markReadyForDispatch?: (id: string, courier?: string) => Promise<Order>;
+    markShipped: (
+      id: string,
+      courier: string,
+      trackingNumber: string,
+      trackingUrl?: string
+    ) => Promise<Order>;
+    updateTracking?: (
+      id: string,
+      input: { courier?: string; trackingNumber?: string; trackingUrl?: string; note?: string }
+    ) => Promise<Order>;
+    markOutForDelivery?: (id: string) => Promise<Order>;
     markDelivered: (id: string) => Promise<Order>;
     markCodCollected: (id: string) => Promise<Order>;
     cancel: (id: string, reason: string) => Promise<Order>;
@@ -91,14 +106,26 @@ export interface AdminApiClient {
     upsert: (input: ProductUpsertInput) => Promise<Product>;
     duplicate: (id: string) => Promise<Product>;
     archive: (id: string, reason: string) => Promise<Product>;
+    restore?: (id: string) => Promise<Product>;
+    setStatus?: (id: string, status: "published" | "draft" | "archived") => Promise<Product>;
+    remove?: (id: string) => Promise<{ deleted: true }>;
     bulkUpdate: (input: BulkProductUpdateInput) => Promise<{ updatedCount: number }>;
     importRows: (rows: ImportNormalizedRow[]) => Promise<{ createdCount: number; updatedCount: number }>;
   };
   inventory: {
-    listVariants: (query: PaginatedQuery) => Promise<PaginatedResult<VariantWithProduct>>;
+    listVariants: (
+      query: PaginatedQuery
+    ) => Promise<PaginatedResult<VariantWithProduct> & { summary?: InventorySummary }>;
     adjustStock: (input: InventoryAdjustmentInput) => Promise<VariantWithProduct>;
     listMovements: (variantId?: string) => Promise<StockMovement[]>;
-    applyStockTake: (entries: StockTakeEntryInput[], note: string) => Promise<{ adjustedCount: number }>;
+    applyStockTake: (
+      entries: StockTakeEntryInput[],
+      note: string
+    ) => Promise<{ adjustedCount: number; unchangedCount?: number }>;
+    getAlerts?: () => Promise<{
+      summary: InventorySummary;
+      alerts: InventoryAlertItem[];
+    }>;
   };
   invoices: {
     listInvoices: (query: PaginatedQuery) => Promise<PaginatedResult<Invoice>>;
@@ -125,7 +152,34 @@ export interface AdminApiClient {
   };
   customers: {
     list: (query: PaginatedQuery) => Promise<PaginatedResult<Customer>>;
-    getById: (id: string) => Promise<{ customer: Customer; orders: Order[] } | null>;
+    getById: (id: string) => Promise<{
+      customer: Customer;
+      orders: Order[];
+      addresses?: Array<{
+        id: string;
+        label: string;
+        fullName: string;
+        phone: string;
+        line1: string;
+        line2: string;
+        city: string;
+        state: string;
+        pincode: string;
+        gstin: string;
+        isDefault: boolean;
+        isDefaultBilling: boolean;
+      }>;
+      returns?: ReturnRecord[];
+      stats?: {
+        ordersCount: number;
+        netSpentPaise: number;
+        averageOrderValuePaise: number;
+        refundedTotalPaise: number;
+        returnsCount: number;
+        activeSessionCount: number;
+        segment: string;
+      };
+    } | null>;
     create: (input: {
       name: string;
       phone: string;
@@ -136,12 +190,19 @@ export interface AdminApiClient {
       gstin?: string | null;
     }) => Promise<Customer>;
     updateNotes: (id: string, notes: string) => Promise<Customer>;
+    setActive?: (
+      id: string,
+      isActive: boolean,
+      reason?: string
+    ) => Promise<{ customer: Customer; revokedSessionsCount: number }>;
+    revokeSessions?: (id: string) => Promise<{ ok: boolean; revokedCount: number }>;
+    initiatePasswordReset?: (id: string) => Promise<{ ok: boolean; message: string }>;
   };
   returns: {
     list: (query: PaginatedQuery) => Promise<PaginatedResult<ReturnRecord>>;
     advanceStatus: (
       id: string,
-      nextStatus: "approved" | "received" | "refunded",
+      nextStatus: "approved" | "received" | "refunded" | "rejected" | "inspected",
       restock: boolean
     ) => Promise<ReturnRecord>;
   };
@@ -206,8 +267,9 @@ export interface AdminApiClient {
 }
 
 export const ADMIN_API_MODE: "mock" | "http" =
-  process.env.NEXT_PUBLIC_ADMIN_API_MODE === "mock" ||
-    process.env.GITHUB_PAGES === "true"
+  process.env.NODE_ENV !== "production" &&
+  (process.env.NEXT_PUBLIC_ADMIN_API_MODE === "mock" ||
+    process.env.GITHUB_PAGES === "true")
     ? "mock"
     : "http";
 

@@ -53,7 +53,7 @@ export async function GET() {
       const p = productMap.get(slug);
       if (!p || p.status !== "published") return null;
       const pVars = variants
-        .filter((v) => v.productId === p.id)
+        .filter((v) => v.productId === p.id && !v.isArchived)
         .map((v) => {
           const availableOnline = Math.max(
             0,

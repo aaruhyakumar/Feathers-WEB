@@ -3,10 +3,11 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import {
-  SESSION_COOKIE_NAME,
+  clearAuthSessionCookie,
   createUserSession,
   getCurrentSessionUser,
   revokeCurrentSession,
+  setAuthSessionCookie,
 } from "@/lib/auth";
 import { PRODUCTS } from "@/data/products";
 
@@ -16,6 +17,7 @@ export interface CustomerPublicUser {
   email: string;
   phone: string | null;
   role: "customer";
+  emailVerifiedAt: string | null;
   createdAt: string;
 }
 
@@ -37,6 +39,7 @@ export async function requireCustomerUser(): Promise<CustomerPublicUser | null> 
       phone: schema.users.phone,
       role: schema.users.role,
       isActive: schema.users.isActive,
+      emailVerifiedAt: schema.users.emailVerifiedAt,
       createdAt: schema.users.createdAt,
     })
     .from(schema.users)
@@ -53,6 +56,7 @@ export async function requireCustomerUser(): Promise<CustomerPublicUser | null> 
     email: row.email,
     phone: row.phone,
     role: "customer",
+    emailVerifiedAt: row.emailVerifiedAt ? row.emailVerifiedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -76,17 +80,7 @@ export async function setCustomerSessionCookie(
     }
   );
 
-  const isHttps =
-    request.headers.get("x-forwarded-proto") === "https" ||
-    request.nextUrl.protocol === "https:";
-
-  response.cookies.set(SESSION_COOKIE_NAME, cookieValue, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isHttps,
-    path: "/",
-    expires: expiresAt,
-  });
+  setAuthSessionCookie(response, request, cookieValue, expiresAt);
 }
 
 export async function clearCustomerSessionCookie(
@@ -94,17 +88,7 @@ export async function clearCustomerSessionCookie(
   request: NextRequest
 ): Promise<void> {
   await revokeCurrentSession();
-  const isHttps =
-    request.headers.get("x-forwarded-proto") === "https" ||
-    request.nextUrl.protocol === "https:";
-
-  response.cookies.set(SESSION_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isHttps,
-    path: "/",
-    maxAge: 0,
-  });
+  clearAuthSessionCookie(response, request);
 }
 
 export async function ensureDefaultWishlistCollection(

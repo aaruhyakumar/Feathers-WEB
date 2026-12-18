@@ -631,6 +631,7 @@ export function CourtKitBuilderClient() {
           size: item.size,
           colour: item.colour,
           quantity: item.quantity,
+          kitContext: { slot: item.slot },
         });
       }
 

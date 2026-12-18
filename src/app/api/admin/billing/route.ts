@@ -1,82 +1,134 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { mockAdminApi } from "@/lib/api/mock/provider";
+import { ensureDbReady } from "@/db/bootstrap";
 import {
   parsePaginationQuery,
   requireAdminApi,
-  runWithServerActor,
   signInvoicePdfUrl,
 } from "@/lib/server/admin-gateway";
+import {
+  ensureOrderInvoice,
+  InvoiceServiceError,
+  issueCreditNoteAction,
+  issueDebitNoteAction,
+  listAdminCreditNotes,
+  listAdminDebitNotes,
+  listAdminInvoices,
+  resendInvoiceEmailAction,
+} from "@/lib/server/invoice-service";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminApi(request, "canManageInvoices");
   if ("errorResponse" in auth) return auth.errorResponse;
 
+  await ensureDbReady();
+
   const signPdf = request.nextUrl.searchParams.get("signPdf");
   if (signPdf) {
-    return NextResponse.json({ url: signInvoicePdfUrl(signPdf) });
+    return NextResponse.json(
+      { url: signInvoicePdfUrl(signPdf) },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   const kind = request.nextUrl.searchParams.get("kind") || "invoices";
   const query = parsePaginationQuery(request);
 
-  const res = await runWithServerActor<unknown>(auth.user, () => {
-    if (kind === "creditNotes") return mockAdminApi.invoices.listCreditNotes(query);
-    if (kind === "debitNotes") return mockAdminApi.invoices.listDebitNotes();
-    return mockAdminApi.invoices.listInvoices(query);
-  });
-  return NextResponse.json(res);
+  if (kind === "creditNotes") {
+    const res = await listAdminCreditNotes(query);
+    return NextResponse.json(res, { headers: NO_STORE_HEADERS });
+  }
+  if (kind === "debitNotes") {
+    const res = await listAdminDebitNotes();
+    return NextResponse.json(res, { headers: NO_STORE_HEADERS });
+  }
+  const res = await listAdminInvoices(query);
+  return NextResponse.json(res, { headers: NO_STORE_HEADERS });
 }
 
 const BillingPostSchema = z.discriminatedUnion("action", [
   z.object({
+    action: z.literal("generateForOrder"),
+    orderId: z.string().uuid(),
+  }),
+  z.object({
     action: z.literal("creditNote"),
-    invoiceId: z.string(),
+    invoiceId: z.string().uuid(),
     amountPaise: z.number().int().positive(),
-    reason: z.string().trim().min(2),
+    reason: z.string().trim().min(2).max(500),
   }),
   z.object({
     action: z.literal("debitNote"),
-    invoiceId: z.string(),
+    invoiceId: z.string().uuid(),
     amountPaise: z.number().int().positive(),
-    reason: z.string().trim().min(2),
+    reason: z.string().trim().min(2).max(500),
   }),
   z.object({
     action: z.literal("resendEmail"),
-    invoiceId: z.string(),
+    invoiceId: z.string().uuid(),
   }),
 ]);
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdminApi(request, "canManageInvoices");
   if ("errorResponse" in auth) return auth.errorResponse;
+
   const body = await request.json().catch(() => null);
   const parsed = BillingPostSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid billing request." }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid billing request." },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
   }
+
+  await ensureDbReady();
+
   try {
-    const res = await runWithServerActor<unknown>(auth.user, () => {
-      if (parsed.data.action === "creditNote") {
-        return mockAdminApi.invoices.issueCreditNote(
-          parsed.data.invoiceId,
-          parsed.data.amountPaise,
-          parsed.data.reason
-        );
+    const a = parsed.data;
+    switch (a.action) {
+      case "generateForOrder": {
+        const res = await ensureOrderInvoice(a.orderId, auth.user.id);
+        return NextResponse.json(res, {
+          status: res.newlyIssued ? 201 : 200,
+          headers: NO_STORE_HEADERS,
+        });
       }
-      if (parsed.data.action === "debitNote") {
-        return mockAdminApi.invoices.issueDebitNote(
-          parsed.data.invoiceId,
-          parsed.data.amountPaise,
-          parsed.data.reason
-        );
+      case "creditNote": {
+        const res = await issueCreditNoteAction({
+          actor: auth.user,
+          invoiceId: a.invoiceId,
+          amountPaise: a.amountPaise,
+          reason: a.reason,
+        });
+        return NextResponse.json(res, { status: 201, headers: NO_STORE_HEADERS });
       }
-      return mockAdminApi.invoices.resendEmail(parsed.data.invoiceId);
-    });
-    return NextResponse.json(res);
+      case "debitNote": {
+        const res = await issueDebitNoteAction({
+          actor: auth.user,
+          invoiceId: a.invoiceId,
+          amountPaise: a.amountPaise,
+          reason: a.reason,
+        });
+        return NextResponse.json(res, { status: 201, headers: NO_STORE_HEADERS });
+      }
+      case "resendEmail": {
+        const res = await resendInvoiceEmailAction({
+          actor: auth.user,
+          invoiceId: a.invoiceId,
+        });
+        return NextResponse.json(res, { headers: NO_STORE_HEADERS });
+      }
+    }
   } catch (err) {
-    const msg = (err as Error).message;
-    const status = msg.toLowerCase().includes("not found") ? 404 : msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("limit") ? 403 : 400;
-    return NextResponse.json({ error: msg }, { status });
+    if (err instanceof InvoiceServiceError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status, headers: NO_STORE_HEADERS }
+      );
+    }
+    throw err;
   }
 }

@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import { recordAuditLog } from "@/lib/audit";
 import { verifyPassword } from "@/lib/password";
 import {
   mergeCustomerWishlistSlugs,
@@ -13,6 +14,16 @@ import {
   checkLoginIpRateLimit,
   getClientIp,
 } from "@/lib/server/admin-gateway";
+import {
+  clearLoginFailuresAndStampLogin,
+  recordFailedPasswordAttempt,
+  verifyDummyPassword,
+} from "@/lib/server/auth-service";
+import {
+  clearGuestCartCookie,
+  mergeGuestCartIntoCustomer,
+  resolveCartIdentity,
+} from "@/lib/server/cart-service";
 
 const CustomerLoginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address"),
@@ -25,7 +36,7 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  if (!checkLoginIpRateLimit(ip)) {
+  if (!(await checkLoginIpRateLimit(ip, "customer-login"))) {
     return NextResponse.json(
       { error: "Too many login attempts. Please wait a minute and retry." },
       { status: 429 }
@@ -45,34 +56,101 @@ export async function POST(request: NextRequest) {
   const db = getDb();
   const normalizedEmail = parsed.data.email.toLowerCase();
 
-  // Strictly scope customer sign-in to role='customer' accounts
+  // Look up by email; reject non-customer roles identically to avoid enumeration.
   const [user] = await db
     .select()
     .from(schema.users)
-    .where(
-      and(
-        eq(schema.users.email, normalizedEmail),
-        eq(schema.users.role, "customer")
-      )
-    )
+    .where(eq(schema.users.email, normalizedEmail))
     .limit(1);
 
-  if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
+  if (!user || user.role !== "customer") {
+    verifyDummyPassword(parsed.data.password);
+    await recordAuditLog({
+      actor: null,
+      action: "customer.login_failed",
+      entityType: "auth",
+      entityId: normalizedEmail,
+      afterData: { reason: "unknown_or_non_customer", ip },
+    });
     return NextResponse.json(
       { error: "Invalid email or password." },
       { status: 401 }
     );
   }
 
-  await db
-    .update(schema.users)
-    .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-    .where(eq(schema.users.id, user.id));
+  if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+    const mins = Math.max(
+      1,
+      Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000)
+    );
+    return NextResponse.json(
+      { error: `Account temporarily locked after failed attempts. Try again in ${mins} minute(s).` },
+      { status: 423 }
+    );
+  }
+
+  if (!verifyPassword(parsed.data.password, user.passwordHash)) {
+    const fail = await recordFailedPasswordAttempt({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      failedLoginAttempts: user.failedLoginAttempts,
+    });
+    await recordAuditLog({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "customer.login_failed",
+      entityType: "user",
+      entityId: user.id,
+      afterData: { reason: "invalid_password", ip },
+    });
+    if (fail.locked) {
+      return NextResponse.json(
+        { error: `Too many failed attempts. Account locked for ${fail.lockoutMinutes} minutes.` },
+        { status: 423 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Invalid email or password." },
+      { status: 401 }
+    );
+  }
+
+  if (!user.isActive) {
+    await recordAuditLog({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "customer.login_rejected_disabled",
+      entityType: "user",
+      entityId: user.id,
+      afterData: { ip },
+    });
+    return NextResponse.json(
+      { error: "This account is disabled. Please contact support." },
+      { status: 403 }
+    );
+  }
+
+  await clearLoginFailuresAndStampLogin(user.id);
 
   const mergedWishlistSlugs = await mergeCustomerWishlistSlugs(
     user.id,
     parsed.data.guestWishlistSlugs ?? []
   );
+
+  const cartIdentity = resolveCartIdentity(request, user.id);
+  if (cartIdentity.guestTokenHash) {
+    await mergeGuestCartIntoCustomer({
+      userId: user.id,
+      guestTokenHash: cartIdentity.guestTokenHash,
+    });
+  }
+
+  await recordAuditLog({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "customer.login",
+    entityType: "session",
+    entityId: user.id,
+    afterData: { ip },
+  });
 
   const response = NextResponse.json({
     user: {
@@ -81,11 +159,17 @@ export async function POST(request: NextRequest) {
       email: user.email,
       phone: user.phone,
       role: "customer",
+      emailVerifiedAt: user.emailVerifiedAt
+        ? user.emailVerifiedAt.toISOString()
+        : null,
       createdAt: user.createdAt.toISOString(),
     },
     wishlistSlugs: mergedWishlistSlugs,
   });
 
   await setCustomerSessionCookie(response, request, user);
+  if (cartIdentity.guestTokenHash) {
+    clearGuestCartCookie(response, request);
+  }
   return response;
 }

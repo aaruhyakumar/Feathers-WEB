@@ -24,7 +24,6 @@ import type {
   SyncJob,
   TournamentExtended,
   User,
-  VariantWithProduct,
 } from "../types";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -109,6 +108,16 @@ export const httpAdminApi: AdminApiClient = {
         method: "PATCH",
         body: JSON.stringify({ action: "confirm" }),
       }),
+    beginProcessing: (id) =>
+      apiFetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "beginProcessing" }),
+      }),
+    markInvoiced: (id) =>
+      apiFetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "markInvoiced" }),
+      }),
     pack: (id, scannedSkus) =>
       apiFetch(`/api/admin/orders/${id}`, {
         method: "PATCH",
@@ -119,10 +128,30 @@ export const httpAdminApi: AdminApiClient = {
         method: "PATCH",
         body: JSON.stringify({ action: "createLabel", courier }),
       }),
-    markShipped: (id, courier, trackingNumber) =>
+    markReadyForDispatch: (id, courier) =>
       apiFetch(`/api/admin/orders/${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ action: "markShipped", courier, trackingNumber }),
+        body: JSON.stringify({ action: "markReadyForDispatch", courier }),
+      }),
+    markShipped: (id, courier, trackingNumber, trackingUrl) =>
+      apiFetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "markShipped",
+          courier,
+          trackingNumber,
+          trackingUrl,
+        }),
+      }),
+    updateTracking: (id, input) =>
+      apiFetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "updateTracking", ...input }),
+      }),
+    markOutForDelivery: (id) =>
+      apiFetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "markOutForDelivery" }),
       }),
     markDelivered: (id) =>
       apiFetch(`/api/admin/orders/${id}`, {
@@ -198,6 +227,23 @@ export const httpAdminApi: AdminApiClient = {
         method: "PATCH",
         body: JSON.stringify({ action: "archive", reason }),
       }),
+    restore: (id) =>
+      apiFetch(`/api/admin/products/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "restore" }),
+      }),
+    setStatus: (id, status) =>
+      apiFetch(`/api/admin/products/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: status === "published" ? "publish" : status === "draft" ? "unpublish" : "archive",
+          ...(status === "archived" ? { reason: "Archived via catalogue" } : {}),
+        }),
+      }),
+    remove: (id) =>
+      apiFetch(`/api/admin/products/${id}`, {
+        method: "DELETE",
+      }),
     bulkUpdate: (input) =>
       apiFetch("/api/admin/products/bulk", {
         method: "PATCH",
@@ -212,7 +258,7 @@ export const httpAdminApi: AdminApiClient = {
 
   inventory: {
     listVariants: (query) =>
-      apiFetch<PaginatedResult<VariantWithProduct>>(
+      apiFetch(
         `/api/admin/inventory?${toQueryString(query)}`
       ),
     adjustStock: (input) =>
@@ -229,6 +275,7 @@ export const httpAdminApi: AdminApiClient = {
         method: "POST",
         body: JSON.stringify({ action: "stockTake", entries, note }),
       }),
+    getAlerts: () => apiFetch("/api/admin/inventory?alerts=1"),
   },
 
   invoices: {
@@ -311,7 +358,22 @@ export const httpAdminApi: AdminApiClient = {
     updateNotes: (id, notes) =>
       apiFetch("/api/admin/customers", {
         method: "PATCH",
-        body: JSON.stringify({ id, notes }),
+        body: JSON.stringify({ action: "updateNotes", id, notes }),
+      }),
+    setActive: (id, isActive, reason) =>
+      apiFetch("/api/admin/customers", {
+        method: "PATCH",
+        body: JSON.stringify({ action: "setActive", id, isActive, reason }),
+      }),
+    revokeSessions: (id) =>
+      apiFetch("/api/admin/customers", {
+        method: "PATCH",
+        body: JSON.stringify({ action: "revokeSessions", id }),
+      }),
+    initiatePasswordReset: (id) =>
+      apiFetch("/api/admin/customers", {
+        method: "PATCH",
+        body: JSON.stringify({ action: "initiatePasswordReset", id }),
       }),
   },
 

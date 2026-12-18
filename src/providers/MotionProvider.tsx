@@ -33,17 +33,57 @@ export interface BagStringingConfig {
   serviceCharge?: number | null;
 }
 
+export interface BagKitContext {
+  kitId?: string;
+  slot?: string;
+  kitName?: string;
+}
+
 export interface BagItemInput {
+  itemId?: string;
   slug: string;
   sku?: string;
   name: string;
   brand: string;
   price: number;
+  unitPricePaise?: number;
+  unitMrpPaise?: number;
+  unitPriceSnapshotPaise?: number;
+  priceChanged?: boolean;
+  availableOnline?: number;
+  inStock?: boolean;
+  issue?: string;
   image: string;
   size: string;
   colour: string;
   quantity: number;
   stringing?: BagStringingConfig;
+  kitContext?: BagKitContext;
+}
+
+export interface CartSummaryClient {
+  cartId: string | null;
+  itemCount: number;
+  subtotalPaise: number;
+  mrpTotalPaise: number;
+  mrpSavingsPaise: number;
+  gstIncludedPaise: number;
+  discountPaise: number;
+  couponCode: string | null;
+  couponDescription: string | null;
+  couponError: string | null;
+  shippingPaise: number;
+  freeShippingThresholdPaise: number;
+  remainingForFreeShippingPaise: number;
+  totalPaise: number;
+  hasUnavailableItems: boolean;
+  warnings: string[];
+  priceChanges: Array<{
+    sku: string;
+    productName: string;
+    previousUnitPricePaise: number;
+    currentUnitPricePaise: number;
+  }>;
 }
 
 export function getBagItemSignature(item: BagItemInput): string {
@@ -52,7 +92,10 @@ export function getBagItemSignature(item: BagItemInput): string {
         item.stringing.tensionLbs ?? ""
       }`
     : "standard";
-  return `${item.slug}::${item.colour}::${item.size}::${strPart}`;
+  const kitPart = item.kitContext?.slot
+    ? `${item.kitContext.kitId ?? ""}:${item.kitContext.slot}`
+    : "single";
+  return `${item.slug}::${item.colour}::${item.size}::${strPart}::${kitPart}`;
 }
 
 export interface CustomerSessionSummary {
@@ -61,6 +104,7 @@ export interface CustomerSessionSummary {
   email: string;
   phone: string | null;
   role: "customer";
+  emailVerifiedAt?: string | null;
   createdAt: string;
 }
 
@@ -79,6 +123,12 @@ interface MotionContextValue {
   refreshThemeTriggers: () => void;
   cartCount: number;
   bagItems: BagItemInput[];
+  cartSummary: CartSummaryClient | null;
+  cartError: string | null;
+  clearCartError: () => void;
+  refreshCart: (pincode?: string) => Promise<void>;
+  applyCartCoupon: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  removeCartCoupon: () => Promise<void>;
   addToBag: (item: BagItemInput) => void;
   updateBagQuantity: (index: number, quantity: number) => void;
   removeFromBag: (index: number) => void;
@@ -135,6 +185,13 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     useState<TransitionPhase>("idle");
   const transitionPhaseRef = useRef<TransitionPhase>("idle");
   const [bagItems, setBagItems] = useState<BagItemInput[]>([]);
+  const bagItemsRef = useRef<BagItemInput[]>([]);
+  useEffect(() => {
+    bagItemsRef.current = bagItems;
+  }, [bagItems]);
+  const [cartSummary, setCartSummary] = useState<CartSummaryClient | null>(null);
+  const [cartError, setCartError] = useState<string | null>(null);
+  const clearCartError = useCallback(() => setCartError(null), []);
   const bagHydratedRef = useRef(false);
   const [wishlistSlugs, setWishlistSlugs] = useState<string[]>([]);
   const wishlistHydratedRef = useRef(false);
@@ -145,13 +202,114 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   );
   const [customerAuthLoaded, setCustomerAuthLoaded] = useState(false);
 
+  const applyServerCart = useCallback(
+    (serverCart: {
+      cartId: string | null;
+      items: Array<{
+        id: string;
+        slug: string;
+        sku: string;
+        name: string;
+        brand: string;
+        image: string;
+        colour: string;
+        size: string;
+        quantity: number;
+        unitPricePaise: number;
+        unitMrpPaise: number;
+        unitPriceSnapshotPaise: number;
+        priceChanged: boolean;
+        availableOnline: number;
+        inStock: boolean;
+        issue?: string;
+        stringing?: BagStringingConfig | null;
+        kitContext?: BagKitContext | null;
+      }>;
+      itemCount: number;
+      subtotalPaise: number;
+      mrpTotalPaise: number;
+      mrpSavingsPaise: number;
+      gstIncludedPaise: number;
+      discountPaise: number;
+      couponCode: string | null;
+      couponDescription: string | null;
+      couponError: string | null;
+      shippingPaise: number;
+      freeShippingThresholdPaise: number;
+      remainingForFreeShippingPaise: number;
+      totalPaise: number;
+      hasUnavailableItems: boolean;
+      warnings: string[];
+      priceChanges: CartSummaryClient["priceChanges"];
+    }) => {
+      const mapped: BagItemInput[] = serverCart.items.map((it) => ({
+        itemId: it.id,
+        slug: it.slug,
+        sku: it.sku,
+        name: it.name,
+        brand: it.brand,
+        price: Math.round(it.unitPricePaise / 100),
+        unitPricePaise: it.unitPricePaise,
+        unitMrpPaise: it.unitMrpPaise,
+        unitPriceSnapshotPaise: it.unitPriceSnapshotPaise,
+        priceChanged: it.priceChanged,
+        availableOnline: it.availableOnline,
+        inStock: it.inStock,
+        issue: it.issue,
+        image: it.image,
+        size: it.size,
+        colour: it.colour,
+        quantity: it.quantity,
+        ...(it.stringing ? { stringing: it.stringing } : {}),
+        ...(it.kitContext ? { kitContext: it.kitContext } : {}),
+      }));
+      setBagItems(mapped);
+      bagItemsRef.current = mapped;
+      setCartSummary({
+        cartId: serverCart.cartId,
+        itemCount: serverCart.itemCount,
+        subtotalPaise: serverCart.subtotalPaise,
+        mrpTotalPaise: serverCart.mrpTotalPaise,
+        mrpSavingsPaise: serverCart.mrpSavingsPaise,
+        gstIncludedPaise: serverCart.gstIncludedPaise,
+        discountPaise: serverCart.discountPaise,
+        couponCode: serverCart.couponCode,
+        couponDescription: serverCart.couponDescription,
+        couponError: serverCart.couponError,
+        shippingPaise: serverCart.shippingPaise,
+        freeShippingThresholdPaise: serverCart.freeShippingThresholdPaise,
+        remainingForFreeShippingPaise: serverCart.remainingForFreeShippingPaise,
+        totalPaise: serverCart.totalPaise,
+        hasUnavailableItems: serverCart.hasUnavailableItems,
+        warnings: serverCart.warnings,
+        priceChanges: serverCart.priceChanges,
+      });
+    },
+    []
+  );
+
+  const refreshCart = useCallback(
+    async (pincode?: string) => {
+      const qs = pincode ? `?pincode=${encodeURIComponent(pincode)}` : "";
+      const res = await fetch(`/api/cart${qs}`).catch(() => null);
+      if (res?.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.cart) applyServerCart(json.cart);
+      }
+    },
+    [applyServerCart]
+  );
+
   useEffect(() => {
     let initialWish: string[] = [];
+    let initialBag: BagItemInput[] = [];
     try {
       const saved = window.localStorage.getItem("feathers_bag_v1");
       if (saved) {
         const parsed = JSON.parse(saved) as BagItemInput[];
         if (Array.isArray(parsed) && parsed.length > 0) {
+          initialBag = parsed;
+          bagItemsRef.current = parsed;
           requestAnimationFrame(() => setBagItems(parsed));
         }
       }
@@ -184,7 +342,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       recentHydratedRef.current = true;
     }
 
-    // Check signed-in customer session & merge guest wishlist seamlessly
+    // Check signed-in customer session, merge guest wishlist & DB-backed cart
     let active = true;
     fetch("/api/customer/auth/me")
       .then((res) => (res.ok ? res.json() : null))
@@ -193,15 +351,76 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         const user = (json?.user as CustomerSessionSummary | null) ?? null;
         setCustomerUser(user);
         if (user) {
-          const mergeRes = await fetch("/api/customer/wishlist/merge", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slugs: initialWish }),
-          }).catch(() => null);
-          if (active && mergeRes?.ok) {
-            const mergeJson = await mergeRes.json();
+          const [mergeWishRes, mergeCartRes] = await Promise.all([
+            fetch("/api/customer/wishlist/merge", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ slugs: initialWish }),
+            }).catch(() => null),
+            fetch("/api/cart/merge", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                guestItems: initialBag.map((i) => ({
+                  sku: i.sku,
+                  slug: i.slug,
+                  colour: i.colour,
+                  size: i.size,
+                  quantity: i.quantity,
+                  stringing: i.stringing
+                    ? {
+                        mode: i.stringing.mode,
+                        stringSlug: i.stringing.stringSlug,
+                        stringSku: i.stringing.stringSku,
+                        stringName: i.stringing.stringName,
+                        tensionLbs: i.stringing.tensionLbs ?? undefined,
+                      }
+                    : undefined,
+                  kitContext: i.kitContext,
+                })),
+              }),
+            }).catch(() => null),
+          ]);
+          if (active && mergeWishRes?.ok) {
+            const mergeJson = await mergeWishRes.json();
             if (Array.isArray(mergeJson?.slugs)) {
               setWishlistSlugs(mergeJson.slugs);
+            }
+          }
+          if (active && mergeCartRes?.ok) {
+            const cartJson = await mergeCartRes.json();
+            if (cartJson?.cart) applyServerCart(cartJson.cart);
+          }
+        } else {
+          const cartRes = await fetch("/api/cart").catch(() => null);
+          if (active && cartRes?.ok) {
+            const cartJson = await cartRes.json();
+            if (cartJson?.cart) {
+              if (cartJson.cart.items.length > 0 || initialBag.length === 0) {
+                applyServerCart(cartJson.cart);
+              } else {
+                // Hydrate DB guest cart from existing local items
+                for (const it of initialBag) {
+                  await fetch("/api/cart", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "add",
+                      sku: it.sku,
+                      slug: it.slug,
+                      colour: it.colour,
+                      size: it.size,
+                      quantity: it.quantity,
+                      kitContext: it.kitContext,
+                    }),
+                  }).catch(() => null);
+                }
+                const synced = await fetch("/api/cart").catch(() => null);
+                if (active && synced?.ok) {
+                  const syncedJson = await synced.json();
+                  if (syncedJson?.cart) applyServerCart(syncedJson.cart);
+                }
+              }
             }
           }
         }
@@ -214,7 +433,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyServerCart]);
 
   useEffect(() => {
     if (!bagHydratedRef.current) return;
@@ -308,13 +527,47 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setCustomerUser(user);
       setCustomerAuthLoaded(true);
       if (user === null) {
-        // Clear account-synced wishlist from local state upon explicit logout
+        // Clear account-synced wishlist & bag from local state upon explicit logout
         setWishlistSlugs([]);
-      } else if (Array.isArray(mergedWishlistSlugs)) {
-        setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
+        setBagItems([]);
+        bagItemsRef.current = [];
+        setCartSummary(null);
+      } else {
+        if (Array.isArray(mergedWishlistSlugs)) {
+          setWishlistSlugs(Array.from(new Set(mergedWishlistSlugs)));
+        }
+        const snapshot = bagItemsRef.current;
+        void fetch("/api/cart/merge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            guestItems: snapshot.map((i) => ({
+              sku: i.sku,
+              slug: i.slug,
+              colour: i.colour,
+              size: i.size,
+              quantity: i.quantity,
+              stringing: i.stringing
+                ? {
+                    mode: i.stringing.mode,
+                    stringSlug: i.stringing.stringSlug,
+                    stringSku: i.stringing.stringSku,
+                    stringName: i.stringing.stringName,
+                    tensionLbs: i.stringing.tensionLbs ?? undefined,
+                  }
+                : undefined,
+              kitContext: i.kitContext,
+            })),
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.cart) applyServerCart(j.cart);
+          })
+          .catch(() => {});
       }
     },
-    []
+    [applyServerCart]
   );
 
   const cartCount = useMemo(
@@ -322,42 +575,172 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [bagItems]
   );
 
-  const addToBag = useCallback((incoming: BagItemInput) => {
-    const incomingSig = getBagItemSignature(incoming);
-    setBagItems((prev) => {
-      const idx = prev.findIndex(
-        (x) => getBagItemSignature(x) === incomingSig
-      );
-      if (idx >= 0) {
+  const addToBag = useCallback(
+    (incoming: BagItemInput) => {
+      setCartError(null);
+      const incomingSig = getBagItemSignature(incoming);
+      setBagItems((prev) => {
+        const idx = prev.findIndex(
+          (x) => getBagItemSignature(x) === incomingSig
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            sku: incoming.sku ?? next[idx].sku,
+            quantity: Math.min(20, next[idx].quantity + incoming.quantity),
+          };
+          return next;
+        }
+        return [...prev, incoming];
+      });
+
+      void fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add",
+          sku: incoming.sku,
+          slug: incoming.slug,
+          colour: incoming.colour,
+          size: incoming.size,
+          quantity: incoming.quantity,
+          stringing: incoming.stringing
+            ? {
+                mode: incoming.stringing.mode,
+                stringSlug: incoming.stringing.stringSlug,
+                stringSku: incoming.stringing.stringSku,
+                stringName: incoming.stringing.stringName,
+                tensionLbs: incoming.stringing.tensionLbs ?? undefined,
+              }
+            : undefined,
+          kitContext: incoming.kitContext,
+        }),
+      })
+        .then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => null) }))
+        .then(({ ok, json }) => {
+          if (ok && json?.cart) {
+            applyServerCart(json.cart);
+          } else if (!ok) {
+            setCartError(json?.error || "Could not add item to bag.");
+            void refreshCart();
+          }
+        })
+        .catch(() => {});
+    },
+    [applyServerCart, refreshCart]
+  );
+
+  const updateBagQuantity = useCallback(
+    (index: number, quantity: number) => {
+      setCartError(null);
+      const target = bagItemsRef.current[index];
+      if (!target) return;
+
+      setBagItems((prev) => {
+        if (index < 0 || index >= prev.length) return prev;
+        if (quantity <= 0) return prev.filter((_, i) => i !== index);
         const next = [...prev];
-        next[idx] = {
-          ...next[idx],
-          sku: incoming.sku ?? next[idx].sku,
-          quantity: next[idx].quantity + incoming.quantity,
-        };
+        next[index] = { ...next[index], quantity: Math.min(20, quantity) };
         return next;
+      });
+
+      if (target.itemId) {
+        void fetch("/api/cart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "updateQuantity",
+            itemId: target.itemId,
+            quantity: Math.max(0, Math.min(20, quantity)),
+          }),
+        })
+          .then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => null) }))
+          .then(({ ok, json }) => {
+            if (ok && json?.cart) {
+              applyServerCart(json.cart);
+            } else if (!ok) {
+              setCartError(json?.error || "Unable to update quantity.");
+              void refreshCart();
+            }
+          })
+          .catch(() => {});
       }
-      return [...prev, incoming];
-    });
-  }, []);
+    },
+    [applyServerCart, refreshCart]
+  );
 
-  const updateBagQuantity = useCallback((index: number, quantity: number) => {
-    setBagItems((prev) => {
-      if (index < 0 || index >= prev.length) return prev;
-      if (quantity <= 0) return prev.filter((_, i) => i !== index);
-      const next = [...prev];
-      next[index] = { ...next[index], quantity };
-      return next;
-    });
-  }, []);
+  const removeFromBag = useCallback(
+    (index: number) => {
+      setCartError(null);
+      const target = bagItemsRef.current[index];
+      setBagItems((prev) => prev.filter((_, i) => i !== index));
 
-  const removeFromBag = useCallback((index: number) => {
-    setBagItems((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+      if (target?.itemId) {
+        void fetch("/api/cart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "remove",
+            itemId: target.itemId,
+          }),
+        })
+          .then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => null) }))
+          .then(({ ok, json }) => {
+            if (ok && json?.cart) applyServerCart(json.cart);
+          })
+          .catch(() => {});
+      }
+    },
+    [applyServerCart]
+  );
 
   const clearBag = useCallback(() => {
+    setCartError(null);
     setBagItems([]);
-  }, []);
+    bagItemsRef.current = [];
+    setCartSummary(null);
+    void fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "clear" }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.cart) applyServerCart(j.cart);
+      })
+      .catch(() => {});
+  }, [applyServerCart]);
+
+  const applyCartCoupon = useCallback(
+    async (code: string): Promise<{ ok: boolean; error?: string }> => {
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "applyCoupon", code }),
+      }).catch(() => null);
+      if (!res) return { ok: false, error: "Network error applying coupon." };
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false, error: json?.error || "Coupon not applicable." };
+      }
+      if (json?.cart) applyServerCart(json.cart);
+      return { ok: true };
+    },
+    [applyServerCart]
+  );
+
+  const removeCartCoupon = useCallback(async () => {
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "removeCoupon" }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.cart) applyServerCart(json.cart);
+    }
+  }, [applyServerCart]);
 
   const updateTransitionPhase = useCallback((next: TransitionPhase) => {
     transitionPhaseRef.current = next;
@@ -657,6 +1040,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       refreshThemeTriggers,
       cartCount,
       bagItems,
+      cartSummary,
+      cartError,
+      clearCartError,
+      refreshCart,
+      applyCartCoupon,
+      removeCartCoupon,
       addToBag,
       updateBagQuantity,
       removeFromBag,
@@ -684,6 +1073,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       refreshThemeTriggers,
       cartCount,
       bagItems,
+      cartSummary,
+      cartError,
+      clearCartError,
+      refreshCart,
+      applyCartCoupon,
+      removeCartCoupon,
       addToBag,
       updateBagQuantity,
       removeFromBag,

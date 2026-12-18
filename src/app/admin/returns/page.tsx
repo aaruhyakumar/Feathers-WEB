@@ -49,7 +49,7 @@ const RETURN_FILTERS: DataTableFilterConfig[] = [
 ];
 
 interface ReturnColumnDef {
-  status: ReturnRecord["status"];
+  status: "requested" | "approved" | "received" | "refunded";
   title: string;
   subtitle: string;
   tone: PastelSurface;
@@ -193,14 +193,27 @@ export default function AdminReturnsPage() {
   }, [activeData]);
 
   const groupedByStage = useMemo(() => {
-    const map: Record<ReturnRecord["status"], ReturnRecord[]> = {
+    const map: Record<"requested" | "approved" | "received" | "refunded", ReturnRecord[]> = {
       requested: [],
       approved: [],
       received: [],
       refunded: [],
     };
     for (const r of boardQuery.data?.items ?? []) {
-      map[r.status].push(r);
+      if (r.status === "pickup_scheduled") {
+        map.approved.push(r);
+      } else if (r.status === "inspected") {
+        map.received.push(r);
+      } else if (
+        r.status === "refunded_restocked" ||
+        r.status === "completed" ||
+        r.status === "refunded" ||
+        r.status === "rejected"
+      ) {
+        map.refunded.push(r);
+      } else {
+        map[r.status].push(r);
+      }
     }
     return map;
   }, [boardQuery.data]);
@@ -222,7 +235,7 @@ export default function AdminReturnsPage() {
         </Button>
       );
     }
-    if (r.status === "approved") {
+    if (r.status === "approved" || r.status === "pickup_scheduled") {
       return (
         <Button
           type="button"
@@ -238,7 +251,7 @@ export default function AdminReturnsPage() {
         </Button>
       );
     }
-    if (r.status === "received") {
+    if (r.status === "received" || r.status === "inspected") {
       return (
         <Button
           type="button"
@@ -608,7 +621,18 @@ export default function AdminReturnsPage() {
               </div>
               <div className="space-y-2">
                 {STAGE_ORDER.map((stage, idx) => {
-                  const activeIdx = STAGE_ORDER.indexOf(selectedReturn.status);
+                  const normalizedStatus: "requested" | "approved" | "received" | "refunded" =
+                    selectedReturn.status === "pickup_scheduled"
+                      ? "approved"
+                      : selectedReturn.status === "inspected"
+                      ? "received"
+                      : selectedReturn.status === "refunded_restocked" ||
+                        selectedReturn.status === "completed" ||
+                        selectedReturn.status === "refunded" ||
+                        selectedReturn.status === "rejected"
+                      ? "refunded"
+                      : selectedReturn.status;
+                  const activeIdx = STAGE_ORDER.indexOf(normalizedStatus);
                   const completed = idx < activeIdx;
                   const current = idx === activeIdx;
                   return (

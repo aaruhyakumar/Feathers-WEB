@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { connection } from "next/server";
 import { CollectionClient } from "@/components/CollectionClient";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -14,6 +15,7 @@ import {
   getCollectionMetadata,
   normalizeCategorySlug,
 } from "@/lib/seo";
+import { listPublishedStorefrontProducts } from "@/lib/server/storefront-products";
 
 export function generateStaticParams() {
   return [
@@ -331,12 +333,57 @@ async function CollectionContent({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  const isStaticExport = process.env.GITHUB_PAGES === "true";
+  if (!isStaticExport) {
+    await connection();
+  }
   const { slug } = await params;
+  if (slug.trim().toLowerCase() === "grips" || slug.trim().toLowerCase() === "grip") {
+    permanentRedirect("/collections/accessories?group=Grips");
+  }
   const cat = normalizeCategorySlug(slug);
   if (!cat) {
     notFound();
   }
-  const categoryProducts = getProductsByCategory(cat);
+
+  let initialPool = undefined;
+  let jsonLdProducts = getProductsByCategory(cat);
+
+  if (!isStaticExport) {
+    const dbProducts = await listPublishedStorefrontProducts().catch(() => null);
+    if (dbProducts && dbProducts.length > 0) {
+      initialPool = dbProducts;
+      jsonLdProducts = dbProducts
+        .filter((p) => p.category === cat)
+        .map((p) => ({
+          slug: p.slug,
+          name: p.name,
+          brand: p.brand,
+          series: p.series,
+          category: cat,
+          description: p.description,
+          price: Math.round(p.pricePaise / 100),
+          compareAtPrice: p.compareAtPricePaise
+            ? Math.round(p.compareAtPricePaise / 100)
+            : undefined,
+          front: p.images[0] ?? "",
+          back: p.images[1] ?? p.images[0] ?? "",
+          gallery: p.images,
+          colours: [],
+          sizes: [],
+          specs: {
+            weight: p.specs.weight,
+            balance: p.specs.balance,
+            flex: p.specs.flex,
+            level: "Intermediate" as const,
+          },
+          theme: "light" as const,
+          badges: p.badges,
+          inStock: p.inStock,
+        }));
+    }
+  }
+
   const label = CATEGORY_DISPLAY_NAMES[cat];
 
   return (
@@ -347,11 +394,11 @@ async function CollectionContent({
             { name: "Home", path: "/" },
             { name: label, path: `/collections/${cat}` },
           ]),
-          buildCollectionJsonLd(cat, categoryProducts),
+          buildCollectionJsonLd(cat, jsonLdProducts),
         ]}
       />
       <Suspense fallback={<StaticCollectionShell slug={slug} />}>
-        <CollectionClient slug={slug} />
+        <CollectionClient slug={slug} initialPool={initialPool} />
       </Suspense>
       <CategoryBuyingGuide slug={slug} />
     </>

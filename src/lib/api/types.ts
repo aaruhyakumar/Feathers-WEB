@@ -28,8 +28,12 @@ export const VariantSchema = z.object({
   compareAtPricePaise: z.number().int().nonnegative().nullable(),
   costPricePaise: z.number().int().nonnegative(),
   stockQty: z.number().int().nonnegative(),
+  physicalStock: z.number().int().nonnegative().optional(),
+  onlineAllocation: z.number().int().nonnegative().optional(),
+  safetyBuffer: z.number().int().nonnegative().optional(),
   reservedQty: z.number().int().nonnegative(),
   lowStockThreshold: z.number().int().nonnegative(),
+  isArchived: z.boolean().optional(),
 });
 export type Variant = z.infer<typeof VariantSchema>;
 
@@ -49,13 +53,18 @@ export const ProductSchema = z.object({
   brand: z.string().min(1),
   series: z.string(),
   category: ProductCategorySchema,
+  subcategory: z.string().optional(),
   description: z.string(),
+  highlights: z.array(z.string()).optional(),
   attributes: z.record(z.string(), z.string()),
   hsnCode: z.string(),
   gstRateBps: z.number().int().min(0).max(2800),
   status: z.enum(["published", "draft", "archived"]),
   thumbnailUrl: z.string(),
   images: z.array(z.string()),
+  model3dUrl: z.string().nullable().optional(),
+  seoTitle: z.string().nullable().optional(),
+  seoDescription: z.string().nullable().optional(),
   pricePaise: z.number().int().nonnegative(),
   totalStock: z.number().int().nonnegative(),
   stockHealth: z.enum(["in_stock", "low_stock", "out_of_stock"]),
@@ -95,28 +104,52 @@ export type Payment = z.infer<typeof PaymentSchema>;
 
 export const ShipmentSchema = z.object({
   id: z.string(),
+  provider: z.enum(["manual", "shiprocket"]).optional(),
   courier: z.string().nullable(),
   trackingNumber: z.string().nullable(),
+  trackingUrl: z.string().nullable().optional(),
   labelUrl: z.string().nullable(),
+  status: z.string().optional(),
+  events: z
+    .array(
+      z.object({
+        status: z.string(),
+        note: z.string(),
+        at: z.string(),
+      })
+    )
+    .optional(),
   shippedAt: z.string().nullable(),
   deliveredAt: z.string().nullable(),
 });
 export type Shipment = z.infer<typeof ShipmentSchema>;
 
 export const OrderStatusSchema = z.enum([
+  "pending_payment",
+  "payment_failed",
   "placed",
   "paid",
+  "confirmed",
+  "processing",
   "invoiced",
   "packed",
+  "ready_for_dispatch",
   "shipped",
+  "out_for_delivery",
   "delivered",
   "cancelled",
+  "return_requested",
   "returned",
 ]);
 
 export const OrderTimelineEventSchema = z.object({
   id: z.string(),
   status: OrderStatusSchema,
+  eventType: z.string().optional(),
+  previousStatus: z.string().nullable().optional(),
+  newStatus: z.string().nullable().optional(),
+  customerVisible: z.boolean().optional(),
+  referenceId: z.string().nullable().optional(),
   actorName: z.string(),
   note: z.string(),
   createdAt: z.string(),
@@ -150,6 +183,30 @@ export const OrderSchema = z.object({
   discountPaise: z.number().int().nonnegative(),
   totalPaise: z.number().int().nonnegative(),
   refundedPaise: z.number().int().nonnegative().optional(),
+  billingAddress: z
+    .object({
+      fullName: z.string(),
+      phone: z.string(),
+      line1: z.string(),
+      city: z.string(),
+      state: z.string(),
+      pincode: z.string(),
+      gstin: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
+  cancellation: z
+    .object({
+      status: z.string(),
+      requestedBy: z.string(),
+      reason: z.string(),
+      refundRequired: z.boolean(),
+      refundStatus: z.string(),
+      refundAmountPaise: z.number().int().nonnegative(),
+      inventoryAction: z.string(),
+    })
+    .nullable()
+    .optional(),
   notes: z.string().nullable(),
   timeline: z.array(OrderTimelineEventSchema),
   createdAt: z.string(),
@@ -162,6 +219,10 @@ export const InvoiceSchema = z.object({
   invoiceNumber: z.string(),
   orderId: z.string(),
   orderNumber: z.string(),
+  sellerName: z.string().optional(),
+  sellerGstin: z.string().optional(),
+  sellerState: z.string().optional(),
+  sellerAddress: z.string().optional(),
   customerName: z.string(),
   customerGstin: z.string().nullable(),
   taxablePaise: z.number().int(),
@@ -199,38 +260,193 @@ export const CustomerSchema = z.object({
   gstin: z.string().nullable(),
   ordersCount: z.number().int().nonnegative(),
   totalSpentPaise: z.number().int().nonnegative(),
+  averageOrderValuePaise: z.number().int().nonnegative().optional(),
+  isActive: z.boolean().optional(),
+  segment: z.enum(["new", "returning", "repeat", "high_value", "inactive"]).optional(),
+  tags: z.array(z.string()).optional(),
   notes: z.string().nullable(),
+  createdAt: z.string().optional(),
   lastOrderAt: z.string(),
 });
 export type Customer = z.infer<typeof CustomerSchema>;
 
+export const ReturnItemDtoSchema = z.object({
+  id: z.string(),
+  orderItemId: z.string(),
+  variantId: z.string().nullable(),
+  sku: z.string(),
+  productName: z.string(),
+  variantLabel: z.string(),
+  quantity: z.number().int().positive(),
+  unitPricePaise: z.number().int().nonnegative(),
+  gstPaise: z.number().int().nonnegative(),
+  totalPaise: z.number().int().nonnegative(),
+  inspectionOutcome: z.string().nullable().optional(),
+  resellableQty: z.number().int().nonnegative().optional(),
+  damagedQty: z.number().int().nonnegative().optional(),
+  restockedQty: z.number().int().nonnegative().optional(),
+});
+
 export const ReturnSchema = z.object({
   id: z.string(),
+  returnNumber: z.string().nullable().optional(),
   orderId: z.string(),
   orderNumber: z.string(),
   customerName: z.string(),
+  customerEmail: z.string().optional(),
   reason: z.string(),
-  status: z.enum(["requested", "approved", "received", "refunded"]),
+  status: z.enum([
+    "requested",
+    "approved",
+    "pickup_scheduled",
+    "received",
+    "inspected",
+    "completed",
+    "rejected",
+    "refunded",
+    "refunded_restocked",
+  ]),
+  pickupCourier: z.string().nullable().optional(),
+  pickupTrackingNumber: z.string().nullable().optional(),
+  inspectionOutcome: z.string().nullable().optional(),
+  inspectionNote: z.string().nullable().optional(),
+  refundStatus: z.string().optional(),
   refundAmountPaise: z.number().int().nonnegative(),
+  refundedPaise: z.number().int().nonnegative().optional(),
   restock: z.boolean(),
+  evidenceKeys: z.array(z.string()).optional(),
+  items: z.array(ReturnItemDtoSchema).optional(),
+  adminNote: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type ReturnRecord = z.infer<typeof ReturnSchema>;
 
+export interface PaymentTransactionRecord {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  orderStatus: OrderStatus;
+  orderPaymentStatus: PaymentStatus;
+  paymentIntentId: string | null;
+  provider: string;
+  providerTransactionRef: string | null;
+  transactionType: string;
+  paymentMethod: string;
+  status: string;
+  amountPaise: number;
+  refundAmountPaise: number;
+  currency: string;
+  failureReason: string | null;
+  processedAt: string | null;
+  createdAt: string;
+}
+
+export interface RefundRequestRecord {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  returnRequestId: string | null;
+  cancellationId: string | null;
+  sourceType: string;
+  reason: string;
+  amountPaise: number;
+  gstPaise: number;
+  status: string;
+  provider: string;
+  providerRefundRef: string | null;
+  failureReason: string | null;
+  processedAt: string | null;
+  createdAt: string;
+}
+
 export const CouponSchema = z.object({
   id: z.string(),
   code: z.string(),
-  discountType: z.enum(["percent", "flat"]),
-  discountValue: z.number().int().positive(),
+  description: z.string().optional(),
+  discountType: z.enum(["percent", "flat", "free_shipping"]),
+  discountValue: z.number().int().nonnegative(),
   minOrderPaise: z.number().int().nonnegative(),
+  maxDiscountPaise: z.number().int().nullable().optional(),
   categoryLimit: z.string().nullable(),
+  brandLimit: z.string().nullable().optional(),
+  productIds: z.array(z.string()).optional(),
+  customerEmails: z.array(z.string()).optional(),
+  firstOrderOnly: z.boolean().optional(),
   usageCount: z.number().int().nonnegative(),
   usageLimit: z.number().int().nullable(),
+  perCustomerLimit: z.number().int().nullable().optional(),
   isActive: z.boolean(),
   startsAt: z.string(),
   endsAt: z.string().nullable(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
+
+export interface PromotionRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  scopeType: "product" | "category" | "brand" | "storewide";
+  scopeValues: string[];
+  discountType: "percent" | "flat";
+  discountValue: number;
+  maxDiscountPaise: number | null;
+  stackableWithCoupons: boolean;
+  priority: number;
+  isActive: boolean;
+  isVisible: boolean;
+  badgeText: string;
+  startsAt: string;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CatalogCategoryRecord {
+  id: string;
+  slug: string;
+  name: string;
+  parentSlug: string | null;
+  description: string;
+  imageUrl: string;
+  displayOrder: number;
+  isVisible: boolean;
+  isArchived: boolean;
+  productCount?: number;
+}
+
+export interface CatalogBrandRecord {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  logoUrl: string;
+  displayOrder: number;
+  isVisible: boolean;
+  isArchived: boolean;
+  productCount?: number;
+}
+
+export interface PosBillRecord {
+  id: string;
+  billNumber: string;
+  orderId: string | null;
+  invoiceId: string | null;
+  customerName: string;
+  customerPhone: string;
+  customerGstin: string | null;
+  customerState: string;
+  subtotalPaise: number;
+  discountPaise: number;
+  gstPaise: number;
+  totalPaise: number;
+  payments: PosSplitPaymentInput[];
+  paymentEvidence: string | null;
+  status: string;
+  createdAt: string;
+}
 
 export const TournamentSchema = z.object({
   id: z.string(),
@@ -264,16 +480,31 @@ export const StockMovementSchema = z.object({
   sku: z.string(),
   productName: z.string(),
   delta: z.number().int(),
+  previousQty: z.number().int().optional(),
+  newQty: z.number().int().optional(),
+  fieldAffected: z.string().optional(),
   reason: z.enum([
-    "order",
+    "initial_seed",
+    "admin_adjustment",
+    "stock_received",
+    "count_correction",
+    "allocation_change",
     "damage",
     "loss",
-    "count_correction",
     "supplier_return",
+    "safety_buffer_change",
+    "checkout_reserve",
+    "checkout_release",
+    "order_commit",
+    "order_cancellation",
+    "return_restock",
+    "billing_sync",
+    "order",
     "goods_received",
     "restock",
   ]),
   reference: z.string(),
+  note: z.string().optional(),
   actorName: z.string(),
   createdAt: z.string(),
 });
@@ -286,17 +517,44 @@ export const SupplierSchema = z.object({
   phone: z.string(),
   email: z.string().email(),
   city: z.string(),
+  address: z.string().optional(),
+  contactPerson: z.string().optional(),
+  status: z.enum(["active", "inactive"]).optional(),
+  notes: z.string().optional(),
+  purchaseOrdersCount: z.number().int().nonnegative().optional(),
+  totalPurchasedPaise: z.number().int().nonnegative().optional(),
 });
 export type Supplier = z.infer<typeof SupplierSchema>;
+
+export const PurchaseOrderItemSchema = z.object({
+  id: z.string(),
+  variantId: z.string(),
+  sku: z.string(),
+  productName: z.string(),
+  variantLabel: z.string(),
+  orderedQty: z.number().int().positive(),
+  receivedQty: z.number().int().nonnegative(),
+  damagedQty: z.number().int().nonnegative(),
+  unitCostPaise: z.number().int().nonnegative(),
+  gstRateBps: z.number().int().nonnegative(),
+  gstPaise: z.number().int().nonnegative(),
+  lineTotalPaise: z.number().int().nonnegative(),
+});
 
 export const PurchaseOrderSchema = z.object({
   id: z.string(),
   poNumber: z.string(),
   supplierId: z.string(),
   supplierName: z.string(),
-  status: z.enum(["draft", "ordered", "received"]),
+  status: z.enum(["draft", "approved", "ordered", "partial_received", "received", "cancelled"]),
+  subtotalPaise: z.number().int().nonnegative().optional(),
+  taxPaise: z.number().int().nonnegative().optional(),
   totalPaise: z.number().int().nonnegative(),
   itemsCount: z.number().int().nonnegative(),
+  expectedDeliveryDate: z.string().nullable().optional(),
+  notes: z.string().optional(),
+  supplierInvoiceNo: z.string().nullable().optional(),
+  items: z.array(PurchaseOrderItemSchema).optional(),
   createdAt: z.string(),
 });
 export type PurchaseOrder = z.infer<typeof PurchaseOrderSchema>;
@@ -454,6 +712,40 @@ export interface VariantWithProduct {
   gstRateBps: number;
   availableQty: number;
   stockHealth: "in_stock" | "low_stock" | "out_of_stock";
+  productStatus?: "published" | "draft" | "archived";
+  imageUrl?: string;
+  recommendedReorderQty?: number;
+  updatedAt?: string;
+}
+
+export interface InventorySummary {
+  totalSkus: number;
+  totalPhysical: number;
+  totalOnlineAllocation: number;
+  totalReserved: number;
+  totalAvailable: number;
+  healthyCount: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  mismatchCount: number;
+  archivedCount: number;
+}
+
+export interface InventoryAlertItem {
+  variantId: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  brand: string;
+  optionSummary: string;
+  physicalStock: number;
+  onlineAllocation: number;
+  reservedStock: number;
+  safetyBuffer: number;
+  availableQty: number;
+  lowStockThreshold: number;
+  stockHealth: "low_stock" | "out_of_stock";
+  recommendedReorderQty: number;
 }
 
 export interface ProductUpsertInput {
@@ -463,15 +755,19 @@ export interface ProductUpsertInput {
   brand: string;
   series: string;
   category: z.infer<typeof ProductCategorySchema>;
+  subcategory?: string;
   description: string;
+  highlights?: string[];
   attributes: Record<string, string>;
   hsnCode: string;
   gstRateBps: number;
   status: "published" | "draft" | "archived";
   images: string[];
   imageAltTexts?: Record<string, string>;
+  model3dUrl?: string | null;
   seoTitle?: string;
   seoDescription?: string;
+  expectedUpdatedAt?: string;
   variants: Array<{
     id?: string;
     sku: string;
@@ -484,6 +780,7 @@ export interface ProductUpsertInput {
     costPricePaise: number;
     stockQty: number;
     lowStockThreshold: number;
+    isArchived?: boolean;
   }>;
 }
 
@@ -498,7 +795,20 @@ export interface InventoryAdjustmentInput {
   variantId: string;
   mode: "add" | "remove" | "set";
   quantity: number;
-  reason: "damage" | "loss" | "count_correction" | "supplier_return";
+  reason:
+    | "stock_received"
+    | "damage"
+    | "loss"
+    | "count_correction"
+    | "supplier_return"
+    | "allocation_change"
+    | "safety_buffer_change";
+  target?:
+    | "both"
+    | "physical_stock"
+    | "online_allocation"
+    | "safety_buffer"
+    | "low_stock_threshold";
   note: string;
 }
 
@@ -611,6 +921,9 @@ export interface StoreSettings {
   address: string;
   supportPhone: string;
   supportEmail: string;
+  returnWindowDays?: number;
+  allowPromotionCouponStacking?: boolean;
+  operatingHours?: string;
   hsnRates: Array<{ hsnCode: string; description: string; gstRateBps: number }>;
   shipping: {
     freeShippingThresholdPaise: number;
@@ -652,15 +965,30 @@ export interface ReportsSummary {
   toDate: string;
   grossRevenuePaise: number;
   netRevenuePaise: number;
+  discountsPaise?: number;
+  shippingRevenuePaise?: number;
+  gstCollectedPaise?: number;
+  capturedPaymentsPaise?: number;
+  pendingPaymentsPaise?: number;
+  codCollectedPaise?: number;
+  refundsTotalPaise?: number;
+  purchaseExpenditurePaise?: number | null;
   ordersCount: number;
   avgOrderValuePaise: number;
   estimatedProfitPaise: number | null; // null when redacted for Staff
+  costCompleteness?: {
+    costedItemsCount: number;
+    missingCostItemsCount: number;
+    isComplete: boolean;
+  };
   stockValuationRetailPaise: number;
   stockValuationCostPaise: number | null; // null when redacted for Staff
   salesByDay: Array<{ date: string; revenuePaise: number; orders: number }>;
   salesByCategory: Array<{ category: string; revenuePaise: number; units: number }>;
   salesByBrand: Array<{ brand: string; revenuePaise: number; units: number }>;
+  salesByChannel?: Array<{ channel: "online" | "pos"; revenuePaise: number; orders: number }>;
   salesByPaymentMethod: Array<{ method: string; revenuePaise: number; orders: number }>;
+  salesByOrderStatus?: Array<{ status: string; count: number; revenuePaise: number }>;
   gstSummaryByHsn: Array<{
     hsnCode: string;
     gstRatePercent: number;
@@ -679,6 +1007,12 @@ export interface ReportsSummary {
     stockTotal: number;
     retailValuePaise: number;
   }>;
+  inventoryMovementsSummary?: {
+    fastMoving: Array<{ variantId: string; sku: string; productName: string; unitsSold: number }>;
+    slowMoving: Array<{ variantId: string; sku: string; productName: string; stockTotal: number }>;
+    damagedUnitsCount: number;
+    supplierReceivedUnitsCount: number;
+  };
   profitabilityByItem: Array<{
     productId: string;
     name: string;
@@ -687,7 +1021,23 @@ export interface ReportsSummary {
     costPaise: number | null;
     profitPaise: number | null;
     marginPercent: number | null;
+    costMissing?: boolean;
   }>;
+  customerAnalytics?: {
+    newCustomers: number;
+    returningCustomers: number;
+    repeatPurchaseRatePercent: number;
+    totalNetSpendPaise: number;
+  };
+  marketingAnalytics?: {
+    couponRedemptionsCount: number;
+    couponAttributedSalesPaise: number;
+    discountExpenditurePaise: number;
+    topCoupons: Array<{ code: string; uses: number; discountPaise: number; salesPaise: number }>;
+    approvedReviewsCount: number;
+    averageRating: number | null;
+    ratingDistribution: Record<number, number>;
+  };
   settlementReconciliation: Array<{
     date: string;
     gatewayPaidPaise: number;

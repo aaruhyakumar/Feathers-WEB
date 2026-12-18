@@ -33,34 +33,42 @@ const BOARD_COLUMNS: ReadonlyArray<BoardColumnDef> = [
   {
     key: "new",
     title: "New Orders",
-    subtitle: "Placed / awaiting confirmation",
+    subtitle: "Placed / awaiting payment or confirmation",
     tone: "periwinkle",
     dotColor: "#1E3B7A",
-    match: (o) => o.status === "placed" && o.paymentStatus !== "failed",
+    match: (o) =>
+      (o.status === "placed" || o.status === "pending_payment") &&
+      o.paymentStatus !== "failed",
   },
   {
     key: "processing",
-    title: "Paid & Processing",
+    title: "Confirmed & Processing",
     subtitle: "Ready for picking & packing",
     tone: "apricot",
     dotColor: "#75420E",
-    match: (o) => o.status === "paid" || o.status === "invoiced",
+    match: (o) =>
+      o.status === "paid" ||
+      o.status === "confirmed" ||
+      o.status === "processing" ||
+      o.status === "invoiced",
   },
   {
     key: "packed",
-    title: "Ready to Ship",
-    subtitle: "Packed & awaiting courier",
+    title: "Packed & Ready",
+    subtitle: "Packed & awaiting courier dispatch",
     tone: "citrus",
     dotColor: "#161B19",
-    match: (o) => o.status === "packed",
+    match: (o) =>
+      o.status === "packed" || o.status === "ready_for_dispatch",
   },
   {
     key: "shipped",
-    title: "Shipped",
-    subtitle: "In transit to customer",
+    title: "In Transit",
+    subtitle: "Shipped & out for delivery",
     tone: "periwinkle",
     dotColor: "#1E3B7A",
-    match: (o) => o.status === "shipped",
+    match: (o) =>
+      o.status === "shipped" || o.status === "out_for_delivery",
   },
   {
     key: "delivered",
@@ -78,7 +86,9 @@ const BOARD_COLUMNS: ReadonlyArray<BoardColumnDef> = [
     dotColor: "#822222",
     match: (o) =>
       o.status === "cancelled" ||
+      o.status === "return_requested" ||
       o.status === "returned" ||
+      o.status === "payment_failed" ||
       o.paymentStatus === "failed",
   },
 ];
@@ -161,9 +171,11 @@ export function OrdersBoardView({
                       const firstItem = order.items[0];
                       const cardTone: PastelSurface =
                         order.paymentStatus === "failed" ||
+                        order.status === "payment_failed" ||
                         order.status === "cancelled"
                           ? "coral"
-                          : order.status === "returned"
+                          : order.status === "return_requested" ||
+                            order.status === "returned"
                           ? "lavender"
                           : col.tone;
 
@@ -198,7 +210,10 @@ export function OrdersBoardView({
                                   onSelect: () => onOpenFullOrder(order),
                                 },
                                 ...(canManageOrders &&
-                                order.status === "placed" &&
+                                (order.status === "placed" ||
+                                  order.status === "paid" ||
+                                  (order.status === "pending_payment" &&
+                                    order.paymentMethod === "cod")) &&
                                 onConfirmOrder
                                   ? [
                                       {
@@ -209,7 +224,8 @@ export function OrdersBoardView({
                                     ]
                                   : []),
                                 ...(canManageOrders &&
-                                order.status === "shipped" &&
+                                (order.status === "shipped" ||
+                                  order.status === "out_for_delivery") &&
                                 onMarkDelivered
                                   ? [
                                       {

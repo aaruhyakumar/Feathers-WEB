@@ -191,7 +191,13 @@ function FilterSection({
   );
 }
 
-export function CollectionClient({ slug }: { slug: string }) {
+export function CollectionClient({
+  slug,
+  initialPool,
+}: {
+  slug: string;
+  initialPool?: FilterableProduct[];
+}) {
   const category = slug.toLowerCase();
   const router = useRouter();
   const pathname = usePathname();
@@ -243,9 +249,11 @@ export function CollectionClient({ slug }: { slug: string }) {
     setFilterState(parsed);
   }, [category, searchParamsString]);
 
+  const effectivePool =
+    initialPool && initialPool.length > 0 ? initialPool : STATIC_POOL;
   const initialStatic = useMemo(
-    () => filterAndSortProducts(STATIC_POOL, filterState),
-    [filterState]
+    () => filterAndSortProducts(effectivePool, filterState),
+    [effectivePool, filterState]
   );
 
   const [products, setProducts] = useState<FilterableProduct[]>(
@@ -325,7 +333,7 @@ export function CollectionClient({ slug }: { slug: string }) {
     let active = true;
     setLoading(true);
     const apiParams = serializeCollectionFilterParams(filterState, true);
-    const fallback = filterAndSortProducts(STATIC_POOL, filterState);
+    const fallback = filterAndSortProducts(effectivePool, filterState);
 
     fetch(`/api/products?${apiParams.toString()}`)
       .then((r) => (r.ok ? r.json() : null))

@@ -699,6 +699,34 @@ export const mockOrdersProductsApi: Pick<
       return { ...prod };
     },
 
+    async restore(id) {
+      await delay(40);
+      const { store, actor } = getStoreAndRequire("canManageProducts");
+      const prod = store.products.find((p) => p.id === id);
+      if (!prod) throw new Error("Product not found.");
+      prod.status = "draft";
+      prod.updatedAt = new Date().toISOString();
+      void actor;
+      return { ...prod };
+    },
+
+    async setStatus(id, status) {
+      await delay(40);
+      const { store } = getStoreAndRequire("canManageProducts");
+      const prod = store.products.find((p) => p.id === id);
+      if (!prod) throw new Error("Product not found.");
+      prod.status = status;
+      prod.updatedAt = new Date().toISOString();
+      return { ...prod };
+    },
+
+    async remove(id) {
+      await delay(40);
+      const { store } = getStoreAndRequire("canManageProducts");
+      store.products = store.products.filter((p) => p.id !== id);
+      return { deleted: true as const };
+    },
+
     async bulkUpdate(input) {
       await delay(80);
       const store = getMockStore();

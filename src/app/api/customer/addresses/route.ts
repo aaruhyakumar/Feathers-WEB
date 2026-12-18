@@ -5,18 +5,31 @@ import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
 import { assertSameOrigin } from "@/lib/server/admin-gateway";
+import {
+  isValidIndianPhone,
+  isValidIndianPincode,
+} from "@/lib/server/shipping-service";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
 const AddressInputSchema = z.object({
   label: z.string().trim().min(1).max(32).default("Home"),
   fullName: z.string().trim().min(2, "Enter recipient name").max(80),
-  phone: z.string().trim().min(8, "Enter a valid phone number").max(20),
+  phone: z
+    .string()
+    .trim()
+    .refine(isValidIndianPhone, "Enter a valid 10-digit Indian phone number"),
   line1: z.string().trim().min(4, "Enter street/building address").max(160),
   line2: z.string().trim().max(160).optional().default(""),
   city: z.string().trim().min(2, "Enter city").max(60),
   state: z.string().trim().min(2, "Enter state").max(60),
-  pincode: z.string().trim().regex(/^\d{6}$/, "Enter a valid 6-digit PIN code"),
+  pincode: z
+    .string()
+    .trim()
+    .refine(isValidIndianPincode, "Enter a valid 6-digit Indian PIN code"),
   gstin: z.string().trim().max(20).optional().default(""),
   isDefault: z.boolean().optional().default(false),
+  isDefaultBilling: z.boolean().optional().default(false),
 });
 
 const AddressPatchSchema = AddressInputSchema.partial().extend({
@@ -26,7 +39,10 @@ const AddressPatchSchema = AddressInputSchema.partial().extend({
 export async function GET() {
   const user = await requireCustomerUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
   }
 
   await ensureDbReady();
@@ -38,10 +54,11 @@ export async function GET() {
     .where(eq(schema.customerAddresses.userId, user.id))
     .orderBy(
       desc(schema.customerAddresses.isDefault),
+      desc(schema.customerAddresses.isDefaultBilling),
       desc(schema.customerAddresses.createdAt)
     );
 
-  return NextResponse.json({ addresses });
+  return NextResponse.json({ addresses }, { headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: NextRequest) {
@@ -50,7 +67,10 @@ export async function POST(request: NextRequest) {
 
   const user = await requireCustomerUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -58,7 +78,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid address details." },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -71,12 +91,20 @@ export async function POST(request: NextRequest) {
     .where(eq(schema.customerAddresses.userId, user.id));
 
   const shouldBeDefault = parsed.data.isDefault || existing.length === 0;
+  const shouldBeDefaultBilling =
+    parsed.data.isDefaultBilling || existing.length === 0;
 
   const created = await db.transaction(async (tx) => {
     if (shouldBeDefault) {
       await tx
         .update(schema.customerAddresses)
         .set({ isDefault: false, updatedAt: new Date() })
+        .where(eq(schema.customerAddresses.userId, user.id));
+    }
+    if (shouldBeDefaultBilling) {
+      await tx
+        .update(schema.customerAddresses)
+        .set({ isDefaultBilling: false, updatedAt: new Date() })
         .where(eq(schema.customerAddresses.userId, user.id));
     }
 
@@ -92,15 +120,19 @@ export async function POST(request: NextRequest) {
         city: parsed.data.city,
         state: parsed.data.state,
         pincode: parsed.data.pincode,
-        gstin: parsed.data.gstin,
+        gstin: parsed.data.gstin.toUpperCase(),
         isDefault: shouldBeDefault,
+        isDefaultBilling: shouldBeDefaultBilling,
       })
       .returning();
 
     return row;
   });
 
-  return NextResponse.json({ address: created }, { status: 201 });
+  return NextResponse.json(
+    { address: created },
+    { status: 201, headers: NO_STORE_HEADERS }
+  );
 }
 
 export async function PATCH(request: NextRequest) {
@@ -109,7 +141,10 @@ export async function PATCH(request: NextRequest) {
 
   const user = await requireCustomerUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -117,7 +152,7 @@ export async function PATCH(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid address update." },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -136,7 +171,10 @@ export async function PATCH(request: NextRequest) {
     .limit(1);
 
   if (!owned) {
-    return NextResponse.json({ error: "Address not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Address not found." },
+      { status: 404, headers: NO_STORE_HEADERS }
+    );
   }
 
   const updated = await db.transaction(async (tx) => {
@@ -144,6 +182,12 @@ export async function PATCH(request: NextRequest) {
       await tx
         .update(schema.customerAddresses)
         .set({ isDefault: false, updatedAt: new Date() })
+        .where(eq(schema.customerAddresses.userId, user.id));
+    }
+    if (parsed.data.isDefaultBilling) {
+      await tx
+        .update(schema.customerAddresses)
+        .set({ isDefaultBilling: false, updatedAt: new Date() })
         .where(eq(schema.customerAddresses.userId, user.id));
     }
 
@@ -162,9 +206,14 @@ export async function PATCH(request: NextRequest) {
         ...(parsed.data.pincode !== undefined
           ? { pincode: parsed.data.pincode }
           : {}),
-        ...(parsed.data.gstin !== undefined ? { gstin: parsed.data.gstin } : {}),
+        ...(parsed.data.gstin !== undefined
+          ? { gstin: parsed.data.gstin.toUpperCase() }
+          : {}),
         ...(parsed.data.isDefault !== undefined
           ? { isDefault: parsed.data.isDefault }
+          : {}),
+        ...(parsed.data.isDefaultBilling !== undefined
+          ? { isDefaultBilling: parsed.data.isDefaultBilling }
           : {}),
         updatedAt: new Date(),
       })
@@ -179,7 +228,7 @@ export async function PATCH(request: NextRequest) {
     return row;
   });
 
-  return NextResponse.json({ address: updated });
+  return NextResponse.json({ address: updated }, { headers: NO_STORE_HEADERS });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -188,12 +237,18 @@ export async function DELETE(request: NextRequest) {
 
   const user = await requireCustomerUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
   }
 
   const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
   if (!id) {
-    return NextResponse.json({ error: "Address id is required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Address id is required." },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
   }
 
   await ensureDbReady();
@@ -210,8 +265,11 @@ export async function DELETE(request: NextRequest) {
     .returning({ id: schema.customerAddresses.id });
 
   if (deleted.length === 0) {
-    return NextResponse.json({ error: "Address not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Address not found." },
+      { status: 404, headers: NO_STORE_HEADERS }
+    );
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
 }

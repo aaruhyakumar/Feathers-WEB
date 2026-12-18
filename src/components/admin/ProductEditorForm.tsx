@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   ArrowUp,
   ImagePlus,
-  Info,
   Package,
   Plus,
   Trash2,
@@ -38,6 +37,7 @@ const VariantRowSchema = z.object({
   costPriceRs: z.coerce.number().nonnegative(),
   stockQty: z.coerce.number().int().nonnegative(),
   lowStockThreshold: z.coerce.number().int().nonnegative(),
+  isArchived: z.boolean().optional(),
 });
 
 const ProductFormSchema = z.object({
@@ -45,11 +45,14 @@ const ProductFormSchema = z.object({
   brand: z.string().trim().min(1, "Brand required"),
   series: z.string().trim().min(1, "Series required"),
   category: z.enum(["racquets", "shoes", "bags", "apparel", "grips", "accessories"]),
+  subcategory: z.string().trim().optional(),
   description: z.string().trim().min(5, "Description required"),
+  highlightsText: z.string().optional(),
   hsnCode: z.string().trim().min(4, "HSN required"),
   gstRatePercent: z.coerce.number(),
   status: z.enum(["published", "draft", "archived"]),
   slug: z.string().trim().optional(),
+  model3dUrl: z.string().trim().optional(),
   seoTitle: z.string().trim().optional(),
   seoDescription: z.string().trim().optional(),
   variants: z.array(VariantRowSchema).min(1, "Add at least one variant"),
@@ -112,6 +115,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     }))
   );
   const [newImageUrl, setNewImageUrl] = useState("");
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -123,15 +127,18 @@ export function ProductEditorForm({ product }: { product?: Product }) {
       brand: product?.brand ?? "Yonex",
       series: product?.series ?? "Astrox",
       category: product?.category ?? "racquets",
+      subcategory: product?.subcategory ?? "",
       description:
         product?.description ??
         "Precision engineered badminton equipment for tournament play.",
+      highlightsText: (product?.highlights ?? []).join("\n"),
       hsnCode: product?.hsnCode ?? "9506",
       gstRatePercent: product ? Math.round(product.gstRateBps / 100) : 12,
       status: product?.status ?? "draft",
       slug: product?.slug ?? "",
-      seoTitle: product?.name ?? "",
-      seoDescription: product?.description ?? "",
+      model3dUrl: product?.model3dUrl ?? "",
+      seoTitle: product?.seoTitle ?? "",
+      seoDescription: product?.seoDescription ?? "",
       variants:
         product && product.variants.length > 0
           ? product.variants.map((v) => ({
@@ -147,6 +154,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
               costPriceRs: Math.round(v.costPricePaise / 100),
               stockQty: v.stockQty,
               lowStockThreshold: v.lowStockThreshold,
+              isArchived: Boolean(v.isArchived),
             }))
           : [
               {
@@ -159,6 +167,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                 costPriceRs: 5800,
                 stockQty: 10,
                 lowStockThreshold: 4,
+                isArchived: false,
               },
             ],
     },
@@ -206,30 +215,44 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     setNewImageUrl("");
   };
 
-  const handleImageFiles = (files: FileList | null) => {
-    if (!files) return;
-    Array.from(files).forEach((file) => {
-      if (images.length >= 10) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = String(reader.result);
+  const handleImageFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingMedia(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (images.length >= 10) break;
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/admin/media", {
+          method: "POST",
+          credentials: "same-origin",
+          body: fd,
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || typeof json.url !== "string") {
+          pushToast({
+            tone: "error",
+            title: "Image upload failed",
+            description: json.error || `Could not upload ${file.name}.`,
+          });
+          continue;
+        }
         setImages((prev) =>
           prev.length >= 10
             ? prev
             : [
                 ...prev,
                 {
-                  url: dataUrl,
+                  url: json.url as string,
                   alt: `${form.getValues("name") || "Product"} ${file.name}`,
-                  sourceType: "local_preview",
-                  warning:
-                    "Local file preview only — backend image upload storage is unavailable and /api/admin/products rejects data: URLs. Replace with a hosted https:// or /... path before saving.",
+                  sourceType: "url",
                 },
               ]
         );
-      };
-      reader.readAsDataURL(file);
-    });
+      }
+    } finally {
+      setUploadingMedia(false);
+    }
   };
 
   const moveImage = (idx: number, dir: -1 | 1) => {
@@ -247,6 +270,10 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     setSaveError(null);
     setSaving(true);
     try {
+      const highlights = (values.highlightsText ?? "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
       await api.products.upsert({
         id: product?.id,
         name: values.name,
@@ -254,14 +281,18 @@ export function ProductEditorForm({ product }: { product?: Product }) {
         brand: values.brand,
         series: values.series,
         category: values.category,
+        subcategory: values.subcategory,
         description: values.description,
+        highlights,
         attributes,
         hsnCode: values.hsnCode,
         gstRateBps: Math.round(values.gstRatePercent * 100),
         status: values.status,
         images: images.map((i) => i.url),
+        model3dUrl: values.model3dUrl ? values.model3dUrl : null,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
+        expectedUpdatedAt: product?.updatedAt,
         variants: values.variants.map((v) => ({
           id: v.id,
           sku: v.sku,
@@ -277,6 +308,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
           costPricePaise: Math.round(v.costPriceRs * 100),
           stockQty: v.stockQty,
           lowStockThreshold: v.lowStockThreshold,
+          isArchived: Boolean(v.isArchived),
         })),
       });
       form.reset(values);
@@ -430,6 +462,15 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                   <option value={28}>28% GST</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Subcategory
+                </label>
+                <Input
+                  {...form.register("subcategory")}
+                  placeholder="Pro Frames / Court Shoes"
+                />
+              </div>
               <div className="md:col-span-3">
                 <label className="block text-xs font-semibold mb-1.5">
                   Description
@@ -444,6 +485,17 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                     {form.formState.errors.description.message}
                   </p>
                 )}
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-xs font-semibold mb-1.5">
+                  Product Highlights (one per line)
+                </label>
+                <textarea
+                  {...form.register("highlightsText")}
+                  rows={2}
+                  placeholder="Namd carbon shaft&#10;Isometric sweet spot"
+                  className="w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#D4ED91]"
+                />
               </div>
             </CardContent>
           </Card>
@@ -517,6 +569,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                     )}
                     <th className="py-2.5 px-3 font-semibold">Stock</th>
                     <th className="py-2.5 px-3 font-semibold">Threshold</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
                     <th className="py-2.5 px-3"></th>
                   </tr>
                 </thead>
@@ -569,8 +622,27 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                           {...form.register(`variants.${idx}.lowStockThreshold`)}
                         />
                       </td>
+                      <td className="p-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            form.setValue(
+                              `variants.${idx}.isArchived`,
+                              !Boolean(watched.variants?.[idx]?.isArchived),
+                              { shouldDirty: true }
+                            )
+                          }
+                          className={`px-2 py-1 rounded-md text-[11px] font-medium border ${
+                            watched.variants?.[idx]?.isArchived
+                              ? "border-[var(--admin-border)] bg-[var(--admin-card-subtle)] text-[var(--admin-secondary)]"
+                              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800"
+                          }`}
+                        >
+                          {watched.variants?.[idx]?.isArchived ? "Archived · Restore" : "Active · Archive"}
+                        </button>
+                      </td>
                       <td className="p-2">
-                        {fields.length > 1 && (
+                        {fields.length > 1 && !watched.variants?.[idx]?.id && (
                           <button
                             type="button"
                             aria-label={`Remove variant ${idx + 1}`}
@@ -588,7 +660,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
             </div>
           </Card>
 
-          {/* Media + Honest Upload Dependency Notice */}
+          {/* Media */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -597,13 +669,6 @@ export function ProductEditorForm({ product }: { product?: Product }) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="rounded-xl border border-[var(--admin-blue-border)] bg-[var(--admin-blue-bg)] px-3.5 py-2.5 text-xs text-[var(--admin-blue)] flex items-start gap-2">
-                <Info className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>
-                  Backend image upload storage is not connected; saved images require valid <code>/...</code> or <code>https://</code> URLs (<code>isSafeUrl</code>). Dropped local files render as temporary previews only.
-                </span>
-              </div>
-
               <div className="flex gap-2">
                 <Input
                   placeholder="Add hosted image URL (/hero/scene-1.jpg or https://...)"
@@ -624,22 +689,33 @@ export function ProductEditorForm({ product }: { product?: Product }) {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  handleImageFiles(e.dataTransfer.files);
+                  void handleImageFiles(e.dataTransfer.files);
                 }}
                 className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--admin-border)] bg-[var(--admin-card-subtle)] py-5 px-4 text-center cursor-pointer hover:border-[var(--admin-text)]/40 transition-colors"
               >
                 <UploadCloud className="w-5 h-5 text-[var(--admin-muted)] mb-1.5" strokeWidth={1.75} />
                 <span className="text-xs font-semibold text-[var(--admin-text)]">
-                  Preview local image file
+                  {uploadingMedia ? "Uploading media..." : "Upload product image (JPG, PNG, WebP, AVIF, max 5 MB)"}
                 </span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
                   multiple
+                  disabled={uploadingMedia}
                   className="hidden"
-                  onChange={(e) => handleImageFiles(e.target.files)}
+                  onChange={(e) => void handleImageFiles(e.target.files)}
                 />
               </label>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  3D Model Asset Path (Optional .glb)
+                </label>
+                <Input
+                  {...form.register("model3dUrl")}
+                  placeholder="/api/media/products/... or https://..."
+                />
+              </div>
 
               <div className="space-y-2.5">
                 {images.map((img, idx) => (

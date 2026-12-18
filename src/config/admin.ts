@@ -1,13 +1,20 @@
 export type AdminRole = "owner" | "manager" | "staff" | "viewer";
 
 export type OrderStatus =
+  | "pending_payment"
+  | "payment_failed"
   | "placed"
   | "paid"
+  | "confirmed"
+  | "processing"
   | "invoiced"
   | "packed"
+  | "ready_for_dispatch"
   | "shipped"
+  | "out_for_delivery"
   | "delivered"
   | "cancelled"
+  | "return_requested"
   | "returned";
 
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
@@ -62,20 +69,35 @@ export const ADMIN_STATUS_CONFIG: Record<
   { label: string; tone: StatusSemanticTone; icon: StatusIconKey }
 > = {
   // Order statuses
+  pending_payment: { label: "Pending Payment", tone: "amber", icon: "clock" },
+  payment_failed: { label: "Payment Failed", tone: "red", icon: "x" },
   placed: { label: "Placed", tone: "amber", icon: "clock" },
   paid: { label: "Paid", tone: "green", icon: "check" },
+  confirmed: { label: "Confirmed", tone: "green", icon: "check" },
+  processing: { label: "Processing", tone: "blue", icon: "package" },
   invoiced: { label: "Invoiced", tone: "blue", icon: "file" },
   packed: { label: "Packed", tone: "blue", icon: "package" },
+  ready_for_dispatch: { label: "Ready to Dispatch", tone: "blue", icon: "package" },
   shipped: { label: "Shipped", tone: "blue", icon: "truck" },
+  out_for_delivery: { label: "Out for Delivery", tone: "blue", icon: "truck" },
   delivered: { label: "Delivered", tone: "green", icon: "check" },
   cancelled: { label: "Cancelled", tone: "red", icon: "x" },
+  return_requested: { label: "Return Requested", tone: "amber", icon: "rotate" },
   returned: { label: "Returned", tone: "lavender", icon: "rotate" },
+  pending_refund: { label: "Refund Required", tone: "amber", icon: "alert" },
 
   // Payment / stock / generic statuses
   pending: { label: "Pending", tone: "amber", icon: "clock" },
   failed: { label: "Failed", tone: "red", icon: "x" },
   refunded: { label: "Refunded", tone: "lavender", icon: "rotate" },
   partially_refunded: { label: "Partial Refund", tone: "amber", icon: "rotate" },
+  pickup_scheduled: { label: "Pickup Scheduled", tone: "blue", icon: "truck" },
+  received: { label: "Received", tone: "blue", icon: "package" },
+  inspected: { label: "Inspected", tone: "lavender", icon: "check" },
+  completed: { label: "Completed", tone: "green", icon: "check" },
+  refunded_restocked: { label: "Refunded & Restocked", tone: "green", icon: "check" },
+  processing_refund: { label: "Processing Refund", tone: "amber", icon: "clock" },
+  reconciliation_required: { label: "Reconciliation Required", tone: "red", icon: "alert" },
   in_stock: { label: "In Stock", tone: "green", icon: "check" },
   low_stock: { label: "Low Stock", tone: "amber", icon: "alert" },
   out_of_stock: { label: "Out of Stock", tone: "red", icon: "x" },
@@ -84,21 +106,31 @@ export const ADMIN_STATUS_CONFIG: Record<
   archived: { label: "Archived", tone: "grey", icon: "x" },
   requested: { label: "Requested", tone: "amber", icon: "clock" },
   approved: { label: "Approved", tone: "blue", icon: "check" },
+  ordered: { label: "Ordered", tone: "amber", icon: "truck" },
+  partial_received: { label: "Partially Received", tone: "amber", icon: "package" },
+  open: { label: "Open", tone: "green", icon: "check" },
+  closed: { label: "Closed", tone: "grey", icon: "x" },
   rejected: { label: "Rejected", tone: "red", icon: "x" },
   hidden: { label: "Hidden", tone: "grey", icon: "alert" },
-  received: { label: "Received", tone: "blue", icon: "package" },
   healthy: { label: "Synced", tone: "green", icon: "check" },
   sync_error: { label: "Sync Error", tone: "red", icon: "alert" },
 };
 
 export const ORDER_STATUS_FLOW: Record<OrderStatus, readonly OrderStatus[]> = {
-  placed: ["paid", "cancelled"],
-  paid: ["invoiced", "packed", "cancelled"],
-  invoiced: ["packed", "cancelled"],
-  packed: ["shipped", "cancelled"],
-  shipped: ["delivered", "returned"],
-  delivered: ["returned"],
+  pending_payment: ["cancelled", "payment_failed"],
+  payment_failed: [],
+  placed: ["confirmed", "processing", "invoiced", "packed", "cancelled"],
+  paid: ["confirmed", "processing", "invoiced", "packed", "cancelled"],
+  confirmed: ["processing", "invoiced", "packed", "cancelled"],
+  processing: ["invoiced", "packed", "ready_for_dispatch", "cancelled"],
+  invoiced: ["packed", "ready_for_dispatch", "cancelled"],
+  packed: ["ready_for_dispatch", "shipped", "cancelled"],
+  ready_for_dispatch: ["shipped", "cancelled"],
+  shipped: ["out_for_delivery", "delivered", "return_requested"],
+  out_for_delivery: ["delivered", "return_requested"],
+  delivered: ["return_requested"],
   cancelled: [],
+  return_requested: ["returned"],
   returned: [],
 };
 

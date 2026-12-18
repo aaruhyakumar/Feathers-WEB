@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import { recordAuditLog } from "@/lib/audit";
 import { hashPassword } from "@/lib/password";
 import {
   mergeCustomerWishlistSlugs,
@@ -13,6 +14,12 @@ import {
   checkLoginIpRateLimit,
   getClientIp,
 } from "@/lib/server/admin-gateway";
+import { issueCustomerEmailVerification } from "@/lib/server/auth-service";
+import {
+  clearGuestCartCookie,
+  mergeGuestCartIntoCustomer,
+  resolveCartIdentity,
+} from "@/lib/server/cart-service";
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, "Enter your full name").max(80),
@@ -36,7 +43,7 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  if (!checkLoginIpRateLimit(ip)) {
+  if (!(await checkLoginIpRateLimit(ip, "customer-register"))) {
     return NextResponse.json(
       { error: "Too many signup attempts. Please wait a minute and retry." },
       { status: 429 }
@@ -78,16 +85,17 @@ export async function POST(request: NextRequest) {
       passwordHash: hashPassword(parsed.data.password),
       role: "customer",
       isActive: true,
+      emailVerifiedAt: null,
     })
     .returning({
       id: schema.users.id,
       name: schema.users.name,
       email: schema.users.email,
       phone: schema.users.phone,
+      emailVerifiedAt: schema.users.emailVerifiedAt,
       createdAt: schema.users.createdAt,
     });
 
-  // Create default notification preferences
   await db
     .insert(schema.customerNotificationPreferences)
     .values({
@@ -99,10 +107,32 @@ export async function POST(request: NextRequest) {
     })
     .onConflictDoNothing();
 
+  await issueCustomerEmailVerification({
+    userId: created.id,
+    email: created.email,
+    baseUrl: request.nextUrl.origin,
+  });
+
   const mergedWishlistSlugs = await mergeCustomerWishlistSlugs(
     created.id,
     parsed.data.guestWishlistSlugs ?? []
   );
+
+  const cartIdentity = resolveCartIdentity(request, created.id);
+  if (cartIdentity.guestTokenHash) {
+    await mergeGuestCartIntoCustomer({
+      userId: created.id,
+      guestTokenHash: cartIdentity.guestTokenHash,
+    });
+  }
+
+  await recordAuditLog({
+    actor: { id: created.id, email: created.email, role: "customer" },
+    action: "customer.register",
+    entityType: "user",
+    entityId: created.id,
+    afterData: { ip },
+  });
 
   const response = NextResponse.json(
     {
@@ -112,13 +142,18 @@ export async function POST(request: NextRequest) {
         email: created.email,
         phone: created.phone,
         role: "customer",
+        emailVerifiedAt: null,
         createdAt: created.createdAt.toISOString(),
       },
       wishlistSlugs: mergedWishlistSlugs,
+      verificationEmailQueued: true,
     },
     { status: 201 }
   );
 
   await setCustomerSessionCookie(response, request, created);
+  if (cartIdentity.guestTokenHash) {
+    clearGuestCartCookie(response, request);
+  }
   return response;
 }

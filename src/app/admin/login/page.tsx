@@ -16,6 +16,7 @@ function AdminLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/admin";
+  const initialResetToken = searchParams.get("resetToken") || "";
   const api = useMemo(() => getAdminApiClient(), []);
   const { refetchSession } = useAdminAuth();
 
@@ -25,6 +26,12 @@ function AdminLoginContent() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [resetToken, setResetToken] = useState(initialResetToken);
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
 
   const {
     register,
@@ -163,8 +170,93 @@ function AdminLoginContent() {
               </div>
             )}
 
-            {!forgotOpen ? (
+            {resetToken ? (
+              <form
+                className="space-y-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setServerError(null);
+                  setResetSuccessMsg(null);
+                  if (resetNewPassword !== resetConfirmPassword) {
+                    setServerError("Passwords do not match.");
+                    return;
+                  }
+                  setResetBusy(true);
+                  try {
+                    const res = await fetch("/api/auth/reset-password", {
+                      method: "POST",
+                      credentials: "same-origin",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        token: resetToken,
+                        newPassword: resetNewPassword,
+                      }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setServerError(json.error || "Password reset failed.");
+                      return;
+                    }
+                    setResetNewPassword("");
+                    setResetConfirmPassword("");
+                    setResetSuccessMsg(
+                      json.message || "Password updated. Sign in below."
+                    );
+                    setResetToken("");
+                  } catch {
+                    setServerError("Network error while resetting password.");
+                  } finally {
+                    setResetBusy(false);
+                  }
+                }}
+              >
+                <p className="text-xs text-[var(--admin-secondary)]">
+                  Choose a new password (minimum 8 characters) for your admin account.
+                </p>
+                <Input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="New password (8+ chars)"
+                  value={resetNewPassword}
+                  onChange={(e) => setResetNewPassword(e.target.value)}
+                />
+                <Input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="Confirm new password"
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="submit"
+                    variant="accent"
+                    disabled={resetBusy}
+                    className="flex-1"
+                  >
+                    {resetBusy ? "Updating..." : "Update Password"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setResetToken("");
+                      setServerError(null);
+                    }}
+                  >
+                    Back
+                  </Button>
+                </div>
+              </form>
+            ) : !forgotOpen ? (
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                {resetSuccessMsg && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 px-4 py-3 text-xs font-medium">
+                    {resetSuccessMsg}
+                  </div>
+                )}
                 <div>
                   <label
                     htmlFor="login-email"
@@ -282,12 +374,24 @@ function AdminLoginContent() {
                     type="button"
                     variant="accent"
                     className="flex-1"
+                    disabled={forgotBusy || !forgotEmail.trim()}
                     onClick={async () => {
-                      const res = await api.auth.forgotPassword(forgotEmail);
-                      setForgotMsg(res.message);
+                      setServerError(null);
+                      setForgotMsg(null);
+                      setForgotBusy(true);
+                      try {
+                        const res = await api.auth.forgotPassword(forgotEmail.trim());
+                        setForgotMsg(res.message);
+                      } catch (err) {
+                        setServerError(
+                          err instanceof Error ? err.message : "Reset request failed."
+                        );
+                      } finally {
+                        setForgotBusy(false);
+                      }
                     }}
                   >
-                    Request Reset
+                    {forgotBusy ? "Sending..." : "Request Reset"}
                   </Button>
                   <Button
                     type="button"

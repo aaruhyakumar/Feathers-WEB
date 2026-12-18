@@ -121,7 +121,9 @@ export function normalizeCategorySlug(input: string): ProductCategory | null {
   if (key === "shoes" || key === "footwear") return "shoes";
   if (key === "bags") return "bags";
   if (key === "apparel") return "apparel";
-  if (key === "accessories" || key === "essentials") return "accessories";
+  if (key === "accessories" || key === "essentials" || key === "grips" || key === "grip") {
+    return "accessories";
+  }
   return null;
 }
 

@@ -615,13 +615,13 @@ export default function AdminInvoicesPage() {
               <div className="flex justify-between items-start gap-4">
                 <div>
                   <div className="font-bold text-sm text-[var(--admin-text)]">
-                    FEATHERS BADMINTON
+                    {viewInvoice.sellerName || "Feathers Badminton Pvt. Ltd."}
                   </div>
                   <div className="text-[var(--admin-secondary)] mt-0.5">
-                    100 Feet Road, Indiranagar, Bengaluru 560038
+                    {viewInvoice.sellerAddress || "100ft Road, Indiranagar, Bengaluru 560038"}
                   </div>
                   <div className="font-mono mt-1 text-[var(--admin-text)]">
-                    GSTIN: 29AAACF4412M1Z9
+                    GSTIN: {viewInvoice.sellerGstin || "29AAACF1234K1Z9"}
                   </div>
                 </div>
                 <div className="text-right shrink-0">

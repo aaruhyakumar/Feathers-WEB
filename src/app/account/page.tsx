@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Bell,
   Check,
@@ -65,6 +65,7 @@ interface CustomerAddress {
   pincode: string;
   gstin: string;
   isDefault: boolean;
+  isDefaultBilling?: boolean;
 }
 
 interface NotificationPrefs {
@@ -95,18 +96,24 @@ interface OrderNotificationLog {
 }
 
 function AccountDashboardContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const {
     wishlistSlugs,
     addToBag,
+    refreshCart,
     customerUser,
     customerAuthLoaded,
     setCustomerSession,
   } = useMotionContext();
 
-  const [activeTab, setActiveTab] = useState<HubTab>("hub");
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [activeTab, setActiveTab] = useState<HubTab>(() =>
+    searchParams.get("order")?.trim() && searchParams.get("contact")?.trim()
+      ? "tracking"
+      : "hub"
+  );
+  const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">(
+    "login"
+  );
 
   // Auth form
   const [authName, setAuthName] = useState("");
@@ -114,7 +121,17 @@ function AccountDashboardContent() {
   const [authPhone, setAuthPhone] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+
+  // Password reset / verification token state from query string
+  const [resetToken, setResetToken] = useState(
+    searchParams.get("resetToken")?.trim() || ""
+  );
+  const [resetPasswordInput, setResetPasswordInput] = useState("");
+  const [resetConfirmInput, setResetConfirmInput] = useState("");
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   // Guest / manual order lookup
   const [lookupOrderNumber, setLookupOrderNumber] = useState(
@@ -192,11 +209,15 @@ function AccountDashboardContent() {
   const [addrPincode, setAddrPincode] = useState("");
   const [addrGstin, setAddrGstin] = useState("");
   const [addrIsDefault, setAddrIsDefault] = useState(false);
+  const [addrIsDefaultBilling, setAddrIsDefaultBilling] = useState(false);
   const [addrError, setAddrError] = useState<string | null>(null);
   const [addrBusy, setAddrBusy] = useState(false);
 
   const [returnReason, setReturnReason] = useState("");
   const [returnFeedback, setReturnFeedback] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
+  const [reorderFeedback, setReorderFeedback] = useState<Record<string, string>>({});
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -260,22 +281,58 @@ function AccountDashboardContent() {
 
   useEffect(() => {
     if (!customerUser) return;
-    setProfileName(customerUser.name);
-    setProfilePhone(customerUser.phone ?? "");
-    loadHubData().catch(() => {});
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setProfileName(customerUser.name);
+      setProfilePhone(customerUser.phone ?? "");
+      loadHubData().catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
   }, [customerUser, loadHubData]);
+
+  useEffect(() => {
+    const qVerifyToken = searchParams.get("verifyToken")?.trim();
+    if (!qVerifyToken) return;
+    fetch("/api/customer/auth/verify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: qVerifyToken }),
+    })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setVerifyFeedback(json.error || "Email verification failed.");
+          return;
+        }
+        setVerifyFeedback(json.message || "Email verified cleanly.");
+        if (customerUser) {
+          setCustomerSession({
+            ...customerUser,
+            emailVerifiedAt: new Date().toISOString(),
+          });
+        }
+      })
+      .catch(() => {
+        setVerifyFeedback("Network error while verifying email.");
+      });
+    // Only run once when verifyToken param arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   useEffect(() => {
     const qOrder = searchParams.get("order")?.trim();
     const qContact = searchParams.get("contact")?.trim();
     if (!qOrder || !qContact) return;
-    setActiveTab("tracking");
     fetch(
       `/api/orders/track?orderNumber=${encodeURIComponent(
         qOrder
       )}&contact=${encodeURIComponent(qContact)}`
     )
       .then(async (res) => {
+        setActiveTab("tracking");
         const json = await res.json();
         if (!res.ok) {
           setTrackError(json.error || "Order not found.");
@@ -291,9 +348,18 @@ function AccountDashboardContent() {
   const activeOrders = useMemo(
     () =>
       orders.filter((o) =>
-        ["pending_payment", "paid", "invoiced", "packed", "shipped"].includes(
-          o.status
-        )
+        [
+          "pending_payment",
+          "placed",
+          "paid",
+          "confirmed",
+          "processing",
+          "invoiced",
+          "packed",
+          "ready_for_dispatch",
+          "shipped",
+          "out_for_delivery",
+        ].includes(o.status)
       ),
     [orders]
   );
@@ -492,8 +558,27 @@ function AccountDashboardContent() {
   const handleCustomerAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthSuccess(null);
     setAuthBusy(true);
     try {
+      if (authMode === "forgot") {
+        const res = await fetch("/api/customer/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: authEmail.trim() }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAuthError(json.error || "Could not process reset request.");
+          return;
+        }
+        setAuthSuccess(
+          json.message ||
+            "If an account with this email exists, password reset instructions have been issued."
+        );
+        return;
+      }
+
       const endpoint =
         authMode === "login"
           ? "/api/customer/auth/login"
@@ -520,21 +605,6 @@ function AccountDashboardContent() {
       });
       const json = await res.json();
       if (!res.ok) {
-        if (authMode === "login" && res.status === 401) {
-          const adminRes = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: authEmail.trim(),
-              password: authPassword,
-            }),
-          });
-          if (adminRes.ok) {
-            setAuthPassword("");
-            router.push("/admin");
-            return;
-          }
-        }
         setAuthError(json.error || "Authentication failed.");
         return;
       }
@@ -548,6 +618,65 @@ function AccountDashboardContent() {
       setAuthError("Network error while signing in.");
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccess(null);
+    if (resetPasswordInput !== resetConfirmInput) {
+      setAuthError("New password and confirmation do not match.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await fetch("/api/customer/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: resetToken,
+          newPassword: resetPasswordInput,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(json.error || "Password reset failed.");
+        return;
+      }
+      setResetToken("");
+      setResetPasswordInput("");
+      setResetConfirmInput("");
+      setAuthMode("login");
+      setAuthSuccess(json.message || "Password updated. Sign in below.");
+    } catch {
+      setAuthError("Network error while resetting password.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setVerifyFeedback(null);
+    setVerifyBusy(true);
+    try {
+      const res = await fetch("/api/customer/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resend" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setVerifyFeedback(json.error || "Could not resend verification.");
+        return;
+      }
+      setVerifyFeedback(
+        json.alreadyVerified
+          ? "Your email is already verified."
+          : json.message || "Verification email issued."
+      );
+    } finally {
+      setVerifyBusy(false);
     }
   };
 
@@ -628,6 +757,7 @@ function AccountDashboardContent() {
     setAddrPincode("");
     setAddrGstin("");
     setAddrIsDefault(false);
+    setAddrIsDefaultBilling(false);
     setAddrError(null);
   };
 
@@ -643,6 +773,7 @@ function AccountDashboardContent() {
     setAddrPincode(addr.pincode);
     setAddrGstin(addr.gstin);
     setAddrIsDefault(addr.isDefault);
+    setAddrIsDefaultBilling(Boolean(addr.isDefaultBilling));
     setAddrError(null);
     setShowAddressForm(true);
   };
@@ -668,6 +799,7 @@ function AccountDashboardContent() {
           pincode: addrPincode.trim(),
           gstin: addrGstin.trim().toUpperCase(),
           isDefault: addrIsDefault,
+          isDefaultBilling: addrIsDefaultBilling,
         }),
       });
       const json = await res.json();
@@ -683,11 +815,16 @@ function AccountDashboardContent() {
     }
   };
 
-  const handleSetDefaultAddress = async (id: string) => {
+  const handleSetDefaultAddress = async (
+    id: string,
+    kind: "shipping" | "billing" = "shipping"
+  ) => {
     const res = await fetch("/api/customer/addresses", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, isDefault: true }),
+      body: JSON.stringify(
+        kind === "billing" ? { id, isDefaultBilling: true } : { id, isDefault: true }
+      ),
     });
     if (res.ok) await loadHubData();
   };
@@ -752,6 +889,96 @@ function AccountDashboardContent() {
     if (customerUser) {
       await loadHubData();
     }
+  };
+
+  const handleCancelOrderSubmit = async (
+    e: React.FormEvent,
+    ord: CustomerOrderDetail
+  ) => {
+    e.preventDefault();
+    setCancelFeedback(null);
+    if (cancelReason.trim().length < 4) {
+      setCancelFeedback("Please enter a short reason (at least 4 characters).");
+      return;
+    }
+
+    const endpoint = customerUser
+      ? `/api/customer/orders/${encodeURIComponent(ord.id)}/cancel`
+      : "/api/orders/cancel";
+    const contactValue =
+      customerUser?.email || trackedOrder?.customerEmail || lookupContact.trim();
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        customerUser
+          ? { reason: cancelReason.trim() }
+          : {
+              orderNumber: ord.orderNumber,
+              contact: contactValue,
+              reason: cancelReason.trim(),
+            }
+      ),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setCancelFeedback(json.error || "Unable to cancel order.");
+      return;
+    }
+    setCancelReason("");
+    setCancelFeedback(
+      json.mode === "requested"
+        ? "Cancellation request recorded for review."
+        : "Order cancelled and stock released."
+    );
+    if (customerUser) {
+      await loadHubData();
+      const refreshSingle = await fetch(
+        `/api/customer/orders/${encodeURIComponent(ord.id)}`
+      );
+      if (refreshSingle.ok) {
+        const sJson = await refreshSingle.json().catch(() => null);
+        if (sJson?.order) setTrackedOrder(sJson.order);
+      }
+    } else if (contactValue) {
+      const refreshTrack = await fetch(
+        `/api/orders/track?orderNumber=${encodeURIComponent(
+          ord.orderNumber
+        )}&contact=${encodeURIComponent(contactValue)}`
+      );
+      if (refreshTrack.ok) {
+        const tJson = await refreshTrack.json().catch(() => null);
+        if (tJson?.order) setTrackedOrder(tJson.order);
+      }
+    }
+  };
+
+  const handleOrderReorder = async (ord: CustomerOrderDetail) => {
+    const res = await fetch(
+      `/api/customer/orders/${encodeURIComponent(ord.id)}/reorder`,
+      { method: "POST" }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setReorderFeedback((prev) => ({
+        ...prev,
+        [ord.id]: json.error || "Could not reorder items.",
+      }));
+      return;
+    }
+    await refreshCart();
+    const skipped = Array.isArray(json.skippedItems) ? json.skippedItems.length : 0;
+    const priceChanged = Array.isArray(json.priceChanges) ? json.priceChanges.length : 0;
+    setReorderFeedback((prev) => ({
+      ...prev,
+      [ord.id]:
+        json.addedCount > 0
+          ? `Added ${json.addedCount} item(s) to bag at live prices${
+              priceChanged > 0 ? ` (${priceChanged} updated price)` : ""
+            }${skipped > 0 ? ` (${skipped} unavailable)` : ""}.`
+          : "No items from this order are currently in stock.",
+    }));
   };
 
   const handleToggleNotifPref = async (key: keyof NotificationPrefs) => {
@@ -826,6 +1053,7 @@ function AccountDashboardContent() {
                 onClick={() => {
                   setAuthMode("login");
                   setAuthError(null);
+                  setAuthSuccess(null);
                 }}
                 className={`px-5 py-2 rounded-full type-label transition-colors ${
                   authMode === "login"
@@ -840,6 +1068,7 @@ function AccountDashboardContent() {
                 onClick={() => {
                   setAuthMode("register");
                   setAuthError(null);
+                  setAuthSuccess(null);
                 }}
                 className={`px-5 py-2 rounded-full type-label transition-colors ${
                   authMode === "register"
@@ -848,6 +1077,21 @@ function AccountDashboardContent() {
                 }`}
               >
                 Create Account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("forgot");
+                  setAuthError(null);
+                  setAuthSuccess(null);
+                }}
+                className={`px-4 py-2 rounded-full type-label transition-colors ${
+                  authMode === "forgot"
+                    ? "bg-black text-white"
+                    : "border border-black/20 text-black hover:border-black"
+                }`}
+              >
+                Reset
               </button>
             </div>
 
@@ -859,12 +1103,80 @@ function AccountDashboardContent() {
               </div>
             )}
 
+            {verifyFeedback && (
+              <div className="rounded-xl border border-black/20 bg-black/[0.03] px-4 py-3 text-xs font-mono text-black">
+                {verifyFeedback}
+              </div>
+            )}
+
+            {authSuccess && (
+              <div className="rounded-xl border border-black/20 bg-black/[0.03] px-4 py-3 text-xs font-mono text-black">
+                {authSuccess}
+              </div>
+            )}
+
             {authError && (
               <div className="rounded-xl border border-black bg-black text-white px-4 py-3 text-xs font-mono">
                 {authError}
               </div>
             )}
 
+            {resetToken ? (
+              <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="cust-reset-pw"
+                    className="type-label block mb-1.5 text-black/70"
+                  >
+                    New Password (Min 8 characters)
+                  </label>
+                  <input
+                    id="cust-reset-pw"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={resetPasswordInput}
+                    onChange={(e) => setResetPasswordInput(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="cust-reset-confirm"
+                    className="type-label block mb-1.5 text-black/70"
+                  >
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="cust-reset-confirm"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={resetConfirmInput}
+                    onChange={(e) => setResetConfirmInput(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="flex-1 btn-solid-black py-3.5 type-label"
+                  >
+                    {authBusy ? "Updating..." : "Set New Password"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResetToken("")}
+                    className="px-5 py-3.5 rounded-full border border-black/30 type-label hover:border-black"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleCustomerAuthSubmit} className="space-y-4">
               {authMode === "register" && (
                 <div>
@@ -921,24 +1233,26 @@ function AccountDashboardContent() {
                 </div>
               )}
 
-              <div>
-                <label
-                  htmlFor="cust-password"
-                  className="type-label block mb-1.5 text-black/70"
-                >
-                  Password {authMode === "register" ? "(Min 8 characters)" : ""}
-                </label>
-                <input
-                  id="cust-password"
-                  type="password"
-                  required
-                  minLength={authMode === "register" ? 8 : 1}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
-                />
-              </div>
+              {authMode !== "forgot" && (
+                <div>
+                  <label
+                    htmlFor="cust-password"
+                    className="type-label block mb-1.5 text-black/70"
+                  >
+                    Password {authMode === "register" ? "(Min 8 characters)" : ""}
+                  </label>
+                  <input
+                    id="cust-password"
+                    type="password"
+                    required
+                    minLength={authMode === "register" ? 8 : 1}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full border border-black/30 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-black"
+                  />
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -949,9 +1263,12 @@ function AccountDashboardContent() {
                   ? "Please wait..."
                   : authMode === "login"
                   ? "Sign In to Gear Hub"
-                  : "Create Gear Hub Account"}
+                  : authMode === "register"
+                  ? "Create Gear Hub Account"
+                  : "Send Reset Instructions"}
               </button>
             </form>
+            )}
 
             <div className="pt-4 border-t border-black/10 flex items-center justify-between text-xs font-mono text-black/65">
               <span>Store Admin &amp; Operations</span>
@@ -1014,6 +1331,10 @@ function AccountDashboardContent() {
                 returnReason={returnReason}
                 onChangeReturnReason={setReturnReason}
                 returnFeedback={returnFeedback}
+                onSubmitCancel={handleCancelOrderSubmit}
+                cancelReason={cancelReason}
+                onChangeCancelReason={setCancelReason}
+                cancelFeedback={cancelFeedback}
               />
             )}
           </div>
@@ -1623,15 +1944,24 @@ function AccountDashboardContent() {
                             >
                               Track →
                             </button>
-                            <a
-                              href={`/api/customer/orders/${encodeURIComponent(
-                                ord.id
-                              )}/invoice`}
-                              className="type-label inline-flex items-center gap-1 link-underline"
+                            {(ord.invoiceAvailable ?? true) && (
+                              <a
+                                href={`/api/customer/orders/${encodeURIComponent(
+                                  ord.id
+                                )}/invoice`}
+                                className="type-label inline-flex items-center gap-1 link-underline"
+                              >
+                                <Download size={12} />
+                                <span>Invoice</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOrderReorder(ord)}
+                              className="type-label link-underline"
                             >
-                              <Download size={12} />
-                              <span>Invoice</span>
-                            </a>
+                              Reorder
+                            </button>
                             <button
                               type="button"
                               onClick={() => setActiveTab("support")}
@@ -1640,6 +1970,11 @@ function AccountDashboardContent() {
                               Report Issue
                             </button>
                           </div>
+                          {reorderFeedback[ord.id] && (
+                            <p className="text-[11px] font-mono text-black/70">
+                              {reorderFeedback[ord.id]}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1692,6 +2027,10 @@ function AccountDashboardContent() {
                     returnReason={returnReason}
                     onChangeReturnReason={setReturnReason}
                     returnFeedback={returnFeedback}
+                    onSubmitCancel={handleCancelOrderSubmit}
+                    cancelReason={cancelReason}
+                    onChangeCancelReason={setCancelReason}
+                    cancelFeedback={cancelFeedback}
                   />
                 )}
 
@@ -1878,14 +2217,26 @@ function AccountDashboardContent() {
                           className="border border-black/30 rounded-full px-4 py-2 font-mono"
                         />
                       </div>
-                      <label className="inline-flex items-center gap-2 text-xs font-mono">
-                        <input
-                          type="checkbox"
-                          checked={addrIsDefault}
-                          onChange={(e) => setAddrIsDefault(e.target.checked)}
-                        />
-                        <span>Set as default address</span>
-                      </label>
+                      <div className="flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-2 text-xs font-mono">
+                          <input
+                            type="checkbox"
+                            checked={addrIsDefault}
+                            onChange={(e) => setAddrIsDefault(e.target.checked)}
+                          />
+                          <span>Default shipping address</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 text-xs font-mono">
+                          <input
+                            type="checkbox"
+                            checked={addrIsDefaultBilling}
+                            onChange={(e) =>
+                              setAddrIsDefaultBilling(e.target.checked)
+                            }
+                          />
+                          <span>Default billing address</span>
+                        </label>
+                      </div>
                       <div className="flex gap-2">
                         <button
                           type="submit"
@@ -1920,13 +2271,20 @@ function AccountDashboardContent() {
                               : "border-black/20"
                           }`}
                         >
-                          <div className="flex justify-between items-center">
+                          <div className="flex justify-between items-center gap-2">
                             <span className="type-label">{addr.label}</span>
-                            {addr.isDefault && (
-                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-black text-white">
-                                Default
-                              </span>
-                            )}
+                            <div className="flex gap-1.5">
+                              {addr.isDefault && (
+                                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-black text-white">
+                                  Default Shipping
+                                </span>
+                              )}
+                              {addr.isDefaultBilling && (
+                                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border border-black text-black">
+                                  Default Billing
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="text-sm font-semibold">
                             {addr.fullName}
@@ -1939,10 +2297,23 @@ function AccountDashboardContent() {
                             {!addr.isDefault && (
                               <button
                                 type="button"
-                                onClick={() => handleSetDefaultAddress(addr.id)}
+                                onClick={() =>
+                                  handleSetDefaultAddress(addr.id, "shipping")
+                                }
                                 className="text-[10px] font-mono uppercase px-3 py-1 rounded-full border border-black hover:bg-black hover:text-white"
                               >
-                                Set Default
+                                Set Shipping Default
+                              </button>
+                            )}
+                            {!addr.isDefaultBilling && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSetDefaultAddress(addr.id, "billing")
+                                }
+                                className="text-[10px] font-mono uppercase px-3 py-1 rounded-full border border-black/40 hover:border-black"
+                              >
+                                Set Billing Default
                               </button>
                             )}
                             <button
@@ -2051,9 +2422,31 @@ function AccountDashboardContent() {
 
                 {/* Password & Logout */}
                 <div className="border border-black rounded-[28px] p-6 sm:p-8 space-y-5 bg-white">
-                  <h3 className="font-semibold text-lg">
-                    Password &amp; Security
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-semibold text-lg">
+                      Password &amp; Security
+                    </h3>
+                    <div className="flex items-center gap-2 text-xs font-mono">
+                      <span className="px-3 py-1 rounded-full border border-black/20">
+                        {customerUser.emailVerifiedAt
+                          ? "Email Verified"
+                          : "Email Unverified"}
+                      </span>
+                      {!customerUser.emailVerifiedAt && (
+                        <button
+                          type="button"
+                          disabled={verifyBusy}
+                          onClick={handleResendVerification}
+                          className="underline underline-offset-4 hover:opacity-70"
+                        >
+                          {verifyBusy ? "Sending..." : "Resend Verification"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {verifyFeedback && (
+                    <p className="text-xs font-mono">{verifyFeedback}</p>
+                  )}
                   <form
                     onSubmit={handleChangePassword}
                     className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm"

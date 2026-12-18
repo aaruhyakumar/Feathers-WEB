@@ -22,6 +22,7 @@ import {
   formatIstDateString,
   getStartOfIstDayMs,
 } from "@/lib/domain/dashboard-metrics";
+import { computeAvailableOnline } from "@/lib/server/inventory-math";
 
 const BILLING_MODE_LABELS: Record<
   (typeof schema.billingModeEnum.enumValues)[number],
@@ -46,31 +47,29 @@ const NON_REVENUE_ORDER_STATUSES = new Set<DbOrderStatus>([
   "cancelled",
   "payment_failed",
   "return_requested",
+  "returned",
 ]);
 
 const TO_SHIP_DB_STATUSES = new Set<DbOrderStatus>([
+  "placed",
   "paid",
+  "confirmed",
+  "processing",
   "invoiced",
   "packed",
+  "ready_for_dispatch",
 ]);
 
 const SHIPMENT_DB_STATUSES = new Set<DbOrderStatus>([
   "packed",
+  "ready_for_dispatch",
   "shipped",
+  "out_for_delivery",
   "delivered",
 ]);
 
 export function mapDbOrderStatusToAdmin(status: DbOrderStatus): OrderStatus {
-  switch (status) {
-    case "pending_payment":
-      return "placed";
-    case "return_requested":
-      return "returned";
-    case "payment_failed":
-      return "cancelled";
-    default:
-      return status;
-  }
+  return status;
 }
 
 export function isRecognizedOrder(
@@ -84,7 +83,10 @@ export function isRecognizedRevenueOrder(
   status: DbOrderStatus,
   paymentStatus: DbPaymentStatus
 ): boolean {
-  return paymentStatus === "paid" && !NON_REVENUE_ORDER_STATUSES.has(status);
+  return (
+    (paymentStatus === "paid" || paymentStatus === "partially_refunded") &&
+    !NON_REVENUE_ORDER_STATUSES.has(status)
+  );
 }
 
 function mapDbTournament(
@@ -219,7 +221,9 @@ export async function getDatabaseShellStatus(): Promise<ShellStatusResponse> {
   }
 
   const outOfStockVariants = variantRows.filter(
-    (v) => Math.max(0, v.onlineAllocation - v.safetyBuffer - v.reservedStock) <= 0 || v.physicalStock <= 0
+    (v) =>
+      !v.isArchived &&
+      (computeAvailableOnline(v) <= 0 || v.physicalStock <= 0)
   );
   if (outOfStockVariants.length > 0) {
     alerts.push({
@@ -311,13 +315,14 @@ export async function getDatabaseDashboardSummary(
     const t = o.createdAt.getTime();
     const recognizedOrder = isRecognizedOrder(o.status, o.paymentStatus);
     const recognizedRevenue = isRecognizedRevenueOrder(o.status, o.paymentStatus);
+    const netOrderPaise = Math.max(0, o.totalPaise - (o.refundedPaise ?? 0));
 
     if (t >= startOfTodayMs && t < endOfTodayMs) {
       if (recognizedOrder) todayOrdersCount += 1;
-      if (recognizedRevenue) todayRevenuePaise += o.totalPaise;
+      if (recognizedRevenue) todayRevenuePaise += netOrderPaise;
     } else if (t >= startOfYesterdayMs && t < startOfTodayMs) {
       if (recognizedOrder) yesterdayOrdersCount += 1;
-      if (recognizedRevenue) yesterdayRevenuePaise += o.totalPaise;
+      if (recognizedRevenue) yesterdayRevenuePaise += netOrderPaise;
     }
   }
 
@@ -338,10 +343,8 @@ export async function getDatabaseDashboardSummary(
     let hasLowOrEmptyVariant = pVariants.length === 0;
 
     for (const v of pVariants) {
-      const sellable = Math.max(
-        0,
-        v.onlineAllocation - v.safetyBuffer - v.reservedStock
-      );
+      if (v.isArchived) continue;
+      const sellable = computeAvailableOnline(v);
       physicalSum += v.physicalStock;
       sellableSum += sellable;
       if (v.physicalStock <= v.lowStockThreshold || sellable <= v.lowStockThreshold) {
@@ -361,7 +364,7 @@ export async function getDatabaseDashboardSummary(
   const chartSeries = buildIstSalesChartSeries(
     orderRows.map((o) => ({
       createdAtMs: o.createdAt.getTime(),
-      totalPaise: o.totalPaise,
+      totalPaise: Math.max(0, o.totalPaise - (o.refundedPaise ?? 0)),
       isRecognizedOrder: isRecognizedOrder(o.status, o.paymentStatus),
       isRecognizedRevenue: isRecognizedRevenueOrder(o.status, o.paymentStatus),
     })),
@@ -408,7 +411,7 @@ export async function getDatabaseDashboardSummary(
       pincode: o.shippingAddress?.pincode ?? "—",
       addressLine: o.shippingAddress?.line1 ?? "—",
       gstin: o.shippingAddress?.gstin ?? o.billingAddress?.gstin ?? null,
-      channel: "online",
+      channel: o.sessionScope === "pos" ? "pos" : "online",
       status: mappedStatus,
       paymentStatus: o.paymentStatus as PaymentStatus,
       paymentMethod: o.paymentMethod,

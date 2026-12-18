@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
+import { assertSameOrigin } from "@/lib/server/admin-gateway";
+import { revalidateStorefrontCatalogue } from "@/lib/server/storefront-revalidate";
 import {
   getProductReviewsPayload,
   hasCustomerPurchasedProduct,
@@ -69,11 +71,16 @@ export async function GET(
       ? parsedRating
       : null;
 
+  const pageParam = Number(url.searchParams.get("page") || "1");
+  const pageSizeParam = Number(url.searchParams.get("pageSize") || "50");
+
   const payload = await getProductReviewsPayload({
     productId: product.id,
     viewerId: viewer?.id ?? null,
     sort,
     ratingFilter,
+    page: Number.isFinite(pageParam) ? pageParam : 1,
+    pageSize: Number.isFinite(pageSizeParam) ? pageSizeParam : 50,
   });
 
   return NextResponse.json({
@@ -88,6 +95,9 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const csrfErr = assertSameOrigin(request);
+  if (csrfErr) return csrfErr;
+
   const viewer = await requireCustomerUser();
   if (!viewer) {
     return NextResponse.json(
@@ -183,6 +193,9 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const csrfErr = assertSameOrigin(request);
+  if (csrfErr) return csrfErr;
+
   const viewer = await requireCustomerUser();
   if (!viewer) {
     return NextResponse.json(
@@ -270,4 +283,47 @@ export async function PATCH(
     message:
       "Your updated review has been saved and queued for moderation approval.",
   });
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  const csrfErr = assertSameOrigin(request);
+  if (csrfErr) return csrfErr;
+
+  const viewer = await requireCustomerUser();
+  if (!viewer) {
+    return NextResponse.json(
+      { error: "Please sign in to delete your review." },
+      { status: 401 }
+    );
+  }
+
+  const { slug } = await context.params;
+  const product = await resolvePublishedProductBySlug(slug);
+  if (!product) {
+    return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  }
+
+  const db = getDb();
+  const [deleted] = await db
+    .delete(schema.productReviews)
+    .where(
+      and(
+        eq(schema.productReviews.productId, product.id),
+        eq(schema.productReviews.customerId, viewer.id)
+      )
+    )
+    .returning({ id: schema.productReviews.id });
+
+  if (!deleted) {
+    return NextResponse.json(
+      { error: "Review not found or belongs to another customer." },
+      { status: 404 }
+    );
+  }
+
+  revalidateStorefrontCatalogue([product.slug]);
+  return NextResponse.json({ ok: true, deletedId: deleted.id });
 }

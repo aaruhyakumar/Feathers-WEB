@@ -91,7 +91,10 @@ export async function GET() {
         : [];
 
     for (const p of dbProducts) {
-      const pVars = variants.filter((v) => v.productId === p.id);
+      if (p.status !== "published") continue;
+      const pVars = variants.filter(
+        (v) => v.productId === p.id && !v.isArchived
+      );
       const totalAvail = pVars.reduce(
         (sum, v) =>
           sum + Math.max(0, v.onlineAllocation - v.safetyBuffer - v.reservedStock),

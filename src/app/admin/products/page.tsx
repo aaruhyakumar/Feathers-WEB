@@ -13,6 +13,7 @@ import {
   List,
   Package,
   Plus,
+  RotateCcw,
 } from "lucide-react";
 import { getAdminApiClient } from "@/lib/api/client";
 import type { Product } from "@/lib/api/types";
@@ -170,6 +171,18 @@ export default function AdminProductsPage() {
     },
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) =>
+      api.products.restore ? api.products.restore(id) : api.products.duplicate(id),
+    onSuccess: (p) => {
+      pushToast({ tone: "success", title: "Product restored to draft", description: p.name });
+      refresh();
+    },
+    onError: (err: Error) => {
+      pushToast({ tone: "error", title: "Restore failed", description: err.message });
+    },
+  });
+
   const bulkMutation = useMutation({
     mutationFn: api.products.bulkUpdate,
     onSuccess: (res) => {
@@ -273,7 +286,7 @@ export default function AdminProductsPage() {
             >
               <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
             </Button>
-            {row.original.status !== "archived" && (
+            {row.original.status !== "archived" ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -287,12 +300,23 @@ export default function AdminProductsPage() {
                   strokeWidth={1.75}
                 />
               </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={`Restore ${row.original.name}`}
+                onClick={() => restoreMutation.mutate(row.original.id)}
+              >
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </Button>
             )}
           </div>
         ),
       },
     ],
-    [dupMutation]
+    [dupMutation, restoreMutation]
   );
 
   if (user && !permissions?.canManageProducts) {

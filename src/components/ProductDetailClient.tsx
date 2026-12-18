@@ -54,7 +54,11 @@ interface LiveVariant {
 }
 
 interface LiveProductMeta {
+  name?: string;
+  brand?: string;
+  series?: string;
   description?: string | null;
+  highlights?: string[];
   compareAtPricePaise?: number | null;
   hsnCode?: string | null;
   gstRateBps?: number | null;
@@ -242,11 +246,11 @@ export function ProductDetailClient({ product }: { product: Product }) {
     : product.price;
 
   const compareAtInr =
-    product.compareAtPrice && product.compareAtPrice > priceInr
-      ? product.compareAtPrice
-      : liveMeta?.compareAtPricePaise &&
-        Math.round(liveMeta.compareAtPricePaise / 100) > priceInr
+    liveMeta?.compareAtPricePaise &&
+    Math.round(liveMeta.compareAtPricePaise / 100) > priceInr
       ? Math.round(liveMeta.compareAtPricePaise / 100)
+      : product.compareAtPrice && product.compareAtPrice > priceInr
+      ? product.compareAtPrice
       : null;
 
   const discountPct = compareAtInr

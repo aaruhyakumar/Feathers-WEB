@@ -28,7 +28,7 @@ import {
 import { useAdminAuth } from "@/components/admin/AdminProviders";
 import { AdminModal } from "@/components/admin/AdminModal";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { DataTable } from "@/components/admin/DataTable";
+import { DataTable, type DataTableFilterConfig } from "@/components/admin/DataTable";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { ErrorState } from "@/components/admin/ErrorState";
 import { KpiCard } from "@/components/admin/KpiCard";
@@ -38,6 +38,31 @@ import { useAdminToast } from "@/components/admin/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+
+const CUSTOMER_FILTERS: DataTableFilterConfig[] = [
+  {
+    key: "status",
+    label: "Account Status",
+    options: [
+      { value: "all", label: "All Accounts" },
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Deactivated" },
+    ],
+  },
+  {
+    key: "segment",
+    label: "Segment",
+    options: [
+      { value: "all", label: "All Segments" },
+      { value: "new", label: "New" },
+      { value: "returning", label: "Returning" },
+      { value: "repeat", label: "Repeat (2+)" },
+      { value: "high_value", label: "High Value" },
+      { value: "inactive", label: "Inactive" },
+      { value: "b2b", label: "B2B / GSTIN" },
+    ],
+  },
+];
 
 function getInitials(name: string): string {
   const cleaned = name.replace(/\([^)]*\)/g, "").trim();
@@ -126,6 +151,50 @@ function CustomersWorkspace() {
         title: "Failed to save notes",
         description: err.message,
       });
+    },
+  });
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: ({ id, nextActive }: { id: string; nextActive: boolean }) =>
+      api.customers.setActive!(id, nextActive),
+    onSuccess: (res) => {
+      pushToast({
+        tone: "success",
+        title: res.customer.isActive ? "Customer activated" : "Customer deactivated",
+        description: res.customer.isActive
+          ? "Account re-enabled."
+          : `Account deactivated (${res.revokedSessionsCount} session(s) revoked).`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["admin-customer-detail", selectedId] });
+      queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
+    },
+    onError: (err: Error) => {
+      pushToast({ tone: "error", title: "Account update failed", description: err.message });
+    },
+  });
+
+  const revokeSessionsMutation = useMutation({
+    mutationFn: (id: string) => api.customers.revokeSessions!(id),
+    onSuccess: (res) => {
+      pushToast({
+        tone: "success",
+        title: "Sessions revoked",
+        description: `Revoked ${res.revokedCount} active session(s).`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["admin-customer-detail", selectedId] });
+    },
+    onError: (err: Error) => {
+      pushToast({ tone: "error", title: "Revocation failed", description: err.message });
+    },
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: (id: string) => api.customers.initiatePasswordReset!(id),
+    onSuccess: (res) => {
+      pushToast({ tone: "success", title: "Password reset issued", description: res.message });
+    },
+    onError: (err: Error) => {
+      pushToast({ tone: "error", title: "Password reset failed", description: err.message });
     },
   });
 
@@ -356,12 +425,14 @@ function CustomersWorkspace() {
           pageSize={queryState.pageSize}
           sort={queryState.sort}
           search={queryState.search}
+          filters={queryState.filters}
+          filterConfigs={CUSTOMER_FILTERS}
           isLoading={isLoading}
           error={error ? (error as Error).message : null}
           onRetry={() => refetch()}
           onQueryChange={setQueryState}
           onRowClick={(c) => setSelectedId(c.id)}
-          searchPlaceholder="Search customer name, phone, email, or city..."
+          searchPlaceholder="Search customer name, phone, email, ID, or city..."
           csvFilename="feathers-customers.csv"
         />
       </div>
@@ -454,7 +525,7 @@ function CustomersWorkspace() {
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 font-semibold text-[var(--admin-text)]">
                 <StickyNote className="w-3.5 h-3.5" />
-                Internal Player & Stringing Notes
+                Internal Player &amp; Stringing Notes
               </label>
               <div className="flex gap-2">
                 <Input
@@ -472,6 +543,59 @@ function CustomersWorkspace() {
                 </Button>
               </div>
             </div>
+
+            {/* Account Security Controls */}
+            {api.customers.setActive && (
+              <div className="rounded-xl border border-[var(--admin-border)] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--admin-text)]">
+                    Account Controls &amp; Segment ({detail.customer.segment ?? "new"})
+                  </span>
+                  <StatusBadge
+                    status={detail.customer.isActive === false ? "cancelled" : "paid"}
+                    labelOverride={detail.customer.isActive === false ? "Deactivated" : "Active"}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={detail.customer.isActive === false ? "accent" : "outline"}
+                    disabled={toggleActiveMutation.isPending}
+                    onClick={() =>
+                      toggleActiveMutation.mutate({
+                        id: detail.customer.id,
+                        nextActive: detail.customer.isActive === false,
+                      })
+                    }
+                  >
+                    {detail.customer.isActive === false ? "Activate Account" : "Deactivate Account"}
+                  </Button>
+                  {api.customers.revokeSessions && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={revokeSessionsMutation.isPending}
+                      onClick={() => revokeSessionsMutation.mutate(detail.customer.id)}
+                    >
+                      Revoke Sessions
+                    </Button>
+                  )}
+                  {api.customers.initiatePasswordReset && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={resetPasswordMutation.isPending || detail.customer.isActive === false}
+                      onClick={() => resetPasswordMutation.mutate(detail.customer.id)}
+                    >
+                      Send Reset Link
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Order History */}
             <div className="space-y-2.5">

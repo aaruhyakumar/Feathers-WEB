@@ -206,21 +206,24 @@ export default function AdminInventoryPage() {
       },
       {
         accessorKey: "stockQty",
-        header: "On Hand / Threshold",
+        header: "Physical / Online",
         cell: ({ row }) => {
-          const qty = row.original.variant.stockQty;
+          const online = row.original.variant.onlineAllocation ?? row.original.variant.stockQty;
+          const physical = row.original.variant.physicalStock ?? online;
           const threshold = Math.max(1, row.original.variant.lowStockThreshold);
-          const pct = Math.min(100, Math.round((qty / (threshold * 3)) * 100));
+          const pct = Math.min(100, Math.round((row.original.availableQty / (threshold * 3)) * 100));
           const barColor =
-            qty === 0
+            row.original.availableQty === 0
               ? "#B91C1C"
-              : qty <= threshold
+              : row.original.availableQty <= threshold
               ? "#D97706"
               : "#125641";
           return (
-            <div className="w-32 space-y-1">
+            <div className="w-36 space-y-1">
               <div className="flex items-center justify-between text-xs tabular-nums">
-                <span className="font-bold text-[var(--admin-text)]">{qty}</span>
+                <span className="font-bold text-[var(--admin-text)]">
+                  {physical} phys · {online} onl
+                </span>
                 <span className="text-[10px] text-[var(--admin-muted)]">
                   min {row.original.variant.lowStockThreshold}
                 </span>
@@ -245,7 +248,7 @@ export default function AdminInventoryPage() {
               {row.original.availableQty} sellable
             </span>
             <span className="text-[var(--admin-muted)] block text-[11px]">
-              {row.original.variant.reservedQty} reserved
+              {row.original.variant.reservedQty} reserved · {row.original.variant.safetyBuffer ?? 1} buffer
             </span>
           </div>
         ),
@@ -349,11 +352,12 @@ export default function AdminInventoryPage() {
     );
   }
 
-  const pageOnHand = rows.reduce((s, r) => s + r.variant.stockQty, 0);
-  const pageReserved = rows.reduce((s, r) => s + r.variant.reservedQty, 0);
-  const pageAvailable = rows.reduce((s, r) => s + r.availableQty, 0);
-  const pageLow = rows.filter((r) => r.stockHealth === "low_stock").length;
-  const pageOos = rows.filter((r) => r.stockHealth === "out_of_stock").length;
+  const summary = data?.summary;
+  const pageOnHand = summary?.totalPhysical ?? rows.reduce((s, r) => s + (r.variant.physicalStock ?? r.variant.stockQty), 0);
+  const pageReserved = summary?.totalReserved ?? rows.reduce((s, r) => s + r.variant.reservedQty, 0);
+  const pageAvailable = summary?.totalAvailable ?? rows.reduce((s, r) => s + r.availableQty, 0);
+  const pageLow = summary?.lowStockCount ?? rows.filter((r) => r.stockHealth === "low_stock").length;
+  const pageOos = summary?.outOfStockCount ?? rows.filter((r) => r.stockHealth === "out_of_stock").length;
 
   return (
     <AdminShell
@@ -384,38 +388,38 @@ export default function AdminInventoryPage() {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
           <KpiCard
             surface="white"
-            label="Matching SKUs"
+            label="Active SKUs"
             loading={isLoading}
-            value={data?.total ?? 0}
-            meta="SKU variants in view"
+            value={summary?.totalSkus ?? data?.total ?? 0}
+            meta={`${data?.total ?? 0} matching current filters`}
           />
           <KpiCard
             surface="periwinkle"
-            label="On-hand (page)"
+            label="Physical Stock"
             loading={isLoading}
             value={pageOnHand}
-            meta={`${pageAvailable} sellable`}
+            meta={`${pageAvailable} sellable online`}
           />
           <KpiCard
             surface="lavender"
-            label="Reserved (page)"
+            label="Reserved Stock"
             loading={isLoading}
             value={pageReserved}
-            meta="Active holds"
+            meta="Active checkout holds"
           />
           <KpiCard
             surface="apricot"
-            label="Low-stock SKUs (page)"
+            label="Low-stock SKUs"
             loading={isLoading}
             value={pageLow}
             meta="At/below SKU threshold"
           />
           <KpiCard
             surface={pageOos > 0 ? "coral" : "seafoam"}
-            label="Out-of-stock SKUs (page)"
+            label="Out-of-stock SKUs"
             loading={isLoading}
             value={pageOos}
-            meta="Zero on-hand units"
+            meta="Zero sellable units"
           />
         </div>
 
@@ -524,7 +528,8 @@ export default function AdminInventoryPage() {
                       </tr>
                     ) : (
                       Object.values(countedMap).map(({ item, countedQty }) => {
-                        const variance = countedQty - item.variant.stockQty;
+                        const sysQty = item.variant.physicalStock ?? item.variant.stockQty;
+                        const variance = countedQty - sysQty;
                         return (
                           <tr key={item.variant.id}>
                             <td className="py-2.5 px-3 font-mono font-semibold">
@@ -534,7 +539,7 @@ export default function AdminInventoryPage() {
                               {item.productName} · {item.variant.optionSummary}
                             </td>
                             <td className="py-2.5 px-3 text-right tabular-nums">
-                              {item.variant.stockQty}
+                              {sysQty}
                             </td>
                             <td className="py-2.5 px-3 text-right">
                               <Input
@@ -657,6 +662,8 @@ export default function AdminInventoryPage() {
                 className="h-9 w-full rounded-[10px] border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 text-sm"
               >
                 <option value="count_correction">Count correction</option>
+                <option value="stock_received">Stock received</option>
+                <option value="allocation_change">Online allocation change</option>
                 <option value="damage">Damage</option>
                 <option value="loss">Loss / Shrinkage</option>
                 <option value="supplier_return">Supplier return</option>
@@ -724,6 +731,10 @@ export default function AdminInventoryPage() {
                   </div>
                   <div className="text-[11px] text-[var(--admin-muted)]">
                     By {m.actorName} · {formatAdminDateTime(m.createdAt)}
+                    {m.previousQty !== undefined && m.newQty !== undefined
+                      ? ` · ${m.previousQty} → ${m.newQty}`
+                      : ""}
+                    {m.note ? ` · ${m.note}` : ""}
                   </div>
                 </div>
                 <span

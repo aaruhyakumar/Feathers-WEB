@@ -18,9 +18,30 @@ export interface CustomerOrderDetail {
   discountPaise: number;
   totalPaise: number;
   billingInvoiceNumber: string | null;
+  invoiceAvailable?: boolean;
+  canCancel?: boolean;
+  cancelMode?: "immediate" | "request" | null;
+  canReturn?: boolean;
   courierName: string | null;
   trackingNumber: string | null;
+  trackingUrl?: string | null;
+  shipmentStatus?: string | null;
   createdAt?: string;
+  cancellation?: {
+    status: string;
+    reason: string;
+    refundRequired: boolean;
+    refundStatus: string;
+    refundAmountPaise: number;
+  } | null;
+  timeline?: Array<{
+    id: string;
+    eventType: string;
+    status: string | null;
+    actorName: string;
+    note: string;
+    createdAt: string;
+  }>;
   shippingAddress: {
     line1: string;
     city: string;
@@ -40,9 +61,21 @@ export interface CustomerOrderDetail {
   }>;
   returns: Array<{
     id: string;
+    returnNumber?: string | null;
     reason: string;
     status: string;
+    refundStatus?: string;
+    refundAmountPaise?: number;
+    refundedPaise?: number;
     createdAt: string;
+  }>;
+  creditNotes?: Array<{
+    id: string;
+    creditNoteNumber: string;
+    amountPaise: number;
+    gstPaise: number;
+    reason: string;
+    issuedAt: string;
   }>;
 }
 
@@ -55,11 +88,11 @@ const TRACKING_STAGES = [
   {
     key: "processing",
     label: "Processing & Packed",
-    detail: "Invoiced and prepared at Bengaluru pro-shop",
+    detail: "Invoiced, packed & prepared for dispatch",
   },
   {
     key: "shipped",
-    label: "Shipped",
+    label: "Shipped & In Transit",
     detail: "Handed to courier partner for transit",
   },
   {
@@ -71,16 +104,21 @@ const TRACKING_STAGES = [
 
 function getCompletedStageIndex(status: string): number {
   switch (status) {
-    case "pending_payment":
+    case "placed":
     case "paid":
+    case "confirmed":
       return 0;
+    case "processing":
     case "invoiced":
     case "packed":
+    case "ready_for_dispatch":
       return 1;
     case "shipped":
+    case "out_for_delivery":
       return 2;
     case "delivered":
     case "return_requested":
+    case "returned":
       return 3;
     default:
       return -1;
@@ -94,6 +132,10 @@ export function OrderTrackingView({
   returnReason,
   onChangeReturnReason,
   returnFeedback,
+  onSubmitCancel,
+  cancelReason,
+  onChangeCancelReason,
+  cancelFeedback,
 }: {
   order: CustomerOrderDetail;
   allowInvoiceDownload?: boolean;
@@ -101,12 +143,18 @@ export function OrderTrackingView({
   returnReason?: string;
   onChangeReturnReason?: (val: string) => void;
   returnFeedback?: string | null;
+  onSubmitCancel?: (e: React.FormEvent, order: CustomerOrderDetail) => void;
+  cancelReason?: string;
+  onChangeCancelReason?: (val: string) => void;
+  cancelFeedback?: string | null;
 }) {
   const stageIdx = getCompletedStageIndex(order.status);
   const isException =
+    order.status === "pending_payment" ||
     order.status === "cancelled" ||
     order.status === "payment_failed" ||
-    order.status === "return_requested";
+    order.status === "return_requested" ||
+    order.status === "returned";
 
   return (
     <div className="border border-black rounded-[24px] p-6 sm:p-8 space-y-6 bg-white">
@@ -126,12 +174,22 @@ export function OrderTrackingView({
             {order.status.replaceAll("_", " ")}
           </h3>
           {order.courierName && (
-            <p className="text-xs font-mono text-black/75 mt-1 inline-flex items-center gap-1.5">
+            <p className="text-xs font-mono text-black/75 mt-1 inline-flex flex-wrap items-center gap-1.5">
               <Truck size={13} />
               <span>
                 {order.courierName} · Tracking{" "}
                 {order.trackingNumber || "Assigned at dispatch"}
               </span>
+              {order.trackingUrl && (
+                <a
+                  href={order.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-semibold text-black"
+                >
+                  Open Carrier Tracking ↗
+                </a>
+              )}
             </p>
           )}
         </div>
@@ -148,7 +206,7 @@ export function OrderTrackingView({
               GST Invoice: {order.billingInvoiceNumber}
             </div>
           )}
-          {allowInvoiceDownload && (
+          {allowInvoiceDownload && (order.invoiceAvailable ?? true) && (
             <div className="pt-1.5">
               <a
                 href={`/api/customer/orders/${encodeURIComponent(order.id)}/invoice`}
@@ -261,17 +319,123 @@ export function OrderTrackingView({
         </div>
       </div>
 
-      {/* Existing Return Requests */}
+      {/* Real Order Timeline Events */}
+      {order.timeline && order.timeline.length > 0 && (
+        <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
+          <span className="type-label text-black/60 block">Order Timeline</span>
+          <div className="space-y-2">
+            {order.timeline.map((ev) => (
+              <div
+                key={ev.id}
+                className="border border-black/10 rounded-xl px-3.5 py-2.5 flex flex-wrap justify-between gap-2 bg-black/[0.015]"
+              >
+                <span>{ev.note}</span>
+                <span className="text-black/55">
+                  {new Date(ev.createdAt).toLocaleString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Cancellation Status */}
+      {order.cancellation && (
+        <div className="border-t border-black/15 pt-4 space-y-1 text-xs font-mono">
+          <span className="type-label text-black/60 block">Cancellation &amp; Refund</span>
+          <div className="border border-black/15 rounded-xl p-3 space-y-1">
+            <div>
+              Status: <strong className="uppercase">{order.cancellation.status}</strong> ·{" "}
+              {order.cancellation.reason}
+            </div>
+            {order.cancellation.refundRequired && (
+              <div className="text-black/75">
+                Refund status: <strong className="uppercase">{order.cancellation.refundStatus.replaceAll("_", " ")}</strong> (
+                {formatINR(Math.round(order.cancellation.refundAmountPaise / 100))})
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Order Cancellation / Request (when eligible) */}
+      {onSubmitCancel &&
+        onChangeCancelReason &&
+        (order.canCancel ??
+          ["pending_payment", "placed", "paid", "confirmed", "processing", "invoiced", "packed", "ready_for_dispatch"].includes(order.status)) &&
+        !order.cancellation && (
+          <form
+            onSubmit={(e) => onSubmitCancel(e, order)}
+            className="border-t border-black/15 pt-4 space-y-2.5"
+          >
+            <label className="type-label block text-black/70">
+              {order.cancelMode === "request"
+                ? "Request Order Cancellation (Team Approval)"
+                : "Cancel Order Before Dispatch"}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={cancelReason ?? ""}
+                onChange={(e) => onChangeCancelReason(e.target.value)}
+                placeholder="Reason for cancellation (e.g. Ordered wrong grip size)"
+                className="flex-1 min-w-[220px] border border-black/30 rounded-full px-4 py-2 text-xs font-mono focus:outline-none focus:border-black"
+              />
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-full border border-black type-label hover:bg-black hover:text-white transition-colors"
+              >
+                {order.cancelMode === "request" ? "Request Cancellation" : "Cancel Order"}
+              </button>
+            </div>
+            {cancelFeedback && (
+              <p className="text-xs font-mono text-black/75">{cancelFeedback}</p>
+            )}
+          </form>
+        )}
+
+      {/* Existing Return Requests & Credit Notes */}
       {order.returns.length > 0 && (
         <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
-          <span className="type-label text-black/60 block">Return History</span>
+          <span className="type-label text-black/60 block">Return &amp; Refund History</span>
           {order.returns.map((ret) => (
             <div
               key={ret.id}
               className="border border-black/15 rounded-xl p-3 flex flex-wrap justify-between gap-2"
             >
-              <span>{ret.reason}</span>
-              <span className="uppercase font-semibold">{ret.status}</span>
+              <span>
+                {ret.returnNumber ? `${ret.returnNumber} · ` : ""}
+                {ret.reason}
+              </span>
+              <span className="uppercase font-semibold">
+                {ret.status.replaceAll("_", " ")}
+                {ret.refundStatus && ret.refundStatus !== "not_applicable"
+                  ? ` · Refund: ${ret.refundStatus.replaceAll("_", " ")}`
+                  : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {order.creditNotes && order.creditNotes.length > 0 && (
+        <div className="border-t border-black/15 pt-4 space-y-2 text-xs font-mono">
+          <span className="type-label text-black/60 block">GST Credit Notes</span>
+          {order.creditNotes.map((cn) => (
+            <div
+              key={cn.id}
+              className="border border-black/15 rounded-xl p-3 flex flex-wrap justify-between gap-2"
+            >
+              <span>
+                {cn.creditNoteNumber} · {cn.reason}
+              </span>
+              <span className="font-semibold">
+                {formatINR(Math.round(cn.amountPaise / 100))}
+              </span>
             </div>
           ))}
         </div>

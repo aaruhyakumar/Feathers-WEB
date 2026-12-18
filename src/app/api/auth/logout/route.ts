@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { mockAdminApi } from "@/lib/api/mock/provider";
+import { recordAuditLog } from "@/lib/audit";
+import { clearAuthSessionCookie } from "@/lib/auth";
 import {
-  ADMIN_COOKIE_NAME,
   assertSameOrigin,
+  getClientIp,
+  getServerSessionUser,
   revokeServerSession,
 } from "@/lib/server/admin-gateway";
 
@@ -10,20 +12,20 @@ export async function POST(request: NextRequest) {
   const csrfErr = assertSameOrigin(request);
   if (csrfErr) return csrfErr;
 
+  const existing = await getServerSessionUser();
   await revokeServerSession();
-  await mockAdminApi.auth.logout();
 
-  const isHttps =
-    request.headers.get("x-forwarded-proto") === "https" ||
-    request.nextUrl.protocol === "https:";
+  if (existing) {
+    await recordAuditLog({
+      actor: existing.user,
+      action: "admin.logout",
+      entityType: "session",
+      entityId: existing.user.id,
+      afterData: { ip: getClientIp(request) },
+    });
+  }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(ADMIN_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isHttps,
-    path: "/",
-    maxAge: 0,
-  });
+  clearAuthSessionCookie(response, request);
   return response;
 }

@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -23,6 +23,7 @@ export async function GET() {
   const items = await db
     .select()
     .from(schema.tournaments)
+    .where(eq(schema.tournaments.isPublished, true))
     .orderBy(asc(schema.tournaments.startDate));
   return NextResponse.json({ tournaments: items });
 }

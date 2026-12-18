@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import { computeAvailableOnline } from "@/lib/server/inventory-math";
 
 export interface StringingOptionProduct {
   id: string;
@@ -84,10 +85,7 @@ export async function GET(request: NextRequest) {
   const strings: StringingOptionProduct[] = stringProducts.map((p) => {
     const variants = variantsByProduct.get(p.id) ?? [];
     const mapped = variants.map((v) => {
-      const availableOnline = Math.max(
-        0,
-        v.onlineAllocation - v.safetyBuffer - v.reservedStock
-      );
+      const availableOnline = v.isArchived ? 0 : computeAvailableOnline(v);
       return {
         ...v,
         availableOnline,

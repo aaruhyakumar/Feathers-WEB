@@ -37,7 +37,8 @@ type SettingsSection =
   | "payments"
   | "shipping"
   | "integrations"
-  | "staff";
+  | "staff"
+  | "security";
 
 const SETTINGS_NAV: Array<{
   key: SettingsSection;
@@ -75,6 +76,12 @@ const SETTINGS_NAV: Array<{
     description: "Team directory & role scopes",
     icon: Users,
   },
+  {
+    key: "security",
+    label: "Account Security",
+    description: "Two-factor TOTP & password rotation",
+    icon: Shield,
+  },
 ];
 
 function getInitials(name: string): string {
@@ -107,8 +114,25 @@ export default function AdminSettingsPage() {
     twoFactorEnabled: false,
   });
 
+  const [totpEnroll, setTotpEnroll] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [disablePassword, setDisablePassword] = useState("");
+  const [disableCode, setDisableCode] = useState("");
+  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [secBusy, setSecBusy] = useState(false);
+
   const canEdit = Boolean(permissions?.canEditSettings);
   const canManageStaff = Boolean(permissions?.canManageStaff);
+
+  const { data: twoFactorStatus, refetch: refetch2fa } = useQuery({
+    queryKey: ["admin-2fa-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/2fa", { credentials: "same-origin" });
+      if (!res.ok) throw new Error("Failed to load 2FA state");
+      return res.json() as Promise<{ twoFactorEnabled: boolean; hasSecret: boolean }>;
+    },
+    enabled: Boolean(user),
+  });
 
   const {
     data: settingsData,
@@ -215,7 +239,7 @@ export default function AdminSettingsPage() {
       title="Settings & Team"
       subtitle="Configure store GST rules, checkout methods, courier integrations, and staff permissions."
       actions={
-        current && tab !== "staff" ? (
+        current && !["staff", "security"].includes(tab) ? (
           <div className="flex flex-wrap items-center gap-2">
             {hasUnsavedChanges && (
               <>
@@ -231,7 +255,216 @@ export default function AdminSettingsPage() {
                 >
                   Discard
                 </Button>
-              </>
+                {tab === "security" && (
+                <div className="space-y-4">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center justify-between gap-2">
+                        <span>Two-Factor Authentication (TOTP)</span>
+                        <StatusBadge
+                          status={twoFactorStatus?.twoFactorEnabled ? "paid" : "draft"}
+                          labelOverride={twoFactorStatus?.twoFactorEnabled ? "Enabled" : "Not Enrolled"}
+                        />
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-xs">
+                      {!twoFactorStatus?.twoFactorEnabled ? (
+                        <>
+                          {!totpEnroll ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={secBusy}
+                              onClick={async () => {
+                                setSecBusy(true);
+                                try {
+                                  const res = await fetch("/api/auth/2fa", {
+                                    method: "POST",
+                                    credentials: "same-origin",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "begin" }),
+                                  });
+                                  const json = await res.json();
+                                  if (!res.ok) throw new Error(json.error || "Failed to generate 2FA secret");
+                                  setTotpEnroll(json);
+                                } catch (err) {
+                                  pushToast({ tone: "error", title: "2FA enrollment error", description: (err as Error).message });
+                                } finally {
+                                  setSecBusy(false);
+                                }
+                              }}
+                            >
+                              Begin TOTP Enrollment
+                            </Button>
+                          ) : (
+                            <div className="space-y-3 rounded-xl border border-[var(--admin-border)] p-4 bg-[var(--admin-card-subtle)]">
+                              <div className="font-semibold">Authenticator Secret (Base32)</div>
+                              <div className="font-mono break-all select-all p-2 rounded bg-[var(--admin-card)] border border-[var(--admin-border)]">
+                                {totpEnroll.secret}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  placeholder="Enter 6-digit TOTP code"
+                                  value={totpCode}
+                                  onChange={(e) => setTotpCode(e.target.value)}
+                                />
+                                <Button
+                                  type="button"
+                                  variant="accent"
+                                  size="sm"
+                                  disabled={secBusy}
+                                  onClick={async () => {
+                                    setSecBusy(true);
+                                    try {
+                                      const res = await fetch("/api/auth/2fa", {
+                                        method: "POST",
+                                        credentials: "same-origin",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "enable",
+                                          secret: totpEnroll.secret,
+                                          code: totpCode.trim(),
+                                        }),
+                                      });
+                                      const json = await res.json();
+                                      if (!res.ok) throw new Error(json.error || "Verification failed");
+                                      setTotpEnroll(null);
+                                      setTotpCode("");
+                                      await refetch2fa();
+                                      pushToast({ tone: "success", title: "Two-factor authentication enabled" });
+                                    } catch (err) {
+                                      pushToast({ tone: "error", title: "Verification failed", description: (err as Error).message });
+                                    } finally {
+                                      setSecBusy(false);
+                                    }
+                                  }}
+                                >
+                                  Verify &amp; Enable
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <Input
+                            type="password"
+                            placeholder="Current password"
+                            value={disablePassword}
+                            onChange={(e) => setDisablePassword(e.target.value)}
+                          />
+                          <Input
+                            placeholder="6-digit authenticator code"
+                            value={disableCode}
+                            onChange={(e) => setDisableCode(e.target.value)}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={secBusy}
+                            onClick={async () => {
+                              setSecBusy(true);
+                              try {
+                                const res = await fetch("/api/auth/2fa", {
+                                  method: "POST",
+                                  credentials: "same-origin",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "disable",
+                                    currentPassword: disablePassword,
+                                    code: disableCode.trim(),
+                                  }),
+                                });
+                                const json = await res.json();
+                                if (!res.ok) throw new Error(json.error || "Disable failed");
+                                setDisablePassword("");
+                                setDisableCode("");
+                                await refetch2fa();
+                                pushToast({ tone: "success", title: "Two-factor authentication disabled" });
+                              } catch (err) {
+                                pushToast({ tone: "error", title: "Disable failed", description: (err as Error).message });
+                              } finally {
+                                setSecBusy(false);
+                              }
+                            }}
+                          >
+                            Disable 2FA
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Password Rotation</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <Input
+                          type="password"
+                          placeholder="Current password"
+                          value={pwdForm.currentPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                        />
+                        <Input
+                          type="password"
+                          placeholder="New password (min 8 chars)"
+                          value={pwdForm.newPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
+                        />
+                        <Input
+                          type="password"
+                          placeholder="Confirm new password"
+                          value={pwdForm.confirmPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="accent"
+                        size="sm"
+                        disabled={secBusy}
+                        onClick={async () => {
+                          if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+                            pushToast({ tone: "error", title: "Passwords do not match" });
+                            return;
+                          }
+                          setSecBusy(true);
+                          try {
+                            const res = await fetch("/api/auth/password", {
+                              method: "POST",
+                              credentials: "same-origin",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                currentPassword: pwdForm.currentPassword,
+                                newPassword: pwdForm.newPassword,
+                              }),
+                            });
+                            const json = await res.json();
+                            if (!res.ok) throw new Error(json.error || "Password update failed");
+                            setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+                            pushToast({
+                              tone: "success",
+                              title: "Password updated",
+                              description: "Other active sessions were revoked and your session was rotated.",
+                            });
+                          } catch (err) {
+                            pushToast({ tone: "error", title: "Password update failed", description: (err as Error).message });
+                          } finally {
+                            setSecBusy(false);
+                          }
+                        }}
+                      >
+                        Rotate Password
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+            </>
             )}
             <Button
               type="button"
@@ -754,9 +987,8 @@ export default function AdminSettingsPage() {
                   <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-card-subtle)] px-4 py-2.5 flex items-start gap-2.5 text-xs text-[var(--admin-secondary)]">
                     <Shield className="w-4 h-4 shrink-0 mt-0.5 text-[var(--admin-muted)]" />
                     <span>
-                      Staff directory entries below reflect the configured team roster.
-                      Admin authentication currently uses signed session cookies; do not
-                      treat mock per-user MFA flags as enforced hardware TOTP.
+                      Staff directory entries below use PostgreSQL identities, signed
+                      HTTP-only sessions, and TOTP two-factor enforcement where enabled.
                     </span>
                   </div>
 
@@ -868,6 +1100,215 @@ export default function AdminSettingsPage() {
                         </table>
                       </div>
                     )}
+                  </Card>
+                </div>
+              )}
+              {tab === "security" && (
+                <div className="space-y-4">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center justify-between gap-2">
+                        <span>Two-Factor Authentication (TOTP)</span>
+                        <StatusBadge
+                          status={twoFactorStatus?.twoFactorEnabled ? "paid" : "draft"}
+                          labelOverride={twoFactorStatus?.twoFactorEnabled ? "Enabled" : "Not Enrolled"}
+                        />
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-xs">
+                      {!twoFactorStatus?.twoFactorEnabled ? (
+                        <>
+                          {!totpEnroll ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={secBusy}
+                              onClick={async () => {
+                                setSecBusy(true);
+                                try {
+                                  const res = await fetch("/api/auth/2fa", {
+                                    method: "POST",
+                                    credentials: "same-origin",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "begin" }),
+                                  });
+                                  const json = await res.json();
+                                  if (!res.ok) throw new Error(json.error || "Failed to generate 2FA secret");
+                                  setTotpEnroll(json);
+                                } catch (err) {
+                                  pushToast({ tone: "error", title: "2FA enrollment error", description: (err as Error).message });
+                                } finally {
+                                  setSecBusy(false);
+                                }
+                              }}
+                            >
+                              Begin TOTP Enrollment
+                            </Button>
+                          ) : (
+                            <div className="space-y-3 rounded-xl border border-[var(--admin-border)] p-4 bg-[var(--admin-card-subtle)]">
+                              <div className="font-semibold">Authenticator Secret (Base32)</div>
+                              <div className="font-mono break-all select-all p-2 rounded bg-[var(--admin-card)] border border-[var(--admin-border)]">
+                                {totpEnroll.secret}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  placeholder="Enter 6-digit TOTP code"
+                                  value={totpCode}
+                                  onChange={(e) => setTotpCode(e.target.value)}
+                                />
+                                <Button
+                                  type="button"
+                                  variant="accent"
+                                  size="sm"
+                                  disabled={secBusy}
+                                  onClick={async () => {
+                                    setSecBusy(true);
+                                    try {
+                                      const res = await fetch("/api/auth/2fa", {
+                                        method: "POST",
+                                        credentials: "same-origin",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "enable",
+                                          secret: totpEnroll.secret,
+                                          code: totpCode.trim(),
+                                        }),
+                                      });
+                                      const json = await res.json();
+                                      if (!res.ok) throw new Error(json.error || "Verification failed");
+                                      setTotpEnroll(null);
+                                      setTotpCode("");
+                                      await refetch2fa();
+                                      pushToast({ tone: "success", title: "Two-factor authentication enabled" });
+                                    } catch (err) {
+                                      pushToast({ tone: "error", title: "Verification failed", description: (err as Error).message });
+                                    } finally {
+                                      setSecBusy(false);
+                                    }
+                                  }}
+                                >
+                                  Verify &amp; Enable
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <Input
+                            type="password"
+                            placeholder="Current password"
+                            value={disablePassword}
+                            onChange={(e) => setDisablePassword(e.target.value)}
+                          />
+                          <Input
+                            placeholder="6-digit authenticator code"
+                            value={disableCode}
+                            onChange={(e) => setDisableCode(e.target.value)}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={secBusy}
+                            onClick={async () => {
+                              setSecBusy(true);
+                              try {
+                                const res = await fetch("/api/auth/2fa", {
+                                  method: "POST",
+                                  credentials: "same-origin",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "disable",
+                                    currentPassword: disablePassword,
+                                    code: disableCode.trim(),
+                                  }),
+                                });
+                                const json = await res.json();
+                                if (!res.ok) throw new Error(json.error || "Disable failed");
+                                setDisablePassword("");
+                                setDisableCode("");
+                                await refetch2fa();
+                                pushToast({ tone: "success", title: "Two-factor authentication disabled" });
+                              } catch (err) {
+                                pushToast({ tone: "error", title: "Disable failed", description: (err as Error).message });
+                              } finally {
+                                setSecBusy(false);
+                              }
+                            }}
+                          >
+                            Disable 2FA
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Password Rotation</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <Input
+                          type="password"
+                          placeholder="Current password"
+                          value={pwdForm.currentPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                        />
+                        <Input
+                          type="password"
+                          placeholder="New password (min 8 chars)"
+                          value={pwdForm.newPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
+                        />
+                        <Input
+                          type="password"
+                          placeholder="Confirm new password"
+                          value={pwdForm.confirmPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="accent"
+                        size="sm"
+                        disabled={secBusy}
+                        onClick={async () => {
+                          if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+                            pushToast({ tone: "error", title: "Passwords do not match" });
+                            return;
+                          }
+                          setSecBusy(true);
+                          try {
+                            const res = await fetch("/api/auth/password", {
+                              method: "POST",
+                              credentials: "same-origin",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                currentPassword: pwdForm.currentPassword,
+                                newPassword: pwdForm.newPassword,
+                              }),
+                            });
+                            const json = await res.json();
+                            if (!res.ok) throw new Error(json.error || "Password update failed");
+                            setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+                            pushToast({
+                              tone: "success",
+                              title: "Password updated",
+                              description: "Other active sessions were revoked and your session was rotated.",
+                            });
+                          } catch (err) {
+                            pushToast({ tone: "error", title: "Password update failed", description: (err as Error).message });
+                          } finally {
+                            setSecBusy(false);
+                          }
+                        }}
+                      >
+                        Rotate Password
+                      </Button>
+                    </CardContent>
                   </Card>
                 </div>
               )}

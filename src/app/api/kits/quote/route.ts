@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { validateCouponForOrder } from "@/lib/coupons";
+import { computeAvailableOnline } from "@/lib/server/inventory-math";
 
 const QuoteSchema = z.object({
   items: z
@@ -133,12 +134,9 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
-    const availableOnline = Math.max(
-      0,
-      matchedVariant.onlineAllocation -
-        matchedVariant.safetyBuffer -
-        matchedVariant.reservedStock
-    );
+    const availableOnline = matchedVariant.isArchived
+      ? 0
+      : computeAvailableOnline(matchedVariant);
 
     if (availableOnline < reqItem.quantity) {
       stockErrors.push(

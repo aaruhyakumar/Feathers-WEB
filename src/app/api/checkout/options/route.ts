@@ -2,12 +2,20 @@ import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
+import { calculateShippingQuote } from "@/lib/server/shipping-service";
 
 export async function GET(request: NextRequest) {
   await ensureDbReady();
   const db = getDb();
 
   const pincode = request.nextUrl.searchParams.get("pincode")?.trim() ?? "";
+  const subtotalParam = Number(
+    request.nextUrl.searchParams.get("subtotalPaise") ?? 0
+  );
+  const subtotalAfterDiscountPaise =
+    Number.isFinite(subtotalParam) && subtotalParam > 0
+      ? Math.round(subtotalParam)
+      : 0;
 
   const [settings] = await db
     .select()
@@ -15,22 +23,28 @@ export async function GET(request: NextRequest) {
     .where(eq(schema.storeSettings.id, 1))
     .limit(1);
 
-  const codEnabled = settings?.codEnabled ?? true;
-  const allowed = settings?.codAllowedPincodes ?? [];
-  const codEligibleForPincode =
-    codEnabled &&
-    (!pincode || allowed.length === 0 || allowed.includes(pincode));
-
-  const metroPrefix = ["1", "4", "5", "6"].includes(pincode.charAt(0));
-  const estimatedDays = pincode ? (metroPrefix ? "2–3" : "4–6") : "3–5";
-
-  return NextResponse.json({
-    codEnabled,
-    codMaxOrderPaise: settings?.codMaxOrderPaise ?? 1500000,
-    codEligibleForPincode,
-    freeShippingThresholdPaise:
-      settings?.freeShippingThresholdPaise ?? 499900,
-    defaultShippingPaise: settings?.defaultShippingPaise ?? 14900,
-    estimatedDays,
+  const quote = await calculateShippingQuote({
+    pincode: pincode || undefined,
+    itemsCount: 1,
+    subtotalAfterDiscountPaise,
+    settings,
   });
+
+  return NextResponse.json(
+    {
+      provider: quote.provider,
+      serviceable: quote.serviceable,
+      serviceabilityReason: quote.serviceabilityReason ?? null,
+      codEnabled: quote.codEnabled,
+      codMaxOrderPaise: quote.codMaxOrderPaise,
+      codEligibleForPincode: quote.codEligibleForPincode,
+      codEligibleForOrder: quote.codEligibleForOrder,
+      codUnavailableReason: quote.codUnavailableReason ?? null,
+      freeShippingThresholdPaise: quote.freeShippingThresholdPaise,
+      defaultShippingPaise: quote.defaultShippingPaise,
+      shippingPaise: quote.shippingPaise,
+      estimatedDays: quote.estimatedDays,
+    },
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
 }

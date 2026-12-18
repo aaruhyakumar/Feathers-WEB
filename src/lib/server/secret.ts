@@ -14,6 +14,11 @@ export function getRuntimeSecret(): string {
   if (configured && configured.length >= 16) {
     return configured;
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "CRITICAL: Production requires AUTH_SECRET with at least 16 characters."
+    );
+  }
   if (!globalForSecrets.__feathersRuntimeSecret) {
     globalForSecrets.__feathersRuntimeSecret = randomBytes(32).toString("hex");
   }

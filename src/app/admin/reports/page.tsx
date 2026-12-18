@@ -51,8 +51,12 @@ export default function AdminReportsPage() {
   const { user, permissions } = useAdminAuth();
   const api = useMemo(() => getAdminApiClient(), []);
 
-  const [fromDate, setFromDate] = useState("2026-11-10");
-  const [toDate, setToDate] = useState("2026-12-12");
+  const [fromDate, setFromDate] = useState(() =>
+    new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
+  );
+  const [toDate, setToDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [tab, setTab] = useState<
     "sales" | "gst" | "stock" | "profit" | "reconcile"
   >("sales");

@@ -39,13 +39,36 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const LIFECYCLE_STEPS: ReadonlyArray<{ key: OrderStatus; label: string }> = [
-  { key: "placed", label: "Placed" },
-  { key: "paid", label: "Paid" },
-  { key: "invoiced", label: "Invoiced" },
+  { key: "placed", label: "Placed / Paid" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "processing", label: "Processing" },
   { key: "packed", label: "Packed" },
   { key: "shipped", label: "Shipped" },
   { key: "delivered", label: "Delivered" },
 ];
+
+function getLifecycleStepIndex(status: OrderStatus): number {
+  switch (status) {
+    case "placed":
+    case "paid":
+      return 0;
+    case "confirmed":
+      return 1;
+    case "processing":
+    case "invoiced":
+      return 2;
+    case "packed":
+    case "ready_for_dispatch":
+      return 3;
+    case "shipped":
+    case "out_for_delivery":
+      return 4;
+    case "delivered":
+      return 5;
+    default:
+      return -1;
+  }
+}
 
 export default function AdminOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -61,6 +84,7 @@ export default function AdminOrderDetailPage() {
   const [shipModalOpen, setShipModalOpen] = useState(false);
   const [courier, setCourier] = useState("Delhivery Surface");
   const [trackingNo, setTrackingNo] = useState("");
+  const [trackingUrlInput, setTrackingUrlInput] = useState("");
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -132,11 +156,12 @@ export default function AdminOrderDetailPage() {
     ? order.items.every((i) => scannedSkus.includes(i.sku.toUpperCase()))
     : false;
 
-  const activeStepIdx = order
-    ? LIFECYCLE_STEPS.findIndex((s) => s.key === order.status)
-    : -1;
+  const activeStepIdx = order ? getLifecycleStepIndex(order.status) : -1;
   const isExceptionState =
+    order?.status === "pending_payment" ||
+    order?.status === "payment_failed" ||
     order?.status === "cancelled" ||
+    order?.status === "return_requested" ||
     order?.status === "returned" ||
     order?.paymentStatus === "failed";
 
@@ -228,7 +253,10 @@ export default function AdminOrderDetailPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {permissions?.canManageOrders && allowedNext.includes("paid") && (
+                  {permissions?.canManageOrders &&
+                    (allowedNext.includes("confirmed") ||
+                      (order.status === "pending_payment" &&
+                        order.paymentMethod === "cod")) && (
                     <Button
                       type="button"
                       variant="accent"
@@ -248,6 +276,48 @@ export default function AdminOrderDetailPage() {
                     </Button>
                   )}
 
+                  {permissions?.canPackOrders &&
+                    allowedNext.includes("processing") &&
+                    api.orders.beginProcessing && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        runAction.mutate(async () => {
+                          await api.orders.beginProcessing?.(order.id);
+                          pushToast({
+                            tone: "success",
+                            title: "Order moved to Processing.",
+                          });
+                        })
+                      }
+                    >
+                      Start Processing
+                    </Button>
+                  )}
+
+                  {permissions?.canManageOrders &&
+                    allowedNext.includes("invoiced") &&
+                    api.orders.markInvoiced && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        runAction.mutate(async () => {
+                          await api.orders.markInvoiced?.(order.id);
+                          pushToast({
+                            tone: "success",
+                            title: "Invoice issued for order.",
+                          });
+                        })
+                      }
+                    >
+                      Mark Invoiced
+                    </Button>
+                  )}
+
                   {permissions?.canPackOrders && allowedNext.includes("packed") && (
                     <Button
                       type="button"
@@ -263,7 +333,8 @@ export default function AdminOrderDetailPage() {
                     </Button>
                   )}
 
-                  {permissions?.canPackOrders && order.status === "packed" && (
+                  {permissions?.canPackOrders &&
+                    (order.status === "packed" || allowedNext.includes("ready_for_dispatch")) && (
                     <Button
                       type="button"
                       variant="outline"
@@ -273,13 +344,13 @@ export default function AdminOrderDetailPage() {
                           await api.orders.createLabel(order.id, courier);
                           pushToast({
                             tone: "success",
-                            title: "Shipping label generated.",
+                            title: "Shipping label generated — Ready for Dispatch.",
                           });
                         })
                       }
                     >
                       <Printer className="w-4 h-4" strokeWidth={1.75} />
-                      Create Label
+                      Create Label / Ready
                     </Button>
                   )}
 
@@ -289,15 +360,56 @@ export default function AdminOrderDetailPage() {
                       variant="accent"
                       size="sm"
                       onClick={() => {
+                        setCourier(order.shipment.courier || "Delhivery Surface");
                         setTrackingNo(
                           order.shipment.trackingNumber ||
                             `DLV${Math.floor(100000 + Math.random() * 899999)}IN`
                         );
+                        setTrackingUrlInput(order.shipment.trackingUrl ?? "");
                         setShipModalOpen(true);
                       }}
                     >
                       <Truck className="w-4 h-4" strokeWidth={1.75} />
                       Mark Shipped
+                    </Button>
+                  )}
+
+                  {permissions?.canManageOrders &&
+                    (order.status === "shipped" || order.status === "out_for_delivery") &&
+                    api.orders.updateTracking && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setCourier(order.shipment.courier || "Delhivery Surface");
+                        setTrackingNo(order.shipment.trackingNumber || "");
+                        setTrackingUrlInput(order.shipment.trackingUrl ?? "");
+                        setShipModalOpen(true);
+                      }}
+                    >
+                      Update Tracking
+                    </Button>
+                  )}
+
+                  {permissions?.canManageOrders &&
+                    allowedNext.includes("out_for_delivery") &&
+                    api.orders.markOutForDelivery && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        runAction.mutate(async () => {
+                          await api.orders.markOutForDelivery?.(order.id);
+                          pushToast({
+                            tone: "success",
+                            title: "Order marked Out for Delivery.",
+                          });
+                        })
+                      }
+                    >
+                      Out for Delivery
                     </Button>
                   )}
 
@@ -650,6 +762,33 @@ export default function AdminOrderDetailPage() {
               </Card>
 
               {/* Separated Confirmation-Protected Destructive Controls */}
+              {order.cancellation && (
+                <Card className="border-[var(--admin-amber-border)] bg-[var(--admin-amber-bg)]">
+                  <CardHeader>
+                    <CardTitle className="text-[var(--admin-amber)]">
+                      Cancellation &amp; Refund Status
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-1.5 text-xs text-[var(--admin-text)]">
+                    <div>
+                      <strong>Status:</strong> {order.cancellation.status} ({order.cancellation.requestedBy})
+                    </div>
+                    <div>
+                      <strong>Reason:</strong> {order.cancellation.reason}
+                    </div>
+                    <div>
+                      <strong>Inventory:</strong> {order.cancellation.inventoryAction}
+                    </div>
+                    {order.cancellation.refundRequired && (
+                      <div className="pt-1 font-semibold text-[var(--admin-red)]">
+                        Refund queued ({order.cancellation.refundStatus}):{" "}
+                        {formatInr(order.cancellation.refundAmountPaise)} — handled in Phase 08 financial refunds.
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
               {((permissions?.canRefund && order.paymentStatus === "paid") ||
                 (permissions?.canManageOrders && allowedNext.includes("cancelled"))) && (
                 <Card className="border-[var(--admin-red-border)]">
@@ -802,12 +941,33 @@ export default function AdminOrderDetailPage() {
             onSubmit={(e) => {
               e.preventDefault();
               runAction.mutate(async () => {
-                await api.orders.markShipped(order.id, courier, trackingNo);
-                setShipModalOpen(false);
-                pushToast({
-                  tone: "success",
-                  title: "Shipment marked dispatched with tracking.",
-                });
+                if (
+                  (order.status === "shipped" || order.status === "out_for_delivery") &&
+                  api.orders.updateTracking
+                ) {
+                  await api.orders.updateTracking(order.id, {
+                    courier,
+                    trackingNumber: trackingNo,
+                    trackingUrl: trackingUrlInput.trim() || undefined,
+                  });
+                  setShipModalOpen(false);
+                  pushToast({
+                    tone: "success",
+                    title: "Shipment tracking updated.",
+                  });
+                } else {
+                  await api.orders.markShipped(
+                    order.id,
+                    courier,
+                    trackingNo,
+                    trackingUrlInput.trim() || undefined
+                  );
+                  setShipModalOpen(false);
+                  pushToast({
+                    tone: "success",
+                    title: "Shipment marked dispatched with tracking.",
+                  });
+                }
               });
             }}
           >
@@ -832,12 +992,23 @@ export default function AdminOrderDetailPage() {
                 onChange={(e) => setTrackingNo(e.target.value)}
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Tracking URL (Optional)</label>
+              <Input
+                type="url"
+                placeholder="https://tracking.courier.example/..."
+                value={trackingUrlInput}
+                onChange={(e) => setTrackingUrlInput(e.target.value)}
+              />
+            </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setShipModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="accent">
-                Confirm Shipped
+                {order.status === "shipped" || order.status === "out_for_delivery"
+                  ? "Save Tracking"
+                  : "Confirm Shipped"}
               </Button>
             </div>
           </form>
