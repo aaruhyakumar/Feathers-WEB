@@ -105,14 +105,14 @@ export function GuidesHubClient() {
         <div className="w-full lg:w-[340px] shrink-0">
           <label
             htmlFor="guides-search-input"
-            className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/50 block mb-2"
+            className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#475569] block mb-2"
           >
             Search Guides by Topic or Spec
           </label>
           <div className="relative flex items-center">
             <Search
               size={15}
-              className="absolute left-3.5 text-black/45 pointer-events-none"
+              className="absolute left-3.5 text-[#475569] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -129,7 +129,7 @@ export function GuidesHubClient() {
                 type="button"
                 aria-label="Clear guide search"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 text-black/45 hover:text-black"
+                className="absolute right-3 text-[#475569] hover:text-black"
               >
                 <X size={14} />
               </button>
@@ -166,7 +166,7 @@ export function GuidesHubClient() {
                 <span>{cat === "All" ? "All Guides" : cat}</span>
                 <span
                   className={`text-[11px] tabular-nums ${
-                    active ? "text-white/70" : "text-black/45"
+                    active ? "text-white/80" : "text-[#475569]"
                   }`}
                 >
                   ({count})
@@ -239,7 +239,7 @@ export function GuidesHubClient() {
               height={460}
               sizes="(max-width: 1024px) 84vw, 400px"
               priority
-              quality={84}
+              quality={85}
               className="max-h-[310px] lg:max-h-[325px] max-w-full w-auto h-auto object-contain drop-shadow-[0_12px_22px_rgba(17,28,40,0.24)]"
             />
           </div>
@@ -338,7 +338,7 @@ export function GuidesHubClient() {
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 block mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#475569] block mb-1">
               CATALOGUE REFERENCE
             </span>
             <h2
@@ -399,13 +399,13 @@ export function GuidesHubClient() {
                     className="max-h-full max-w-full w-auto h-auto object-contain drop-shadow-[0_10px_16px_rgba(17,28,40,0.22)] transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-black/50 text-center">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#475569] text-center">
                     {product.brand} {product.series}
                   </span>
                 )}
               </div>
               <div className="space-y-1">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45 block">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#475569] block">
                   {product.brand} · {product.specs.weight}
                 </span>
                 <h3 className="text-[13px] font-semibold text-black leading-snug line-clamp-2">

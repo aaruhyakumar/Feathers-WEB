@@ -59,6 +59,7 @@ export function AccountAddressesPanel({
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const openNewForm = () => {
@@ -74,6 +75,7 @@ export function AccountAddressesPanel({
     setGstin("");
     setIsDefault(addresses.length === 0);
     setError(null);
+    setFieldErrors({});
     setSuccessMsg(null);
     setShowForm(true);
   };
@@ -91,6 +93,7 @@ export function AccountAddressesPanel({
     setGstin(addr.gstin || "");
     setIsDefault(addr.isDefault);
     setError(null);
+    setFieldErrors({});
     setSuccessMsg(null);
     setShowForm(true);
   };
@@ -100,26 +103,30 @@ export function AccountAddressesPanel({
     setError(null);
     setSuccessMsg(null);
 
+    const errs: Record<string, string> = {};
     if (fullName.trim().length < 2) {
-      setError("Enter recipient full name.");
-      return;
+      errs.fullName = "Enter recipient full name.";
     }
     if (phone.replace(/\D/g, "").length < 8) {
-      setError("Enter a valid mobile number.");
-      return;
+      errs.phone = "Enter a valid mobile number.";
     }
     if (line1.trim().length < 4) {
-      setError("Enter street or building address.");
-      return;
+      errs.line1 = "Enter street or building address.";
     }
     if (!/^\d{6}$/.test(pincode.trim())) {
-      setError("Enter a valid 6-digit PIN code.");
+      errs.pincode = "Enter a valid 6-digit PIN code.";
+    }
+    if (city.trim().length < 2) {
+      errs.city = "Enter city name.";
+    }
+    if (stateName.trim().length < 2) {
+      errs.state = "Enter state name.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
-    if (city.trim().length < 2 || stateName.trim().length < 2) {
-      setError("Enter city and state.");
-      return;
-    }
+    setFieldErrors({});
 
     setBusy(true);
     try {
@@ -255,6 +262,7 @@ export function AccountAddressesPanel({
       {showForm && (
         <form
           onSubmit={handleSave}
+          noValidate
           className="rounded-2xl border border-[#111C28]/14 bg-[#F7F8FA] p-5 sm:p-6 space-y-4"
         >
           <h3 className="text-[16px] font-bold text-[#111C28]">
@@ -290,10 +298,28 @@ export function AccountAddressesPanel({
                 id="addr-fullname"
                 required
                 autoComplete="name"
+                aria-invalid={Boolean(fieldErrors.fullName)}
+                aria-describedby={
+                  fieldErrors.fullName ? "addr-err-fullname" : undefined
+                }
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (fieldErrors.fullName) {
+                    setFieldErrors((p) => ({ ...p, fullName: "" }));
+                  }
+                }}
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+                  fieldErrors.fullName
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {fieldErrors.fullName && (
+                <p id="addr-err-fullname" className="text-[12px] text-red-700">
+                  {fieldErrors.fullName}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -309,11 +335,29 @@ export function AccountAddressesPanel({
                 inputMode="tel"
                 required
                 autoComplete="tel"
+                aria-invalid={Boolean(fieldErrors.phone)}
+                aria-describedby={
+                  fieldErrors.phone ? "addr-err-phone" : undefined
+                }
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (fieldErrors.phone) {
+                    setFieldErrors((p) => ({ ...p, phone: "" }));
+                  }
+                }}
                 placeholder="+91 98XXXXXXXX"
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+                  fieldErrors.phone
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {fieldErrors.phone && (
+                <p id="addr-err-phone" className="text-[12px] text-red-700">
+                  {fieldErrors.phone}
+                </p>
+              )}
             </div>
           </div>
 
@@ -329,10 +373,26 @@ export function AccountAddressesPanel({
               id="addr-line1"
               required
               autoComplete="address-line1"
+              aria-invalid={Boolean(fieldErrors.line1)}
+              aria-describedby={fieldErrors.line1 ? "addr-err-line1" : undefined}
               value={line1}
-              onChange={(e) => setLine1(e.target.value)}
-              className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+              onChange={(e) => {
+                setLine1(e.target.value);
+                if (fieldErrors.line1) {
+                  setFieldErrors((p) => ({ ...p, line1: "" }));
+                }
+              }}
+              className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+                fieldErrors.line1
+                  ? "border-red-500 focus:border-red-600"
+                  : "border-[#111C28]/20 focus:border-[#162332]"
+              }`}
             />
+            {fieldErrors.line1 && (
+              <p id="addr-err-line1" className="text-[12px] text-red-700">
+                {fieldErrors.line1}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -365,12 +425,28 @@ export function AccountAddressesPanel({
                 inputMode="numeric"
                 maxLength={6}
                 autoComplete="postal-code"
-                value={pincode}
-                onChange={(e) =>
-                  setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                aria-invalid={Boolean(fieldErrors.pincode)}
+                aria-describedby={
+                  fieldErrors.pincode ? "addr-err-pincode" : undefined
                 }
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] tabular-nums focus:outline-none focus:border-[#162332]"
+                value={pincode}
+                onChange={(e) => {
+                  setPincode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  if (fieldErrors.pincode) {
+                    setFieldErrors((p) => ({ ...p, pincode: "" }));
+                  }
+                }}
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] tabular-nums focus:outline-none ${
+                  fieldErrors.pincode
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {fieldErrors.pincode && (
+                <p id="addr-err-pincode" className="text-[12px] text-red-700">
+                  {fieldErrors.pincode}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -384,10 +460,26 @@ export function AccountAddressesPanel({
                 id="addr-city"
                 required
                 autoComplete="address-level2"
+                aria-invalid={Boolean(fieldErrors.city)}
+                aria-describedby={fieldErrors.city ? "addr-err-city" : undefined}
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  if (fieldErrors.city) {
+                    setFieldErrors((p) => ({ ...p, city: "" }));
+                  }
+                }}
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+                  fieldErrors.city
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {fieldErrors.city && (
+                <p id="addr-err-city" className="text-[12px] text-red-700">
+                  {fieldErrors.city}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -401,10 +493,28 @@ export function AccountAddressesPanel({
                 id="addr-state"
                 required
                 autoComplete="address-level1"
+                aria-invalid={Boolean(fieldErrors.state)}
+                aria-describedby={
+                  fieldErrors.state ? "addr-err-state" : undefined
+                }
                 value={stateName}
-                onChange={(e) => setStateName(e.target.value)}
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+                onChange={(e) => {
+                  setStateName(e.target.value);
+                  if (fieldErrors.state) {
+                    setFieldErrors((p) => ({ ...p, state: "" }));
+                  }
+                }}
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+                  fieldErrors.state
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {fieldErrors.state && (
+                <p id="addr-err-state" className="text-[12px] text-red-700">
+                  {fieldErrors.state}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">

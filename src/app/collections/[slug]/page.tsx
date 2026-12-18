@@ -92,7 +92,7 @@ function StaticCollectionShell({ slug }: { slug: string }) {
                     width={320}
                     height={320}
                     sizes="(max-width: 640px) 44vw, 220px"
-                    quality={78}
+                    quality={80}
                     loading="lazy"
                     className="max-h-full max-w-full w-auto h-auto object-contain"
                   />
@@ -168,7 +168,9 @@ export default function CollectionPage({
     >
       <Suspense
         fallback={
-          <div className="site-container type-label">LOADING COLLECTION...</div>
+          <div className="site-container min-h-[820px] type-label">
+            LOADING COLLECTION...
+          </div>
         }
       >
         <CollectionContent params={params} />

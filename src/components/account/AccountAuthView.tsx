@@ -68,6 +68,30 @@ export function AccountAuthView({
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [lookupErrors, setLookupErrors] = useState<Record<string, string>>({});
+
+  const handleValidatedLookupSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (lookupOrderNumber.trim().length < 4) {
+      errs.orderNumber = "Enter your order reference (e.g. FB-2026-0001).";
+    }
+    const contact = lookupContact.trim();
+    const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+    const digits = contact.replace(/\D/g, "");
+    const looksLikePhone = digits.length >= 8;
+    if (!contact) {
+      errs.contact = "Enter the email address or phone number used at checkout.";
+    } else if (!looksLikeEmail && !looksLikePhone) {
+      errs.contact = "Enter a valid email address or mobile number.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setLookupErrors(errs);
+      return;
+    }
+    setLookupErrors({});
+    onSubmitLookup(e);
+  };
 
   const handleValidatedAuthSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -480,22 +504,40 @@ export function AccountAuthView({
             </div>
           </div>
 
-          <form onSubmit={onSubmitLookup} className="space-y-3.5">
+          <form onSubmit={handleValidatedLookupSubmit} noValidate className="space-y-3.5">
             <div className="space-y-1.5">
               <label
                 htmlFor="guest-order-number"
                 className="block text-[13px] font-medium text-[#111C28]"
               >
-                Order reference
+                Order reference <span className="text-red-700">*</span>
               </label>
               <input
                 id="guest-order-number"
                 required
+                aria-invalid={Boolean(lookupErrors.orderNumber)}
+                aria-describedby={
+                  lookupErrors.orderNumber ? "lookup-err-order" : undefined
+                }
                 value={lookupOrderNumber}
-                onChange={(e) => onChangeLookupOrderNumber(e.target.value)}
+                onChange={(e) => {
+                  onChangeLookupOrderNumber(e.target.value);
+                  if (lookupErrors.orderNumber) {
+                    setLookupErrors((p) => ({ ...p, orderNumber: "" }));
+                  }
+                }}
                 placeholder="e.g. FB-2026-0001"
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] uppercase placeholder:normal-case placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] uppercase placeholder:normal-case placeholder:text-[#94A3B8] focus:outline-none ${
+                  lookupErrors.orderNumber
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {lookupErrors.orderNumber && (
+                <p id="lookup-err-order" className="text-[12px] text-red-700">
+                  {lookupErrors.orderNumber}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -503,16 +545,34 @@ export function AccountAuthView({
                 htmlFor="guest-order-contact"
                 className="block text-[13px] font-medium text-[#111C28]"
               >
-                Email address or phone number
+                Email address or phone number <span className="text-red-700">*</span>
               </label>
               <input
                 id="guest-order-contact"
                 required
+                aria-invalid={Boolean(lookupErrors.contact)}
+                aria-describedby={
+                  lookupErrors.contact ? "lookup-err-contact" : undefined
+                }
                 value={lookupContact}
-                onChange={(e) => onChangeLookupContact(e.target.value)}
+                onChange={(e) => {
+                  onChangeLookupContact(e.target.value);
+                  if (lookupErrors.contact) {
+                    setLookupErrors((p) => ({ ...p, contact: "" }));
+                  }
+                }}
                 placeholder="you@example.com or 10-digit mobile"
-                className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+                className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none ${
+                  lookupErrors.contact
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#111C28]/20 focus:border-[#162332]"
+                }`}
               />
+              {lookupErrors.contact && (
+                <p id="lookup-err-contact" className="text-[12px] text-red-700">
+                  {lookupErrors.contact}
+                </p>
+              )}
             </div>
 
             <button

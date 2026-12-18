@@ -129,7 +129,7 @@ export function BagsAndApparel() {
                   width={480}
                   height={480}
                   sizes="(max-width: 1024px) 84vw, 440px"
-                  quality={84}
+                  quality={85}
                   loading="lazy"
                   className="max-h-[96%] max-w-[94%] w-auto h-auto object-contain product-shadow-light scale-[1.16] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.22]"
                 />

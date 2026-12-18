@@ -963,7 +963,7 @@ export function StudioClient() {
                 </TransitionLink>
               </div>
 
-              <p className="text-[12.5px] text-[#64748B]">
+              <p className="text-[12.5px] text-[#475569]">
                 Inspecting {catalog.length} published catalogue products ·{" "}
                 {Object.keys(VERIFIED_3D_MODELS).length > 0
                   ? `${Object.keys(VERIFIED_3D_MODELS).length} interactive 3D models & studio photography`
@@ -988,9 +988,9 @@ export function StudioClient() {
                     }}
                     className="group text-left rounded-2xl border border-[#111C28]/10 bg-white p-3.5 flex flex-col justify-between gap-2.5 hover:border-[#111C28]/28 transition-colors cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold">
-                      <span className="text-[#475569]">{item.brand}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#F7F8FA] border border-[#111C28]/10 text-[#111C28]">
+                    <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-semibold">
+                      <span className="text-[#475569] truncate">{item.brand}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F7F8FA] border border-[#111C28]/10 text-[#111C28] whitespace-nowrap shrink-0">
                         {hasModel ? "3D Model" : "Studio photos"}
                       </span>
                     </div>

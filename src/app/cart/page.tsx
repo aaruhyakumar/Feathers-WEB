@@ -902,7 +902,7 @@ export default function CartPage() {
                             {/* Controls Row: Quantity, Edit Options, Move to Wishlist, Remove */}
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                               <div className="flex items-center gap-3">
-                                <div className="h-9 inline-flex items-center border border-[#111C28]/18 rounded-xl bg-white px-2 gap-2">
+                                <div className="h-10 sm:h-9 inline-flex items-center border border-[#111C28]/18 rounded-xl bg-white px-1 gap-1">
                                   <button
                                     type="button"
                                     aria-label={`Decrease quantity for ${displayName}`}
@@ -910,7 +910,7 @@ export default function CartPage() {
                                     onClick={() =>
                                       updateBagQuantity(idx, item.quantity - 1)
                                     }
-                                    className="w-6 h-6 rounded flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                                   >
                                     <Minus size={13} />
                                   </button>
@@ -924,7 +924,7 @@ export default function CartPage() {
                                     onClick={() =>
                                       updateBagQuantity(idx, item.quantity + 1)
                                     }
-                                    className="w-6 h-6 rounded flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#111C28]/75 hover:bg-[#F2F4F7] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                                   >
                                     <Plus size={13} />
                                   </button>

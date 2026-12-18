@@ -43,11 +43,24 @@ export function SupportCentreTab({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setFeedback(null);
+    const errs: Record<string, string> = {};
+    if (subject.trim().length < 3) {
+      errs.subject = "Enter a brief subject (at least 3 characters).";
+    }
+    if (message.trim().length < 10) {
+      errs.message = "Describe your request in at least 10 characters.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     try {
       const res = await fetch("/api/customer/support", {
@@ -157,6 +170,7 @@ export function SupportCentreTab({
       {/* Submit Support Request */}
       <form
         onSubmit={handleSubmit}
+        noValidate
         className="rounded-2xl border border-[#111C28]/12 bg-white p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-center gap-2">
@@ -250,11 +264,29 @@ export function SupportCentreTab({
           <input
             id="support-subject"
             required
+            aria-invalid={Boolean(fieldErrors.subject)}
+            aria-describedby={
+              fieldErrors.subject ? "support-err-subject" : undefined
+            }
             value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              if (fieldErrors.subject) {
+                setFieldErrors((p) => ({ ...p, subject: "" }));
+              }
+            }}
             placeholder="Brief summary of your enquiry"
-            className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+            className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none ${
+              fieldErrors.subject
+                ? "border-red-500 focus:border-red-600"
+                : "border-[#111C28]/20 focus:border-[#162332]"
+            }`}
           />
+          {fieldErrors.subject && (
+            <p id="support-err-subject" className="text-[12px] text-red-700">
+              {fieldErrors.subject}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -268,11 +300,29 @@ export function SupportCentreTab({
             id="support-message"
             required
             rows={4}
+            aria-invalid={Boolean(fieldErrors.message)}
+            aria-describedby={
+              fieldErrors.message ? "support-err-message" : undefined
+            }
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setMessage(e.target.value);
+              if (fieldErrors.message) {
+                setFieldErrors((p) => ({ ...p, message: "" }));
+              }
+            }}
             placeholder="Describe your order question, return/exchange need, or equipment enquiry"
-            className="w-full rounded-xl border border-[#111C28]/20 bg-white px-3.5 py-2.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+            className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none ${
+              fieldErrors.message
+                ? "border-red-500 focus:border-red-600"
+                : "border-[#111C28]/20 focus:border-[#162332]"
+            }`}
           />
+          {fieldErrors.message && (
+            <p id="support-err-message" className="text-[12px] text-red-700">
+              {fieldErrors.message}
+            </p>
+          )}
         </div>
 
         <button

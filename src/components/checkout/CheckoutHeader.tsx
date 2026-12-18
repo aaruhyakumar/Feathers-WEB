@@ -103,7 +103,7 @@ export function CheckoutHeader({
               ? "bg-amber-50 text-amber-800 border border-amber-200 font-medium"
               : isFailed
               ? "bg-red-50 text-red-700 border border-red-200 font-medium"
-              : "text-[#64748B] font-medium";
+              : "text-[#475569] font-medium";
 
             const badgeClass = isActive
               ? "bg-white text-[#162332]"
@@ -113,7 +113,7 @@ export function CheckoutHeader({
               ? "bg-amber-600 text-white"
               : isFailed
               ? "bg-red-600 text-white"
-              : "bg-[#F7F8FA] text-[#64748B] border border-[#111C28]/15";
+              : "bg-[#F7F8FA] text-[#475569] border border-[#111C28]/15";
 
             return (
               <React.Fragment key={step.id}>
@@ -189,7 +189,7 @@ export function CheckoutHeader({
                 ? "text-amber-800 font-medium"
                 : isFailed
                 ? "text-red-700 font-medium"
-                : "text-[#64748B] font-medium";
+                : "text-[#475569] font-medium";
 
               return (
                 <React.Fragment key={step.id}>

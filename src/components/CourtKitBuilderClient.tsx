@@ -1430,7 +1430,7 @@ export function CourtKitBuilderClient() {
                 )}
               </div>
 
-              <p className="text-[12.5px] text-[#64748B]">
+              <p className="text-[12.5px] text-[#475569]">
                 Live pricing and variant stock across {pool.length} catalogue
                 products · Skip any category or adjust anytime
               </p>
@@ -2859,25 +2859,25 @@ export function CourtKitBuilderClient() {
                             {item.colour} · {item.size}
                           </div>
                           <div className="flex items-center justify-between gap-2 mt-1.5">
-                            <div className="inline-flex items-center border border-[#111C28]/15 rounded-lg bg-[#F7F8FA] px-1.5 py-0.5 gap-2 text-[11.5px] font-semibold">
+                            <div className="inline-flex items-center border border-[#111C28]/15 rounded-lg bg-[#F7F8FA] p-0.5 gap-0.5 text-[11.5px] font-semibold">
                               <button
                                 type="button"
                                 aria-label="Decrease kit quantity"
                                 onClick={() =>
                                   handleUpdateKitQty(item.slug, item.sku, -1)
                                 }
-                                className="cursor-pointer"
+                                className="w-7 h-7 rounded inline-flex items-center justify-center hover:bg-white cursor-pointer transition-colors"
                               >
                                 <Minus size={11} />
                               </button>
-                              <span className="tabular-nums">{item.quantity}</span>
+                              <span className="tabular-nums min-w-[1.25rem] text-center">{item.quantity}</span>
                               <button
                                 type="button"
                                 aria-label="Increase kit quantity"
                                 onClick={() =>
                                   handleUpdateKitQty(item.slug, item.sku, 1)
                                 }
-                                className="cursor-pointer"
+                                className="w-7 h-7 rounded inline-flex items-center justify-center hover:bg-white cursor-pointer transition-colors"
                               >
                                 <Plus size={11} />
                               </button>
@@ -2889,14 +2889,14 @@ export function CourtKitBuilderClient() {
                           </div>
                         </div>
 
-                        <div className="flex flex-col items-end gap-1 shrink-0">
+                        <div className="flex flex-col items-end gap-0.5 shrink-0">
                           <button
                             type="button"
                             onClick={() =>
                               navigateStep(normalizeKitSlot(item.slot))
                             }
                             aria-label={`Edit ${prod?.name ?? item.slug}`}
-                            className="text-[11px] font-semibold text-[#162332] hover:underline cursor-pointer"
+                            className="px-2 py-1 min-h-[28px] rounded text-[11.5px] font-semibold text-[#162332] hover:underline cursor-pointer"
                           >
                             Edit
                           </button>
@@ -2906,7 +2906,7 @@ export function CourtKitBuilderClient() {
                             onClick={() =>
                               handleRemoveKitItem(item.slug, item.sku)
                             }
-                            className="text-[#64748B] hover:text-red-700 cursor-pointer"
+                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748B] hover:text-red-700 hover:bg-red-50/70 cursor-pointer transition-colors"
                           >
                             <Trash2 size={13} />
                           </button>

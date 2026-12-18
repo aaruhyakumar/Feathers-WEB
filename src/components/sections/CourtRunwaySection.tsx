@@ -104,6 +104,7 @@ export function CourtRunwaySection({
     toggleWishlist,
     isCompared,
     toggleCompare,
+    acquireScrollLock,
   } = useMotionContext();
 
   const [categoryId, setCategoryId] = useState<RunwayCategoryId>(defaultCategory);
@@ -192,6 +193,28 @@ export function CourtRunwaySection({
   const [spotlightSourceRect, setSpotlightSourceRect] = useState<DOMRect | null>(null);
   const [kitDialogOpen, setKitDialogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const mobileSheetCloseRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const releaseLock = acquireScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileSheetOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const raf = window.requestAnimationFrame(() => {
+      mobileSheetCloseRef.current?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+      prevFocused?.focus?.();
+    };
+  }, [mobileSheetOpen, acquireScrollLock]);
 
   // Add to cart state
   const [detailAddStatus, setDetailAddStatus] = useState<"idle" | "adding" | "success">("idle");
@@ -1173,21 +1196,6 @@ export function CourtRunwaySection({
                   </button>
                 </div>
 
-                {/* Quick 3D Inspect Trigger */}
-                <button
-                  type="button"
-                  data-ring-control
-                  onClick={() => openSpotlightFor(activeIndex)}
-                  aria-label={`Quick 3D View for ${activeProduct.name}`}
-                  className={`hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-full border text-xs font-semibold uppercase tracking-[0.1em] backdrop-blur-sm transition-colors ${isDark
-                    ? "bg-[#181C21]/90 border-white/20 text-white hover:bg-white hover:text-[#111C28]"
-                    : "bg-white/95 border-black/20 text-black hover:bg-[#162332] hover:text-white"
-                    }`}
-                >
-                  <Eye size={13} />
-                  <span>Quick 3D View</span>
-                </button>
-
                 {/* Position Dots (WCAG >= 24x24px touch target) */}
                 <div
                   role="tablist"
@@ -1653,6 +1661,7 @@ export function CourtRunwaySection({
               <div className="flex items-center justify-between border-b border-white/15 pb-3">
                 <span className="type-label text-white">Select Options</span>
                 <button
+                  ref={mobileSheetCloseRef}
                   type="button"
                   onClick={() => setMobileSheetOpen(false)}
                   aria-label="Close options"

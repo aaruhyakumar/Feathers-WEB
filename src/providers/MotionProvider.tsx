@@ -10,7 +10,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -148,12 +148,14 @@ export function useMotionContext() {
 function PathnameWatcher({
   onPathChange,
 }: {
-  onPathChange: (pathname: string) => void;
+  onPathChange: (pathname: string, search: string) => void;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchString = searchParams.toString();
   useEffect(() => {
-    onPathChange(pathname);
-  }, [pathname, onPathChange]);
+    onPathChange(pathname, searchString);
+  }, [pathname, searchString, onPathChange]);
   return null;
 }
 
@@ -308,7 +310,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
             fetch("/api/customer/cart/merge", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ items: initialBag }),
+              body: JSON.stringify({
+                items: bagItemsRef.current.length > 0 ? bagItemsRef.current : initialBag,
+              }),
             }).catch(() => null),
           ]);
           if (active && wishRes?.ok) {
@@ -727,7 +731,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       nextItems: BagItemInput[],
       prevSnapshot: BagItemInput[]
     ): Promise<boolean> => {
-      if (!customerUserRef.current) return true;
+      if (!customerUserRef.current) {
+        try {
+          window.localStorage.setItem(
+            "feathers_bag_v1",
+            JSON.stringify(nextItems)
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        return true;
+      }
       try {
         const res = await fetch("/api/customer/cart", {
           method: "PUT",
@@ -933,7 +947,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const lastScrollYRef = useRef(0);
+  const lastRoutePathnameRef = useRef<string | null>(null);
   const pendingHrefRef = useRef<string | null>(null);
+  const transitionHoldTimeoutRef = useRef<number | null>(null);
   const themeTriggersRef = useRef<ScrollTrigger[]>([]);
 
   // Reduced motion listener
@@ -1155,8 +1171,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const handlePathChange = useCallback(
-    (nextPathname: string) => {
-      void nextPathname;
+    (nextPathname: string, _nextSearch = "") => {
+      void _nextSearch;
+      if (transitionHoldTimeoutRef.current !== null) {
+        window.clearTimeout(transitionHoldTimeoutRef.current);
+        transitionHoldTimeoutRef.current = null;
+      }
+
+      const isInitialMount = lastRoutePathnameRef.current === null;
+      const pathnameChanged = lastRoutePathnameRef.current !== nextPathname;
+      lastRoutePathnameRef.current = nextPathname;
+
       const syncRaf = requestAnimationFrame(() => refreshThemeTriggers());
       const timer = window.setTimeout(() => {
         refreshThemeTriggers();
@@ -1184,10 +1209,13 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         window.scrollTo(0, 0);
       };
 
-      syncViewportScroll();
-      const postMountScrollRaf = requestAnimationFrame(() => {
+      let postMountScrollRaf = 0;
+      if (isInitialMount || pathnameChanged) {
         syncViewportScroll();
-      });
+        postMountScrollRaf = requestAnimationFrame(() => {
+          syncViewportScroll();
+        });
+      }
 
       if (
         transitionPhaseRef.current === "holding" ||
@@ -1205,7 +1233,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         }, 0);
         return () => {
           cancelAnimationFrame(syncRaf);
-          cancelAnimationFrame(postMountScrollRaf);
+          if (postMountScrollRaf) cancelAnimationFrame(postMountScrollRaf);
           window.clearTimeout(timer);
           window.clearTimeout(exitTimer);
         };
@@ -1213,7 +1241,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
       return () => {
         cancelAnimationFrame(syncRaf);
-        cancelAnimationFrame(postMountScrollRaf);
+        if (postMountScrollRaf) cancelAnimationFrame(postMountScrollRaf);
         window.clearTimeout(timer);
       };
     },
@@ -1247,7 +1275,42 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           ? window.location.pathname.slice(BASE_PATH.length) || "/"
           : window.location.pathname;
 
-      if (href === currentPath && !window.location.search && !window.location.hash) {
+      let targetPath = href;
+      let targetSearch = "";
+      let targetHash = "";
+      try {
+        const parsed = new URL(href, window.location.origin);
+        targetPath =
+          BASE_PATH && parsed.pathname.startsWith(BASE_PATH)
+            ? parsed.pathname.slice(BASE_PATH.length) || "/"
+            : parsed.pathname;
+        targetSearch = parsed.search;
+        targetHash = parsed.hash;
+      } catch {
+        // Keep href fallback if non-standard string
+      }
+
+      const currentFull = `${currentPath}${window.location.search}${window.location.hash}`;
+      const targetFull = `${targetPath}${targetSearch}${targetHash}`;
+
+      if (targetFull === currentFull) {
+        if (targetHash && targetHash.length > 1) {
+          const el = document.getElementById(decodeURIComponent(targetHash.slice(1)));
+          if (el) {
+            if (lenisRef.current) {
+              lenisRef.current.scrollTo(el, {
+                offset: -144,
+                immediate: reducedMotion,
+              });
+            } else {
+              el.scrollIntoView({
+                behavior: reducedMotion ? "auto" : "smooth",
+                block: "start",
+              });
+            }
+            return;
+          }
+        }
         if (lenisRef.current) {
           lenisRef.current.scrollTo(0, { immediate: reducedMotion });
         } else {
@@ -1255,6 +1318,22 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
             top: 0,
             behavior: reducedMotion ? "auto" : "smooth",
           });
+        }
+        return;
+      }
+
+      // Same-pathname query/hash change (e.g. header sub-category filters): navigate directly without locking curtain
+      if (targetPath === currentPath) {
+        router.push(href);
+        if (!targetHash) {
+          if (lenisRef.current) {
+            lenisRef.current.scrollTo(0, { immediate: reducedMotion });
+          } else {
+            window.scrollTo({
+              top: 0,
+              behavior: reducedMotion ? "auto" : "smooth",
+            });
+          }
         }
         return;
       }
@@ -1272,6 +1351,22 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       window.setTimeout(() => {
         updateTransitionPhase("holding");
         router.push(pendingHrefRef.current || href);
+        if (transitionHoldTimeoutRef.current !== null) {
+          window.clearTimeout(transitionHoldTimeoutRef.current);
+        }
+        // Failsafe: never allow PageTransition overlay to remain stuck if router navigation is aborted
+        transitionHoldTimeoutRef.current = window.setTimeout(() => {
+          transitionHoldTimeoutRef.current = null;
+          if (
+            transitionPhaseRef.current === "holding" ||
+            transitionPhaseRef.current === "entering"
+          ) {
+            updateTransitionPhase("exiting");
+            window.setTimeout(() => {
+              updateTransitionPhase("idle");
+            }, halfMs);
+          }
+        }, 1800);
       }, halfMs);
     },
     [reducedMotion, router, updateTransitionPhase]

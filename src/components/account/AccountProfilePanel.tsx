@@ -26,6 +26,7 @@ export function AccountProfilePanel({
   const [phone, setPhone] = useState(initialPhone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,14 +34,18 @@ export function AccountProfilePanel({
     setError(null);
     setSuccessMsg(null);
 
+    const errs: Record<string, string> = {};
     if (name.trim().length < 2) {
-      setError("Full name must be at least 2 characters.");
-      return;
+      errs.name = "Full name must be at least 2 characters.";
     }
     if (phone.trim() && phone.replace(/\D/g, "").length < 8) {
-      setError("Enter a valid mobile number or leave it blank.");
+      errs.phone = "Enter a valid mobile number or leave it blank.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
+    setFieldErrors({});
 
     setBusy(true);
     try {
@@ -118,13 +123,27 @@ export function AccountProfilePanel({
             type="text"
             autoComplete="name"
             required
+            aria-invalid={Boolean(fieldErrors.name)}
+            aria-describedby={fieldErrors.name ? "profile-err-name" : undefined}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
               setSuccessMsg(null);
+              if (fieldErrors.name) {
+                setFieldErrors((p) => ({ ...p, name: "" }));
+              }
             }}
-            className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none focus:border-[#162332]"
+            className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] focus:outline-none ${
+              fieldErrors.name
+                ? "border-red-500 focus:border-red-600"
+                : "border-[#111C28]/20 focus:border-[#162332]"
+            }`}
           />
+          {fieldErrors.name && (
+            <p id="profile-err-name" className="text-[12px] text-red-700">
+              {fieldErrors.name}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -166,14 +185,30 @@ export function AccountProfilePanel({
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            aria-invalid={Boolean(fieldErrors.phone)}
+            aria-describedby={
+              fieldErrors.phone ? "profile-err-phone" : undefined
+            }
             value={phone}
             onChange={(e) => {
               setPhone(e.target.value);
               setSuccessMsg(null);
+              if (fieldErrors.phone) {
+                setFieldErrors((p) => ({ ...p, phone: "" }));
+              }
             }}
             placeholder="+91 98XXXXXXXX"
-            className="w-full h-11 rounded-xl border border-[#111C28]/20 bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#162332]"
+            className={`w-full h-11 rounded-xl border bg-white px-3.5 text-[14px] text-[#111C28] placeholder:text-[#94A3B8] focus:outline-none ${
+              fieldErrors.phone
+                ? "border-red-500 focus:border-red-600"
+                : "border-[#111C28]/20 focus:border-[#162332]"
+            }`}
           />
+          {fieldErrors.phone && (
+            <p id="profile-err-phone" className="text-[12px] text-red-700">
+              {fieldErrors.phone}
+            </p>
+          )}
         </div>
 
         <div className="pt-2">

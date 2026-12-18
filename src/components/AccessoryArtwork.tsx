@@ -42,7 +42,7 @@ export function AccessoryArtwork({
         }
         priority={priority}
         loading={priority ? undefined : "lazy"}
-        quality={priority ? 85 : 78}
+        quality={priority ? 85 : 80}
         draggable={false}
         className={`${className} object-contain pointer-events-none`}
       />

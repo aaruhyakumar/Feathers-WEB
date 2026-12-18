@@ -508,7 +508,7 @@ export function RacketFinderClient() {
                 </TransitionLink>
               </div>
 
-              <p className="text-[12.5px] text-[#64748B]">
+              <p className="text-[12.5px] text-[#475569]">
                 No sign-in required · Matches real specifications and live stock
                 across {racquetsPool.length} rackets
               </p>

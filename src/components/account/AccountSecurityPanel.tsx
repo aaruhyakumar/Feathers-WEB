@@ -41,6 +41,7 @@ export function AccountSecurityPanel({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
@@ -48,18 +49,21 @@ export function AccountSecurityPanel({
     setError(null);
     setSuccessMsg(null);
 
+    const errs: Record<string, string> = {};
     if (!currentPassword) {
-      setError("Enter your current password.");
-      return;
+      errs.currentPassword = "Enter your current password.";
     }
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+      errs.newPassword = "New password must be at least 8 characters.";
+    }
+    if (!confirmPassword || newPassword !== confirmPassword) {
+      errs.confirmPassword = "New password and confirmation do not match.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
-    if (newPassword !== confirmPassword) {
-      setError("New password and confirmation do not match.");
-      return;
-    }
+    setFieldErrors({});
 
     setBusy(true);
     try {
@@ -147,14 +151,29 @@ export function AccountSecurityPanel({
             >
               Current password
             </label>
-            <div className="flex items-center h-11 rounded-xl border border-[#111C28]/20 bg-white overflow-hidden focus-within:border-[#162332]">
+            <div
+              className={`flex items-center h-11 rounded-xl border bg-white overflow-hidden focus-within:border-[#162332] ${
+                fieldErrors.currentPassword
+                  ? "border-red-500 focus-within:border-red-600"
+                  : "border-[#111C28]/20"
+              }`}
+            >
               <input
                 id="sec-current-pw"
                 type={showCurrent ? "text" : "password"}
                 autoComplete="current-password"
                 required
+                aria-invalid={Boolean(fieldErrors.currentPassword)}
+                aria-describedby={
+                  fieldErrors.currentPassword ? "sec-err-current" : undefined
+                }
                 value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  if (fieldErrors.currentPassword) {
+                    setFieldErrors((p) => ({ ...p, currentPassword: "" }));
+                  }
+                }}
                 className="w-full h-full px-3.5 text-[14px] text-[#111C28] focus:outline-none bg-transparent"
               />
               <button
@@ -168,6 +187,11 @@ export function AccountSecurityPanel({
                 {showCurrent ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
+            {fieldErrors.currentPassword && (
+              <p id="sec-err-current" className="text-[12px] text-red-700">
+                {fieldErrors.currentPassword}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -178,15 +202,30 @@ export function AccountSecurityPanel({
               >
                 New password (min 8 chars)
               </label>
-              <div className="flex items-center h-11 rounded-xl border border-[#111C28]/20 bg-white overflow-hidden focus-within:border-[#162332]">
+              <div
+                className={`flex items-center h-11 rounded-xl border bg-white overflow-hidden focus-within:border-[#162332] ${
+                  fieldErrors.newPassword
+                    ? "border-red-500 focus-within:border-red-600"
+                    : "border-[#111C28]/20"
+                }`}
+              >
                 <input
                   id="sec-new-pw"
                   type={showNew ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
                   required
+                  aria-invalid={Boolean(fieldErrors.newPassword)}
+                  aria-describedby={
+                    fieldErrors.newPassword ? "sec-err-new" : undefined
+                  }
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (fieldErrors.newPassword) {
+                      setFieldErrors((p) => ({ ...p, newPassword: "" }));
+                    }
+                  }}
                   className="w-full h-full px-3.5 text-[14px] text-[#111C28] focus:outline-none bg-transparent"
                 />
                 <button
@@ -200,6 +239,11 @@ export function AccountSecurityPanel({
                   {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {fieldErrors.newPassword && (
+                <p id="sec-err-new" className="text-[12px] text-red-700">
+                  {fieldErrors.newPassword}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -209,15 +253,30 @@ export function AccountSecurityPanel({
               >
                 Confirm new password
               </label>
-              <div className="flex items-center h-11 rounded-xl border border-[#111C28]/20 bg-white overflow-hidden focus-within:border-[#162332]">
+              <div
+                className={`flex items-center h-11 rounded-xl border bg-white overflow-hidden focus-within:border-[#162332] ${
+                  fieldErrors.confirmPassword
+                    ? "border-red-500 focus-within:border-red-600"
+                    : "border-[#111C28]/20"
+                }`}
+              >
                 <input
                   id="sec-confirm-pw"
                   type={showConfirm ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
                   required
+                  aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                  aria-describedby={
+                    fieldErrors.confirmPassword ? "sec-err-confirm" : undefined
+                  }
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (fieldErrors.confirmPassword) {
+                      setFieldErrors((p) => ({ ...p, confirmPassword: "" }));
+                    }
+                  }}
                   className="w-full h-full px-3.5 text-[14px] text-[#111C28] focus:outline-none bg-transparent"
                 />
                 <button
@@ -233,6 +292,11 @@ export function AccountSecurityPanel({
                   {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {fieldErrors.confirmPassword && (
+                <p id="sec-err-confirm" className="text-[12px] text-red-700">
+                  {fieldErrors.confirmPassword}
+                </p>
+              )}
             </div>
           </div>
 

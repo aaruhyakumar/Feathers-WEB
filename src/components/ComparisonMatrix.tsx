@@ -425,7 +425,7 @@ export function ComparisonMatrix({
                         onClick={() => onRemove(product.slug)}
                         aria-label={`Remove ${product.name} from comparison`}
                         title="Remove product"
-                        className="w-7 h-7 rounded-full border border-[#111C28]/12 bg-white text-[#475569] hover:text-[#111C28] hover:border-[#111C28] flex items-center justify-center shrink-0 transition-colors cursor-pointer mt-0.5"
+                        className="w-9 h-9 sm:w-7 sm:h-7 rounded-full border border-[#111C28]/12 bg-white text-[#475569] hover:text-[#111C28] hover:border-[#111C28] flex items-center justify-center shrink-0 transition-colors cursor-pointer mt-0.5"
                       >
                         <Trash2 size={12} />
                       </button>

@@ -22,16 +22,35 @@ export function CourtKitDialog({ open, onClose, onNotify }: CourtKitDialogProps)
     cartCount,
     updateBagQuantity,
     removeFromBag,
+    acquireScrollLock,
   } = useMotionContext();
+  const onCloseRef = React.useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    const releaseScrollLock = acquireScrollLock();
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseScrollLock();
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      prevFocused?.focus?.();
+    };
+  }, [open, acquireScrollLock]);
 
   const subtotal = useMemo(
     () => bagItems.reduce((sum, item) => sum + item.price * item.quantity, 0),

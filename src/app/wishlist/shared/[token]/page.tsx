@@ -201,7 +201,7 @@ export default function SharedWishlistPage({
   return (
     <div
       data-theme="light"
-      className="min-h-screen bg-white text-black pt-[120px] pb-24"
+      className="min-h-screen bg-white text-black pt-[148px] sm:pt-[152px] md:pt-[144px] pb-24"
     >
       <Suspense
         fallback={

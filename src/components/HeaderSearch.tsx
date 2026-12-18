@@ -993,7 +993,7 @@ export function HeaderSearch({
                                     width={56}
                                     height={56}
                                     sizes="56px"
-                                    quality={78}
+                                    quality={75}
                                     loading="lazy"
                                     className="max-h-full max-w-full w-auto h-auto object-contain"
                                   />
