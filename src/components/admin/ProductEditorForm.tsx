@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type Resolver } from "react-hook-form";
 import { z } from "zod";
 import {
   ArrowDown,
@@ -120,8 +120,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
   const [saving, setSaving] = useState(false);
 
   const form = useForm<ProductFormValues>({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(ProductFormSchema) as any,
+    resolver: zodResolver(ProductFormSchema) as unknown as Resolver<ProductFormValues>,
     defaultValues: {
       name: product?.name ?? "",
       brand: product?.brand ?? "Yonex",

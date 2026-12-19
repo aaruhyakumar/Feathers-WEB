@@ -4,6 +4,11 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { queueNotification } from "@/lib/notifications";
+import {
+  assertSameOrigin,
+  enforceRateLimit,
+  getClientIp,
+} from "@/lib/server/admin-gateway";
 
 const RegisterSchema = z.object({
   tournamentId: z.string().uuid(),
@@ -15,6 +20,18 @@ const RegisterSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const csrfErr = assertSameOrigin(request);
+  if (csrfErr) return csrfErr;
+
+  const ip = getClientIp(request);
+  const ipLimitErr = await enforceRateLimit(
+    `tournament-register-ip:${ip}`,
+    10,
+    60_000,
+    "Too many registration attempts. Please try again in a minute."
+  );
+  if (ipLimitErr) return ipLimitErr;
+
   const body = await request.json().catch(() => null);
   const parsed = RegisterSchema.safeParse(body);
   if (!parsed.success) {
@@ -23,6 +40,14 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+
+  const emailLimitErr = await enforceRateLimit(
+    `tournament-register-email:${parsed.data.email.toLowerCase()}`,
+    5,
+    10 * 60_000,
+    "Too many registration attempts for this email. Please try again later."
+  );
+  if (emailLimitErr) return emailLimitErr;
 
   await ensureDbReady();
   const db = getDb();

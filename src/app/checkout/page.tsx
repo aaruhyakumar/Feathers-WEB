@@ -704,9 +704,7 @@ export default function CheckoutPage() {
         await handleCreateSavedAddress();
       }
 
-      const idempotencyKey = `chk_${Date.now()}_${Math.random()
-        .toString(36)
-        .slice(2, 8)}`;
+      const idempotencyKey = `chk_${crypto.randomUUID()}`;
 
       const cleanGstin =
         includeBusinessInvoice && gstin.trim()

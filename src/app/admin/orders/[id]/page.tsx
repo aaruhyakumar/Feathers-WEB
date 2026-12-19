@@ -361,10 +361,7 @@ export default function AdminOrderDetailPage() {
                       size="sm"
                       onClick={() => {
                         setCourier(order.shipment.courier || "Delhivery Surface");
-                        setTrackingNo(
-                          order.shipment.trackingNumber ||
-                            `DLV${Math.floor(100000 + Math.random() * 899999)}IN`
-                        );
+                        setTrackingNo(order.shipment.trackingNumber || "");
                         setTrackingUrlInput(order.shipment.trackingUrl ?? "");
                         setShipModalOpen(true);
                       }}
