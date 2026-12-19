@@ -1,0 +1,9 @@
+.data
+.neon
+.env
+.env.local
+.env.*.local
+.kiro
+.agents
+tests
+*.log
