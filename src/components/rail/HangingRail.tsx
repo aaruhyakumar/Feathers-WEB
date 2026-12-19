@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Draggable } from "gsap/Draggable";
@@ -981,12 +982,15 @@ export function HangingRail({
                               className="absolute inset-0 flex items-center justify-center p-1"
                               style={{ backfaceVisibility: "hidden" }}
                             >
-                              <img
+                              <Image
                                 src={views.front}
                                 alt={`${product.name} front view`}
+                                fill
+                                unoptimized
+                                sizes="(max-width: 768px) 75vw, 340px"
                                 loading="eager"
                                 draggable={false}
-                                className={`w-full h-full object-contain pointer-events-none ${
+                                className={`object-contain p-1 pointer-events-none ${
                                   isDark
                                     ? "product-shadow-dark"
                                     : "product-shadow-light"
@@ -1003,12 +1007,15 @@ export function HangingRail({
                                   transform: "rotateY(180deg)",
                                 }}
                               >
-                                <img
+                                <Image
                                   src={views.back}
                                   alt={`${product.name} back view`}
+                                  fill
+                                  unoptimized
+                                  sizes="(max-width: 768px) 75vw, 340px"
                                   loading="eager"
                                   draggable={false}
-                                  className={`w-full h-full object-contain pointer-events-none ${
+                                  className={`object-contain p-1 pointer-events-none ${
                                     isDark
                                       ? "product-shadow-dark"
                                       : "product-shadow-light"

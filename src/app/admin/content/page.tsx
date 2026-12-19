@@ -3,9 +3,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Eye,
   Image as ImageIcon,
   Layers,
@@ -157,16 +157,15 @@ export default function AdminContentPage() {
       }
     >
       <div className="space-y-5 admin-fade-in">
-        {/* Honest Integration Boundary Banner */}
-        <div className="rounded-xl border border-[var(--admin-surface-apricot-border)] bg-[var(--admin-surface-apricot-bg)] text-[var(--admin-surface-apricot-fg)] px-4 py-3 flex items-start gap-2.5 text-xs">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        {/* Live CMS Integration Status Banner */}
+        <div className="rounded-xl border border-[var(--admin-surface-seafoam-border)] bg-[var(--admin-surface-seafoam-bg)] text-[var(--admin-surface-seafoam-fg)] px-4 py-3 flex items-start gap-2.5 text-xs">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold">
-              Editor Draft vs. Live Storefront Notice:
+              Live Database CMS:
             </span>{" "}
-            Edits below save to the mock admin CMS store (`mockAdminApi.content`) and
-            power the editor preview only. Live storefront pages do not currently hydrate
-            from a CMS database table yet.
+            Banners and curated rails save directly to PostgreSQL and sync to the
+            live storefront content API (<span className="font-mono">/api/content</span>).
           </div>
         </div>
 

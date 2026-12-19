@@ -8,16 +8,13 @@
  * - Enforces production environment safeguards via `getServerEnvConfig()`
  */
 
-import { asc, desc, eq, inArray } from "drizzle-orm";
-import type { OrderStatus, PaymentStatus } from "@/config/admin";
+import { asc, desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type {
   Customer,
   Order,
-  OrderItem,
   PaginatedQuery,
   PaginatedResult,
-  PaymentMethod,
   Product,
   StockMovement,
   Variant,
@@ -32,19 +29,8 @@ import { computeAvailableOnline } from "./inventory-math";
 import { listInventoryVariants, listStockMovements } from "./inventory-service";
 import { getAdminOrderById, listAdminOrders } from "./order-service";
 
-type DbOrderRow = typeof schema.orders.$inferSelect;
-type DbOrderItemRow = typeof schema.orderItems.$inferSelect;
 type DbProductRow = typeof schema.products.$inferSelect;
 type DbVariantRow = typeof schema.productVariants.$inferSelect;
-type DbOrderStatus = (typeof schema.orderStatusEnum.enumValues)[number];
-
-interface SafeCustomerRow {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  createdAt: Date;
-}
 
 export interface AdminDbReadOptions {
   canViewCost?: boolean;
@@ -94,10 +80,6 @@ function paginateRows<T>(
   const items = sorted.slice(offset, offset + pageSize);
   const nextCursor = offset + items.length < sorted.length ? page + 1 : null;
   return { items, total: sorted.length, nextCursor };
-}
-
-function mapDbOrderStatus(status: DbOrderStatus): OrderStatus {
-  return status;
 }
 
 function normalizeProductCategory(raw: string): Product["category"] {
@@ -157,92 +139,6 @@ function toVariantDto(v: DbVariantRow, canViewCost: boolean): Variant {
   };
 }
 
-function toOrderItemDto(
-  row: DbOrderItemRow,
-  productMeta?: { productId: string; thumbnailUrl: string }
-): OrderItem {
-  return {
-    id: row.id,
-    productId: productMeta?.productId ?? "",
-    variantId: row.variantId ?? "",
-    sku: row.sku,
-    productName: row.productName,
-    variantLabel: row.variantLabel,
-    thumbnailUrl: productMeta?.thumbnailUrl ?? "",
-    hsnCode: row.hsnCode,
-    gstRateBps: row.gstRateBps,
-    quantity: row.quantity,
-    unitPricePaise: row.unitPricePaise,
-    gstPaise: row.gstPaise,
-    totalPaise: row.totalPaise,
-  };
-}
-
-function toOrderDto(dbOrder: DbOrderRow, items: OrderItem[]): Order {
-  const shippingAddr = dbOrder.shippingAddress;
-  const status = mapDbOrderStatus(dbOrder.status);
-  const paymentStatus: PaymentStatus = dbOrder.paymentStatus;
-  const paymentMethod: PaymentMethod = dbOrder.paymentMethod;
-  const createdIso = dbOrder.createdAt.toISOString();
-  const updatedIso = dbOrder.updatedAt.toISOString();
-
-  return {
-    id: dbOrder.id,
-    orderNumber: dbOrder.orderNumber,
-    customerId: dbOrder.customerId ?? "",
-    customerName: dbOrder.customerName,
-    customerEmail: dbOrder.customerEmail,
-    customerPhone: dbOrder.customerPhone,
-    city: shippingAddr?.city ?? "",
-    state: shippingAddr?.state ?? "",
-    pincode: shippingAddr?.pincode ?? "",
-    addressLine: shippingAddr?.line1 ?? "",
-    gstin: shippingAddr?.gstin ?? null,
-    channel: "online",
-    status,
-    paymentStatus,
-    paymentMethod,
-    payment: {
-      id: `payment-${dbOrder.id}`,
-      method: paymentMethod,
-      status: paymentStatus,
-      gatewayRef: dbOrder.paymentGatewayRef ?? null,
-      amountPaise: dbOrder.totalPaise,
-      paidAt: paymentStatus === "paid" ? createdIso : null,
-    },
-    shipment: {
-      id: `shipment-${dbOrder.id}`,
-      courier: dbOrder.courierName ?? null,
-      trackingNumber: dbOrder.trackingNumber ?? null,
-      labelUrl: null,
-      shippedAt:
-        status === "shipped" || status === "delivered" ? updatedIso : null,
-      deliveredAt: status === "delivered" ? updatedIso : null,
-    },
-    invoiceId: dbOrder.billingInvoiceNumber ? `inv-${dbOrder.id}` : null,
-    invoiceNumber: dbOrder.billingInvoiceNumber ?? null,
-    itemsCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    items,
-    subtotalPaise: dbOrder.subtotalPaise,
-    gstPaise: dbOrder.gstPaise,
-    shippingPaise: dbOrder.shippingPaise,
-    discountPaise: dbOrder.discountPaise,
-    totalPaise: dbOrder.totalPaise,
-    notes: dbOrder.notes ?? null,
-    timeline: [
-      {
-        id: `tl-${dbOrder.id}`,
-        status,
-        actorName: "System",
-        note: `Order recorded with status "${status}"`,
-        createdAt: createdIso,
-      },
-    ],
-    createdAt: createdIso,
-    updatedAt: updatedIso,
-  };
-}
-
 function toProductDto(
   dbProduct: DbProductRow,
   variants: DbVariantRow[],
@@ -292,71 +188,6 @@ function toProductDto(
     variants: mappedVariants,
     updatedAt: dbProduct.updatedAt.toISOString(),
   };
-}
-
-function toCustomerDto(
-  dbUser: SafeCustomerRow,
-  stats?: {
-    ordersCount: number;
-    totalSpentPaise: number;
-    lastOrderAt: string;
-    city: string;
-    state: string;
-    pincode: string;
-    gstin: string | null;
-  }
-): Customer {
-  return {
-    id: dbUser.id,
-    name: dbUser.name,
-    email: dbUser.email,
-    phone: dbUser.phone ?? "",
-    city: stats?.city ?? "",
-    state: stats?.state ?? "",
-    pincode: stats?.pincode ?? "",
-    gstin: stats?.gstin ?? null,
-    ordersCount: stats?.ordersCount ?? 0,
-    totalSpentPaise: stats?.totalSpentPaise ?? 0,
-    notes: null,
-    lastOrderAt: stats?.lastOrderAt ?? dbUser.createdAt.toISOString(),
-  };
-}
-
-async function hydrateOrderItemsMap(
-  orderIds: string[]
-): Promise<Map<string, OrderItem[]>> {
-  const map = new Map<string, OrderItem[]>();
-  if (orderIds.length === 0) return map;
-
-  const db = getDb();
-  const itemRows = await db
-    .select({
-      item: schema.orderItems,
-      productId: schema.productVariants.productId,
-      images: schema.products.images,
-    })
-    .from(schema.orderItems)
-    .leftJoin(
-      schema.productVariants,
-      eq(schema.orderItems.variantId, schema.productVariants.id)
-    )
-    .leftJoin(
-      schema.products,
-      eq(schema.productVariants.productId, schema.products.id)
-    )
-    .where(inArray(schema.orderItems.orderId, orderIds));
-
-  for (const row of itemRows) {
-    const list = map.get(row.item.orderId) ?? [];
-    list.push(
-      toOrderItemDto(row.item, {
-        productId: row.productId ?? "",
-        thumbnailUrl: row.images?.[0] ?? "",
-      })
-    );
-    map.set(row.item.orderId, list);
-  }
-  return map;
 }
 
 export const adminDb = {

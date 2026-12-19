@@ -11,9 +11,10 @@ import {
 } from "@/lib/customerAuth";
 import {
   assertSameOrigin,
-  checkLoginIpRateLimit,
+  enforceRateLimit,
   getClientIp,
 } from "@/lib/server/admin-gateway";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 import {
   clearLoginFailuresAndStampLogin,
   recordFailedPasswordAttempt,
@@ -36,12 +37,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  if (!(await checkLoginIpRateLimit(ip, "customer-login"))) {
-    return NextResponse.json(
-      { error: "Too many login attempts. Please wait a minute and retry." },
-      { status: 429 }
-    );
-  }
+  const rlErr = await enforceRateLimit(
+    `customer-login:${ip}`,
+    AUTH_RATE_LIMITS.customerLogin.limit,
+    AUTH_RATE_LIMITS.customerLogin.windowMs,
+    "Too many login attempts. Please wait a minute and retry."
+  );
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = CustomerLoginSchema.safeParse(body);

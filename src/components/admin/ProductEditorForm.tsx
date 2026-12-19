@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import {
   ArrowDown,
@@ -178,7 +178,7 @@ export function ProductEditorForm({ product }: { product?: Product }) {
     name: "variants",
   });
 
-  const watched = form.watch();
+  const watched = useWatch({ control: form.control });
   const category = watched.category ?? "racquets";
   const isDirty = form.formState.isDirty;
 
@@ -329,11 +329,12 @@ export function ProductEditorForm({ product }: { product?: Product }) {
   const canEditPrices = Boolean(permissions?.canEditPrices);
   const canSeeCost = Boolean(permissions?.canViewCostAndProfit);
 
+  const watchedVariants = watched.variants ?? [];
   const previewMinPriceRs =
-    watched.variants?.length > 0
-      ? Math.min(...watched.variants.map((v) => Number(v.priceRs) || 0))
+    watchedVariants.length > 0
+      ? Math.min(...watchedVariants.map((v) => Number(v.priceRs) || 0))
       : 0;
-  const previewTotalStock = (watched.variants ?? []).reduce(
+  const previewTotalStock = watchedVariants.reduce(
     (s, v) => s + (Number(v.stockQty) || 0),
     0
   );

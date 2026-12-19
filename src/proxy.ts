@@ -9,7 +9,9 @@ async function hasValidAdminCookie(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return false;
   try {
-    const { payload } = await jwtVerify(token, getRuntimeSecretKey());
+    const { payload } = await jwtVerify(token, getRuntimeSecretKey(), {
+      algorithms: ["HS256"],
+    });
     return (
       typeof payload.role === "string" &&
       ADMIN_ROLES.has(payload.role) &&

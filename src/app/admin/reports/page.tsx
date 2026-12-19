@@ -187,17 +187,16 @@ export default function AdminReportsPage() {
       }
     >
       <div className="space-y-5 admin-fade-in">
-        {/* Honest Mock Data Source Notice */}
-        <div className="rounded-xl border border-[var(--admin-surface-apricot-border)] bg-[var(--admin-surface-apricot-bg)] text-[var(--admin-surface-apricot-fg)] px-4 py-3 flex items-start gap-2.5 text-xs">
+        {/* Live Database Reporting Notice */}
+        <div className="rounded-xl border border-[var(--admin-surface-seafoam-border)] bg-[var(--admin-surface-seafoam-bg)] text-[var(--admin-surface-seafoam-fg)] px-4 py-3 flex items-start gap-2.5 text-xs">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold">
-              Unverified / Mock Reporting Provider Notice:
+              Live Database Reporting:
             </span>{" "}
-            Analytics and settlement tables below are currently supplied by{" "}
-            <span className="font-mono">mockAdminApi.reports</span> rather than live
-            PostgreSQL ledger queries. Do not treat these exports as audited statutory
-            filings until database-backed reporting endpoints are connected.
+            Analytics and settlement tables below query authoritative PostgreSQL
+            ledger records. Review exports with your chartered accountant before
+            filing statutory GST returns.
           </div>
         </div>
 

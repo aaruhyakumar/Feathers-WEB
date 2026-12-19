@@ -1859,14 +1859,33 @@ async function syncVerifiedRacketSpecs() {
   }
 }
 
+export function getBootstrapSql(): string {
+  return BOOTSTRAP_SQL;
+}
+
+export async function runSeedIfEmpty(): Promise<void> {
+  await seedDatabaseIfEmpty();
+  await syncVerifiedRacketSpecs();
+}
+
 export async function ensureDbReady(): Promise<void> {
   const state = getDbState();
   if (!state.readyPromise) {
     state.readyPromise = (async () => {
+      const isProd =
+        (process.env.NODE_ENV || "development").trim().toLowerCase() === "production";
+      const skipAutoDdl = process.env.SKIP_AUTO_DDL?.trim() === "1";
+
+      // Never run automatic DDL or seeding inside production PostgreSQL request paths.
+      if (state.driver === "postgres" && (isProd || skipAutoDdl)) {
+        await state.execSql("SELECT 1");
+        return;
+      }
+
       try {
         await state.execSql(BOOTSTRAP_SQL);
       } catch (err) {
-        // Recover automatically when an interrupted local PGlite WAL blocks startup
+        // Recover automatically only for an interrupted local PGlite WAL on startup.
         if (state.driver === "pglite") {
           console.warn(
             "[db] PGlite startup failed, reinitializing fresh local store:",

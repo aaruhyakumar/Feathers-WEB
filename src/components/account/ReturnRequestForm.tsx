@@ -103,7 +103,7 @@ export function ReturnRequestForm({
       setSubmitted(true);
       setStep("submitted");
       onSubmitSuccess?.(result);
-    } catch (err) {
+    } catch {
       setSubmitError("Network error while submitting return request.");
       setStep("select");
       onSubmitError?.("Network error while submitting return request.");

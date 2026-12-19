@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { ROLE_PERMISSIONS, type AdminRole, type OrderStatus, type PaymentStatus } from "@/config/admin";
 import { getDb, schema } from "@/db";
 import type { AuthUser } from "@/lib/auth";
@@ -101,7 +101,7 @@ class LocalSandboxPaymentProvider implements PaymentProvider {
     }
     return {
       ok: true,
-      providerRefundRef: `sbx_rfnd_${randomBytes(6).toString("hex").toUpperCase()}`,
+      providerRefundRef: `sbx_rfnd_${input.idempotencyKey.slice(0, 8)}_${randomBytes(4).toString("hex").toUpperCase()}`,
     };
   }
 }

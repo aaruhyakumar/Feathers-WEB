@@ -91,7 +91,7 @@ export function GlbStudioCanvas({
         });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height);
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.outputEncoding = THREE.sRGBEncoding;
 
         container.innerHTML = "";
         container.appendChild(renderer.domElement);

@@ -36,10 +36,10 @@ export function getRuntimeSecretKey(): Uint8Array {
 export function getWebhookSecret(): string | null {
   const explicit = process.env.PAYMENT_WEBHOOK_SECRET?.trim();
   if (explicit && explicit.length >= 16) return explicit;
-  const auth = process.env.AUTH_SECRET?.trim();
-  if (auth && auth.length >= 16) return auth;
   if (process.env.NODE_ENV === "production") {
     return null;
   }
+  const auth = process.env.AUTH_SECRET?.trim();
+  if (auth && auth.length >= 16) return auth;
   return getRuntimeSecret();
 }

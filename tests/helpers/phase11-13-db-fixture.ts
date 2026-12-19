@@ -6,7 +6,6 @@ import { hashPassword } from "@/lib/password";
 const mode = process.argv[2];
 const arg1 = process.argv[3];
 const arg2 = process.argv[4];
-const arg3 = process.argv[5];
 
 async function main() {
   await ensureDbReady();

@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireCustomerUser } from "@/lib/customerAuth";
-import { assertSameOrigin, getClientIp } from "@/lib/server/admin-gateway";
+import { assertSameOrigin, enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
 import {
   issueCustomerEmailVerification,
   verifyCustomerEmailToken,
 } from "@/lib/server/auth-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 
 const VerifySchema = z.union([
   z.object({ action: z.literal("resend") }),
@@ -18,17 +18,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const rl = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `customer-verify:${ip}`,
     AUTH_RATE_LIMITS.emailVerificationRequest.limit,
-    AUTH_RATE_LIMITS.emailVerificationRequest.windowMs
+    AUTH_RATE_LIMITS.emailVerificationRequest.windowMs,
+    "Too many verification requests. Try again in 1 minute."
   );
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many verification requests. Try again in 1 minute." },
-      { status: 429 }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = VerifySchema.safeParse(body);

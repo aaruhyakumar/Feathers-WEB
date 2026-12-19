@@ -2,12 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
-import { assertSameOrigin, getClientIp } from "@/lib/server/admin-gateway";
+import { assertSameOrigin, enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
 import {
   createOrRetryPaymentIntent,
   PaymentServiceError,
 } from "@/lib/server/payment-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
@@ -23,17 +23,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const limitRes = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `payment-intent:${ip}`,
     AUTH_RATE_LIMITS.checkoutAttempt.limit,
-    AUTH_RATE_LIMITS.checkoutAttempt.windowMs
+    AUTH_RATE_LIMITS.checkoutAttempt.windowMs,
+    "Too many payment attempts. Please wait a moment and try again."
   );
-  if (!limitRes.allowed) {
-    return NextResponse.json(
-      { error: "Too many payment attempts. Please wait a moment and try again." },
-      { status: 429, headers: NO_STORE_HEADERS }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = IntentSchema.safeParse(body);

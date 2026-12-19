@@ -1,24 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ensureDbReady } from "@/db/bootstrap";
-import { getClientIp } from "@/lib/server/admin-gateway";
+import { enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
 import { getGuestTrackedOrder } from "@/lib/server/order-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
 export async function GET(request: NextRequest) {
   const ip = getClientIp(request);
-  const limitRes = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `order-track:${ip}`,
     AUTH_RATE_LIMITS.orderTrack.limit,
-    AUTH_RATE_LIMITS.orderTrack.windowMs
+    AUTH_RATE_LIMITS.orderTrack.windowMs,
+    "Too many tracking requests. Please wait a minute and try again."
   );
-  if (!limitRes.allowed) {
-    return NextResponse.json(
-      { error: "Too many tracking requests. Please wait a minute and try again." },
-      { status: 429, headers: NO_STORE_HEADERS }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const orderNumber =
     request.nextUrl.searchParams.get("orderNumber")?.trim().toUpperCase() ?? "";

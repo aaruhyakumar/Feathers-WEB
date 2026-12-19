@@ -4,13 +4,13 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
-import { assertSameOrigin, getClientIp } from "@/lib/server/admin-gateway";
+import { assertSameOrigin, enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
 import {
   priceCheckoutItems,
   validateAddressSnapshot,
   CheckoutServiceError,
 } from "@/lib/server/checkout-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
@@ -68,17 +68,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const limitRes = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `checkout-validate:${ip}`,
     AUTH_RATE_LIMITS.checkoutAttempt.limit,
-    AUTH_RATE_LIMITS.checkoutAttempt.windowMs
+    AUTH_RATE_LIMITS.checkoutAttempt.windowMs,
+    "Too many checkout validation requests. Please wait a moment."
   );
-  if (!limitRes.allowed) {
-    return NextResponse.json(
-      { error: "Too many checkout validation requests. Please wait a moment." },
-      { status: 429, headers: NO_STORE_HEADERS }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = ValidateCheckoutSchema.safeParse(body);

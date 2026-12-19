@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { ensureDbReady } from "@/db/bootstrap";
 import { requireCustomerUser } from "@/lib/customerAuth";
-import { assertSameOrigin, getClientIp } from "@/lib/server/admin-gateway";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { assertSameOrigin, enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 import {
   createCustomerReturnRequest,
   ReturnServiceError,
@@ -31,17 +31,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const limitRes = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `order-return:${ip}`,
     AUTH_RATE_LIMITS.customerCancel.limit,
-    AUTH_RATE_LIMITS.customerCancel.windowMs
+    AUTH_RATE_LIMITS.customerCancel.windowMs,
+    "Too many requests. Please wait a minute and try again."
   );
-  if (!limitRes.allowed) {
-    return NextResponse.json(
-      { error: "Too many requests. Please wait a minute and try again." },
-      { status: 429, headers: NO_STORE_HEADERS }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = ReturnSchema.safeParse(body);

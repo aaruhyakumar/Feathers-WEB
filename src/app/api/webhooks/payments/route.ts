@@ -48,12 +48,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (!parsed.success) {
-    // Still verify signature before exposing payload validation details when unauthenticated
-    try {
-      await ensureDbReady();
-      // Let processPaymentWebhook verify signature if payload malformed? Handle signature check cleanly here:
-    } catch {
-      // ignore
+    if (!sigHeader && (isProd || !isSandboxHeader)) {
+      return NextResponse.json(
+        { error: "Invalid webhook signature", code: "INVALID_SIGNATURE" },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
     }
     return NextResponse.json(
       { error: "Invalid webhook payload" },

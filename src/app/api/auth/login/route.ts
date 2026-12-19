@@ -14,7 +14,7 @@ import { LoginFormSchema, type User } from "@/lib/api/types";
 import { verifyPassword } from "@/lib/password";
 import {
   assertSameOrigin,
-  checkLoginIpRateLimit,
+  enforceRateLimit,
   getClientIp,
 } from "@/lib/server/admin-gateway";
 import {
@@ -23,7 +23,7 @@ import {
   requestPasswordResetForScope,
   verifyDummyPassword,
 } from "@/lib/server/auth-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 import { verifyTotpCode } from "@/lib/totp";
 
 export async function POST(request: NextRequest) {
@@ -31,12 +31,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  if (!(await checkLoginIpRateLimit(ip, "admin-login"))) {
-    return NextResponse.json(
-      { error: "Too many login attempts from this network. Try again in 1 minute." },
-      { status: 429 }
-    );
-  }
+  const rlErr = await enforceRateLimit(
+    `admin-login:${ip}`,
+    AUTH_RATE_LIMITS.adminLogin.limit,
+    AUTH_RATE_LIMITS.adminLogin.windowMs,
+    "Too many login attempts from this network. Try again in 1 minute."
+  );
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = LoginFormSchema.safeParse(body);
@@ -223,17 +224,13 @@ export async function PATCH(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const rl = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `admin-reset-req:${ip}`,
     AUTH_RATE_LIMITS.passwordResetRequest.limit,
-    AUTH_RATE_LIMITS.passwordResetRequest.windowMs
+    AUTH_RATE_LIMITS.passwordResetRequest.windowMs,
+    "Too many password reset requests. Try again in 1 minute."
   );
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many password reset requests. Try again in 1 minute." },
-      { status: 429 }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = z.object({ email: z.string().trim().email() }).safeParse(body);

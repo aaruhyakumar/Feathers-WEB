@@ -14,7 +14,11 @@ import {
   revokeCurrentSession,
 } from "@/lib/auth";
 import { getServerEnvConfig } from "@/lib/server/env-config";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import {
+  AUTH_RATE_LIMITS,
+  RateLimitUnavailableError,
+  getRateLimiter,
+} from "@/lib/server/rate-limit";
 import { getRuntimeSecret } from "@/lib/server/secret";
 
 export const ADMIN_COOKIE_NAME = SESSION_COOKIE_NAME;
@@ -61,10 +65,25 @@ export function assertSameOrigin(request: NextRequest): NextResponse | null {
   }
 
   const origin = request.headers.get("origin");
-  if (!origin) return null;
+  const reqHost = request.headers.get("host") || request.nextUrl.host;
+  if (!origin) {
+    const referer = request.headers.get("referer");
+    if (referer && reqHost) {
+      try {
+        if (new URL(referer).host !== reqHost) {
+          return NextResponse.json(
+            { error: "Forbidden: cross-origin referer rejected (CSRF check)." },
+            { status: 403 }
+          );
+        }
+      } catch {
+        return NextResponse.json({ error: "Invalid Referer header." }, { status: 403 });
+      }
+    }
+    return null;
+  }
   try {
     const originHost = new URL(origin).host;
-    const reqHost = request.headers.get("host") || request.nextUrl.host;
     if (reqHost && originHost !== reqHost) {
       return NextResponse.json(
         { error: "Forbidden: cross-origin request rejected (CSRF check)." },
@@ -89,6 +108,48 @@ export function assertMockRouteAllowed(): NextResponse | null {
     );
   }
   return null;
+}
+
+/**
+ * Distributed rate-limit check returning a ready NextResponse on 429 (with Retry-After)
+ * or 503 (when Redis is unavailable in fail-closed mode), or null when allowed.
+ */
+export async function enforceRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  message = "Too many requests. Please try again shortly."
+): Promise<NextResponse | null> {
+  try {
+    const res = await getRateLimiter().checkLimit(key, limit, windowMs);
+    if (!res.allowed) {
+      return NextResponse.json(
+        { error: message, retryAfterSeconds: res.retryAfterSeconds },
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store, private",
+            "Retry-After": String(res.retryAfterSeconds),
+          },
+        }
+      );
+    }
+    return null;
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        {
+          status: 503,
+          headers: {
+            "Cache-Control": "no-store, private",
+            "Retry-After": String(err.retryAfterSeconds),
+          },
+        }
+      );
+    }
+    throw err;
+  }
 }
 
 /**

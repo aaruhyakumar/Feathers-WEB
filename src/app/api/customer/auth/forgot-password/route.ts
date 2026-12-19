@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { assertSameOrigin, getClientIp } from "@/lib/server/admin-gateway";
+import { assertSameOrigin, enforceRateLimit, getClientIp } from "@/lib/server/admin-gateway";
 import { requestPasswordResetForScope } from "@/lib/server/auth-service";
-import { AUTH_RATE_LIMITS, getRateLimiter } from "@/lib/server/rate-limit";
+import { AUTH_RATE_LIMITS } from "@/lib/server/rate-limit";
 
 const ForgotSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -13,17 +13,13 @@ export async function POST(request: NextRequest) {
   if (csrfErr) return csrfErr;
 
   const ip = getClientIp(request);
-  const rl = await getRateLimiter().checkLimit(
+  const rlErr = await enforceRateLimit(
     `customer-forgot:${ip}`,
     AUTH_RATE_LIMITS.passwordResetRequest.limit,
-    AUTH_RATE_LIMITS.passwordResetRequest.windowMs
+    AUTH_RATE_LIMITS.passwordResetRequest.windowMs,
+    "Too many password reset requests. Try again in 1 minute."
   );
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many password reset requests. Try again in 1 minute." },
-      { status: 429 }
-    );
-  }
+  if (rlErr) return rlErr;
 
   const body = await request.json().catch(() => null);
   const parsed = ForgotSchema.safeParse(body);
