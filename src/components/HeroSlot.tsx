@@ -18,7 +18,8 @@ export function HeroSlot() {
   const [heroInView, setHeroInView] = useState(true);
   const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const wordingScrollRef = useRef<HTMLDivElement | null>(null);
+  const wordingLeftRef = useRef<HTMLSpanElement | null>(null);
+  const wordingRightRef = useRef<HTMLSpanElement | null>(null);
   const shuttleScrollRef = useRef<HTMLDivElement | null>(null);
   const shuttleTiltRef = useRef<HTMLDivElement | null>(null);
   const skyParallaxRef = useRef<HTMLDivElement | null>(null);
@@ -43,13 +44,14 @@ export function HeroSlot() {
     };
   }, [refreshThemeTriggers]);
 
-  // Scrubbed opposing scroll split: wording glides up, shuttle glides down until zero overlap
+  // Scrubbed horizontal split: "FEAT" glides left, "HERS" glides right as shuttle lifts
   useEffect(() => {
     if (reducedMotion) return;
     const section = sectionRef.current;
-    const wording = wordingScrollRef.current;
+    const wordLeft = wordingLeftRef.current;
+    const wordRight = wordingRightRef.current;
     const shuttle = shuttleScrollRef.current;
-    if (!section || !wording || !shuttle) return;
+    if (!section || !wordLeft || !wordRight || !shuttle) return;
 
     const mm = gsap.matchMedia();
 
@@ -71,20 +73,31 @@ export function HeroSlot() {
         });
 
         tl.to(
-          wording,
+          wordLeft,
           {
-            y: isDesktop ? 115 : 175,
+            x: isDesktop ? -260 : -110,
+            opacity: 0.2,
             ease: "none",
           },
           0
-        ).to(
-          shuttle,
-          {
-            y: isDesktop ? -155 : -115,
-            ease: "none",
-          },
-          0
-        );
+        )
+          .to(
+            wordRight,
+            {
+              x: isDesktop ? 260 : 110,
+              opacity: 0.2,
+              ease: "none",
+            },
+            0
+          )
+          .to(
+            shuttle,
+            {
+              y: isDesktop ? -155 : -115,
+              ease: "none",
+            },
+            0
+          );
       }
     );
 
@@ -192,27 +205,29 @@ export function HeroSlot() {
         <div className="relative flex-1 w-full min-w-0 flex flex-col items-center justify-center px-3 sm:px-6 min-h-0">
           {/* Center Stage Wrapper */}
           <div className="relative w-full min-w-0 max-w-[1360px] flex flex-col items-center justify-center">
-            {/* Scroll-Linked Split Layer: "FEATHERS" Wording (Moves Down on Scroll) */}
-            <div
-              ref={wordingScrollRef}
-              className="relative z-20 w-full flex flex-col items-center justify-center will-change-transform"
-            >
+            {/* Scroll-Linked Split Layer: "FEAT" | "HERS" (Parts Outward on Scroll) */}
+            <div className="relative z-20 w-full flex flex-col items-center justify-center">
               {/* Oversized Bold Charcoal-Navy Typography In Front of the Shuttlecock */}
               <div
                 aria-hidden="true"
-                className={`relative w-full max-w-full flex justify-center overflow-hidden select-none pointer-events-none ${
+                className={`relative w-full max-w-full flex justify-center select-none pointer-events-none ${
                   reducedMotion ? "" : "hero-title-reveal"
                 }`}
               >
                 <span
-                  className="hero-wordmark-span font-extrabold uppercase tracking-[-0.045em] leading-[0.84] text-center whitespace-nowrap block max-w-full text-[#1E2E3E]/90"
+                  className="hero-wordmark-span font-extrabold uppercase tracking-[-0.045em] leading-[0.84] text-center whitespace-nowrap flex items-center justify-center max-w-full text-[#1E2E3E]/90"
                   style={{
                     fontFamily:
                       'var(--font-inter-tight), "Inter Tight", sans-serif',
                     fontSize: "clamp(40px, 14.4vw, 240px)",
                   }}
                 >
-                  FEATHERS
+                  <span ref={wordingLeftRef} className="inline-block will-change-transform">
+                    FEAT
+                  </span>
+                  <span ref={wordingRightRef} className="inline-block will-change-transform">
+                    HERS
+                  </span>
                 </span>
               </div>
             </div>

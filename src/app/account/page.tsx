@@ -308,22 +308,13 @@ function AccountDashboardContent() {
       });
       const json = await res.json();
       if (!res.ok) {
-        if (authMode === "login" && res.status === 401) {
-          const adminRes = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: authEmail.trim(),
-              password: authPassword,
-            }),
-          });
-          if (adminRes.ok) {
-            setAuthPassword("");
-            router.push("/admin");
-            return;
-          }
-        }
         setAuthError(json.error || "Authentication failed.");
+        return;
+      }
+
+      if (typeof json.redirectTo === "string" && json.redirectTo.startsWith("/")) {
+        setAuthPassword("");
+        router.push(json.redirectTo);
         return;
       }
 

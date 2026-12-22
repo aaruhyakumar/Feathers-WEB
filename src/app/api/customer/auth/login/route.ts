@@ -4,6 +4,11 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { ensureDbReady } from "@/db/bootstrap";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  createUserSession,
+  isAdminRole,
+  setAuthSessionCookie,
+} from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import {
   mergeCustomerWishlistSlugs,
@@ -58,21 +63,21 @@ export async function POST(request: NextRequest) {
   const db = getDb();
   const normalizedEmail = parsed.data.email.toLowerCase();
 
-  // Look up by email; reject non-customer roles identically to avoid enumeration.
+  // Look up by email; support both customer and admin roles in a single unified login endpoint.
   const [user] = await db
     .select()
     .from(schema.users)
     .where(eq(schema.users.email, normalizedEmail))
     .limit(1);
 
-  if (!user || user.role !== "customer") {
+  if (!user || (user.role !== "customer" && !isAdminRole(user.role))) {
     verifyDummyPassword(parsed.data.password);
     await recordAuditLog({
       actor: null,
       action: "customer.login_failed",
       entityType: "auth",
       entityId: normalizedEmail,
-      afterData: { reason: "unknown_or_non_customer", ip },
+      afterData: { reason: "unknown_account", ip },
     });
     return NextResponse.json(
       { error: "Invalid email or password." },
@@ -132,6 +137,51 @@ export async function POST(request: NextRequest) {
   }
 
   await clearLoginFailuresAndStampLogin(user.id);
+
+  // Admin / staff role: issue admin session and direct straight to /admin (no second login).
+  if (isAdminRole(user.role)) {
+    if (user.twoFactorEnabled) {
+      return NextResponse.json({
+        requiresTwoFactor: true,
+        redirectTo: "/admin/login",
+      });
+    }
+
+    const { cookieValue, expiresAt } = await createUserSession(
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive,
+      },
+      {
+        ipAddress: ip,
+        userAgent: request.headers.get("user-agent") ?? null,
+      }
+    );
+
+    await recordAuditLog({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "admin.login",
+      entityType: "session",
+      entityId: user.id,
+      afterData: { ip, via: "unified_account_login" },
+    });
+
+    const response = NextResponse.json({
+      redirectTo: "/admin",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+      },
+    });
+    setAuthSessionCookie(response, request, cookieValue, expiresAt);
+    return response;
+  }
 
   const mergedWishlistSlugs = await mergeCustomerWishlistSlugs(
     user.id,
